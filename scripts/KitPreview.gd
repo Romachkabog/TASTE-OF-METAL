@@ -44,6 +44,11 @@ func _ready() -> void:
 	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	overlay.albedo_color = Color("#75f3d53c")
+	build_stand()
+	view()
+
+
+func build_stand() -> void:
 	for i in 3:
 		var disk := CylinderMesh.new()
 		disk.top_radius = 1.04 - i * .037
@@ -71,7 +76,6 @@ func _ready() -> void:
 			lamps.append(
 				prop(strip, Vector3(sign_x * 1.29, .34 + i * .43, -1.21), Color("#7395a1"))
 			)
-	view()
 
 
 func prop(mesh: Mesh, pos: Vector3, tint: Color) -> MeshInstance3D:

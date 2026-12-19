@@ -13,6 +13,7 @@ var selected := 0
 var part := 0
 var path: String
 var archive: Array = []
+var temporary := [false, false]
 var confirm_action := ""
 var tabs: Array[Button] = []
 var slots: Array[Dictionary] = []
@@ -138,13 +139,22 @@ func set_modules(rack: Loadout.Rack) -> void:
 	refresh()
 
 
-func open(profiles: Array, bots: Array, file: String) -> void:
+func open(profiles: Array, bots: Array, file: String, guests := [false, false]) -> void:
+	temporary = guests
 	path = file + ".garage"
 	pair = [profiles[0].copy(), profiles[1].copy()]
 	for i in 2:
-		pair[i].kit = bots[i].kit.copy()
-	archive.clear()
-	archive.resize(10)
+		if not pair[i].kit:
+			pair[i].kit = bots[i].kit.copy()
+	archive = read_archive(file)
+	show()
+	refresh_library(0)
+	show_profile(0)
+
+
+static func read_archive(file: String) -> Array:
+	var entries := []
+	entries.resize(10)
 	var source := Loadout.save_source(file, ".garage")
 	if FileAccess.file_exists(source):
 		var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(source))
@@ -152,10 +162,8 @@ func open(profiles: Array, bots: Array, file: String) -> void:
 			for i in 10:
 				var entry := Loadout.decode(raw[i])
 				if entry and entry.kit:
-					archive[i] = entry
-	show()
-	refresh_library(0)
-	show_profile(0)
+					entries[i] = entry
+	return entries
 
 
 func rename_robot(value: String) -> void:
@@ -301,7 +309,11 @@ func accept_build(open_chip: bool) -> void:
 
 func cancel_confirmation() -> void:
 	confirm_action = ""
-	status.text = "«На ринг» применит обе сборки. Запись в библиотеку сохраняется отдельно."
+	status.text = (
+		"Это временная сборка. Чтобы оставить её себе, выберите слот и нажмите «Записать»."
+		if temporary[selected]
+		else "«На ринг» применит обе сборки. Запись в библиотеку сохраняется отдельно."
+	)
 
 
 func refresh_library(index: int) -> void:

@@ -1,0 +1,194 @@
+extends SceneTree
+
+const Menu = preload("res://scripts/MatchMenu.gd")
+const Roster = Menu.Roster
+const Loadout = Roster.Loadout
+const Ref = preload("res://scripts/Referee.gd")
+var path := "user://lobby_%d_%d.json" % [OS.get_process_id(), Time.get_ticks_usec()]
+var stage
+var menu: Menu
+var failed := false
+
+
+func _initialize() -> void:
+	call_deferred("run")
+
+
+func check(ok: bool, reason: String) -> void:
+	if not ok:
+		failed = true
+		push_error(reason)
+
+
+func press(key: Key, shift := false) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.shift_pressed = shift
+	for down in [true, false]:
+		event.pressed = down
+		root.push_input(event)
+
+
+func click(x: int, y: int) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.position = Vector2(x, y)
+	ev.button_index = MOUSE_BUTTON_LEFT
+	for down in [true, false]:
+		ev.pressed = down
+		root.push_input(ev, true)
+
+
+func start() -> void:
+	stage = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	stage.save_path = path
+	root.add_child(stage)
+	current_scene = stage
+	menu = stage.menu
+	await process_frame
+	check(
+		paused and menu.home.is_visible_in_tree() and not menu.setup.visible,
+		"Menu missing at startup"
+	)
+
+
+func presets() -> void:
+	var chips := []
+	for i in Roster.PRESETS.size():
+		var p := Roster.preset(i)
+		check(
+			p.choice not in chips and p.pack().size() == 2, "Overlapping presets or wrong reserve"
+		)
+		chips.append(p.choice)
+		check(
+			p.modules.cost() > 0 and p.make_chip().load_mhz(p.modules) <= p.cpu(),
+			"Invalid CPU budget"
+		)
+		check(p.modules.slots == Loadout.decode(p.data()).modules.slots, "Invalid preset module")
+		p.kit.models[0] = 99
+		check(Roster.preset(i).kit.models[0] != 99, "Shared preset")
+
+
+func garage() -> void:
+	press(KEY_G)
+	check(stage.garage.visible, "Garage from home")
+	stage.garage.rename_robot("Молот")
+	stage.garage.pick_model(4)
+	stage.garage.library.select(9)
+	stage.garage.store_record()
+	stage.garage.accept_build(false)
+	check(
+		Loadout.load_pair(path)[0].kit.title == "Молот" and menu.nameplate.text == "МОЛОТ",
+		"Home did not refresh"
+	)
+	press(KEY_C)
+	check(stage.editor.visible, "Editor from home")
+	stage.editor.use_preset(3)
+	press(KEY_ESCAPE)
+	check(not stage.editor.visible and stage.loadouts[0].choice == 0, "Cancel applied chip")
+	click(150, 354)
+	check(menu.setup.visible and menu.cards[1].select.item_count == 8, "Missing saved fighter")
+	press(KEY_LEFT)
+	check(
+		menu.roster.selection[1] == 16 and menu.fighters()[1].kit.title == "Молот", "Sparse library"
+	)
+	var file := FileAccess.get_file_as_string(path + ".garage")
+	press(KEY_G)
+	stage.garage.show_profile(1)
+	stage.garage.rename_robot("Гость")
+	stage.garage.accept_build(true)
+	check(stage.editor.visible and stage.editor.selected == 1, "Garage to editor lost corner")
+	stage.editor.use_preset(1)
+	stage.editor.confirm()
+	check(
+		menu.fighters()[1].choice == 1 and menu.fighters()[1].kit.title == "Гость",
+		"Guest edits lost"
+	)
+	check(file == FileAccess.get_file_as_string(path + ".garage"), "Roster mutated archive")
+	var saved: Loadout = Loadout.load_pair(path)[1]
+	check(saved.kit.title.is_empty() and saved.choice == 2, "Guest overwrote home robot")
+	press(KEY_RIGHT)
+	check(menu.fighters()[1].kit.title.is_empty(), "Home not restored")
+	press(KEY_LEFT)
+	check(
+		menu.fighters()[1].kit.title == "Молот" and menu.fighters()[1].choice == 0,
+		"Guest leaked into slot"
+	)
+	press(KEY_ESCAPE)
+	check(menu.home.visible and menu.nameplate.text == "МОЛОТ", "Return to home")
+
+
+func bout() -> void:
+	press(KEY_SPACE)
+	press(KEY_RIGHT, true)
+	check(menu.roster.selection[0] == 1, "First corner keys")
+	menu.shuffle_rival()
+	check(menu.roster.selection[1] not in [0, 1, 16], "Random rival repeated")
+	menu.selected(5, 0)
+	menu.selected(2, 1)
+	for i in 2:
+		press(KEY_N, true)
+	for i in 3:
+		press(KEY_T)
+	press(KEY_V)
+	check(
+		stage.rounds == 1 and not stage.dock.visible and menu.rules[1].text == "10 с",
+		"Match format"
+	)
+	click(814, 608)
+	await process_frame
+	check(not paused and not menu.visible and stage.judge.phase == Ref.Phase.INTRO, "Launch failed")
+	check(stage.names == ["Барон", "Игла"] and stage.installed == [3, 4], "Wrong contestants")
+	check(
+		stage.tape.names == stage.names and not stage.tape.dock and stage.judge.round_seconds == 10,
+		"Recording setup"
+	)
+	var home_data := FileAccess.get_file_as_string(path)
+	for i in 2700:
+		await physics_frame
+		if stage.service.visible:
+			press(KEY_SPACE)
+		if stage.judge.phase == Ref.Phase.FINISHED:
+			break
+	check(stage.scorecard.visible and stage.replay.tape != null, "Missing result")
+	press(KEY_F)
+	check(stage.replay.visible and paused, "Replay inaccessible")
+	press(KEY_ESCAPE)
+	check(not paused and not stage.replay.visible, "Exit replay")
+	press(KEY_SPACE)
+	check(
+		stage.judge.phase == Ref.Phase.INTRO and stage.names == ["Барон", "Игла"],
+		"Rematch lost lineup"
+	)
+	press(KEY_P)
+	press(KEY_R)
+	check(
+		menu.setup.is_visible_in_tree() and paused and not stage.match_paused, "Abort while paused"
+	)
+	check(menu.roster.selection == [5, 2] and not stage.dock.visible, "Return lost choices")
+	check(home_data == FileAccess.get_file_as_string(path), "Match rewrote saved pair")
+
+
+func run() -> void:
+	presets()
+	await start()
+	garage()
+	await bout()
+	stage.free()
+	check(not paused, "Exit left tree paused")
+	await start()
+	press(KEY_SPACE)
+	check(
+		menu.roster.selection == [0, 0] and menu.fighters()[0].kit.title == "Молот",
+		"Guest restored instead of garage"
+	)
+	check(
+		stage.rounds == 1 and menu.rules[1].text == "10 с" and not stage.dock.visible,
+		"Format not saved"
+	)
+	stage.free()
+	for suffix in ["", ".garage", ".match"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
+	print(
+		"Main menu, six presets, library, edits, free fight, rematch, replay and saved format checked"
+	)
+	quit(1 if failed else 0)

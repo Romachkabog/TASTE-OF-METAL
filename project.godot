@@ -1,7 +1,8 @@
 config_version=5
 [application]
 config/name="Taste Of Metal"
-run/main_scene="res://scenes/Sparring.tscn"
+config/version="9.18"
+run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 [audio]
 general/text_to_speech=true

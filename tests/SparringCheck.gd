@@ -108,7 +108,12 @@ func run() -> void:
 	stage.save_path = "user://sparring_default_%d.json" % OS.get_process_id()
 	root.add_child(stage)
 	current_scene = stage
-	check(stage.name == "Sparring" and stage.judge.phase == Ref.Phase.READY, "Missing match setup")
+	check(stage.menu.home.is_visible_in_tree() and paused, "Missing main menu")
+	press(KEY_SPACE)
+	check(
+		stage.menu.setup.is_visible_in_tree() and stage.judge.phase == Ref.Phase.READY,
+		"Missing match setup"
+	)
 	for key in [KEY_1, KEY_2, KEY_3, KEY_TAB, KEY_M]:
 		press(key)
 		await process_frame
@@ -117,6 +122,8 @@ func run() -> void:
 			"Legacy shortcuts still active"
 		)
 	stage.builds = [true, true]
+	for profile in stage.loadouts:
+		profile.kit = stage.Loadout.Kit.new(true)
 	stage.prepare()
 	press(KEY_SPACE)
 	press(KEY_1)
@@ -141,7 +148,18 @@ func run() -> void:
 	var blocks := [0, 0]
 	for setup in [0, 1, 2, 3]:
 		stage.builds = [setup % 2 == 1, setup >= 2]
+		for i in 2:
+			stage.loadouts[i].kit = stage.Loadout.Kit.new(stage.builds[i])
 		stage.start_bout(setup + 4)
+		check(
+			(
+				not paused
+				and not stage.menu.visible
+				and stage.rig.heavy == stage.builds[0]
+				and stage.rival.heavy == stage.builds[1]
+			),
+			"Wrong match configuration"
+		)
 		var start: float = stage.rig.pelvis.global_position.distance_to(
 			stage.rival.pelvis.global_position
 		)
@@ -228,4 +246,5 @@ func run() -> void:
 			not item.text.contains("[Tab]") and not item.text.contains("[M]"),
 			"Found a test stand button"
 		)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(stage.save_path + ".match"))
 	quit(1 if failed else 0)

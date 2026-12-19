@@ -7,6 +7,7 @@ var gallery: Control
 var builder: Control
 var gallery_tab: Button
 var custom_tab: Button
+var apply_button: Button
 var install_custom: Button
 var cards: Array[Dictionary] = []
 var last_bout: Array
@@ -54,13 +55,16 @@ var program: Program:
 		return selected_profile.designs[design]
 
 
-func open(pair: Array, results: Array = []) -> void:
+func open(pair: Array, results: Array = [], guests := [false, false]) -> void:
+	apply_button.text = "Применить" if guests.has(true) else "Сохранить"
 	last_bout = results
 	drafts = [pair[0].copy(), pair[1].copy()]
 	for i in 2:
 		tabs[i].text = "ЯНТАРЬ" if i == 0 else "РУБИН"
 		if pair[i].kit and not pair[i].kit.title.is_empty():
 			tabs[i].text = pair[i].kit.title.to_upper()
+		if guests[i]:
+			tabs[i].text = "Копия · " + tabs[i].text
 		tabs[i].clip_text = true
 		tabs[i].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	select_robot(0)
@@ -149,7 +153,8 @@ func _ready() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer = label("", Rect2(56, 603, 596, 36), 15)
 	button("Отмена  [Esc]", Rect2(699, 600, 147, 44), cancelled.emit)
-	paint(button("Сохранить", Rect2(856, 600, 188, 44), confirm), MINT, INK)
+	apply_button = button("Сохранить", Rect2(856, 600, 188, 44), confirm)
+	paint(apply_button, MINT, INK)
 	add_modules(apply_modules)
 	hide()
 

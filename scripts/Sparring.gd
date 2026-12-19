@@ -1,5 +1,9 @@
 extends "res://scripts/ContactStand.gd"
 
+const MatchMenu = preload("res://scripts/MatchMenu.gd")
+@export var with_menu := false
+var menu: MatchMenu
+
 const Program = preload("res://scripts/ChipProgram.gd")
 const Editor = preload("res://scripts/ChipEditor.gd")
 const Brain = preload("res://scripts/BoxerAI.gd")
@@ -74,6 +78,10 @@ var kick_direction := 0.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	loadouts = Loadout.load_pair(save_path)
+	if with_menu:
+		for profile in loadouts:
+			if not profile.kit:
+				profile.kit = Loadout.Kit.new()
 	if DisplayServer.get_name() != "headless":
 		gong = AudioStreamPlayer.new()
 		gong.stream = bell_sound()
@@ -89,6 +97,11 @@ func _ready() -> void:
 		sounds.process_mode = Node.PROCESS_MODE_PAUSABLE
 		gong.process_mode = Node.PROCESS_MODE_PAUSABLE
 		sounds.played.connect(record_sound)
+	if with_menu:
+		menu = MatchMenu.new()
+		hud.add_child(menu)
+		hud.move_child(menu, corner.get_index())
+		menu.build(self)
 
 
 func record_sound(stream: AudioStreamWAV, db: float, pitch: float) -> void:
@@ -160,6 +173,16 @@ func select_build(index: int) -> void:
 	prepare()
 
 
+func setup_pair() -> Array:
+	return menu.fighters() if menu else loadouts
+
+
+func leave_bout() -> void:
+	prepare()
+	if menu:
+		menu.open_setup()
+
+
 func prepare() -> void:
 	if replay.visible or service.visible or judge.phase in [Phase.CORNER, Phase.RETURNING]:
 		return
@@ -176,7 +199,8 @@ func prepare() -> void:
 	landed = [0, 0]
 	scorecard.hide()
 	stats_button.hide()
-	profiles = [loadouts[0].copy(), loadouts[1].copy()]
+	var picked := setup_pair()
+	profiles = [picked[0].copy(), picked[1].copy()]
 	for i in 2:
 		if not profiles[i].kit:
 			profiles[i].kit = Loadout.Kit.new(builds[i])
@@ -214,6 +238,8 @@ func reset_ring(plans: Array = []) -> void:
 func start_bout(bout_seed: int) -> void:
 	if not setup_allowed():
 		return
+	if menu and menu.visible:
+		menu.enter_ring()
 	prepare()
 	match_seed = bout_seed
 	tape.begin(self)
@@ -293,7 +319,13 @@ func advance_round() -> void:
 
 
 func _exit_tree() -> void:
-	if match_paused or replay.visible or judge.phase == Phase.CORNER or service.visible:
+	if (
+		match_paused
+		or replay.visible
+		or judge.phase == Phase.CORNER
+		or service.visible
+		or (menu and menu.visible)
+	):
 		get_tree().paused = false
 
 
@@ -307,6 +339,8 @@ func resume_service() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if menu and menu.visible:
+		return
 	if service.visible:
 		service.tick(dt)
 		return
@@ -597,7 +631,7 @@ func build_controls() -> void:
 	pause_button.custom_minimum_size.x = 173
 	camera_button = action(keys, "", switch_camera)
 	camera_button.custom_minimum_size.x = 218
-	leave_button = action(keys, "[R] Прервать бой", prepare)
+	leave_button = action(keys, "[R] Прервать бой", leave_bout)
 	for item in [garage_button, editor_button, start_button, leave_button, stats_button]:
 		item.custom_minimum_size.x = 158
 	scorecard = Card.new()
@@ -624,23 +658,42 @@ func build_controls() -> void:
 
 func open_garage() -> void:
 	if setup_allowed():
-		garage.open(loadouts, bots, save_path)
+		garage.open(
+			setup_pair(), bots, save_path, menu.temporary_sides() if menu else [false, false]
+		)
 
 
 func close_garage() -> void:
 	garage.hide()
 	garage.pair = []
+	if menu and menu.visible:
+		menu.refresh()
+
+
+func store_setup(pair: Array) -> Error:
+	if menu and menu.setup.visible:
+		return menu.roster.save(loadouts, pair, save_path)
+	var error := Loadout.save_pair(pair, save_path)
+	if error == OK:
+		loadouts = pair
+	return error
+
+
+func applied_setup() -> void:
+	if not menu:
+		prepare()
+	elif not menu.visible:
+		leave_bout()
 
 
 func apply_garage(pair: Array, edit_chip: bool) -> void:
-	var err := Loadout.save_pair(pair, save_path)
+	var err := store_setup(pair)
 	if err != OK:
 		garage.status.text = "Ошибка записи. " + error_string(err)
 		return
 	var index := garage.selected
-	loadouts = pair
 	close_garage()
-	prepare()
+	applied_setup()
 	if edit_chip:
 		open_editor()
 		editor.select_robot(index)
@@ -661,23 +714,24 @@ func refresh_programs() -> void:
 
 func open_editor() -> void:
 	if setup_allowed():
-		editor.open(loadouts, history)
+		editor.open(setup_pair(), history, menu.temporary_sides() if menu else [false, false])
 
 
 func close_editor() -> void:
 	editor.hide()
 	editor.drafts = []
 	editor.last_bout = []
+	if menu and menu.visible:
+		menu.refresh()
 
 
 func apply_programs(pair: Array) -> void:
-	var error := Loadout.save_pair(pair, save_path)
+	var error := store_setup(pair)
 	if error != OK:
 		editor.hint.text = "Не удалось записать схемы. " + error_string(error)
 		return
-	loadouts = pair
 	close_editor()
-	prepare()
+	applied_setup()
 
 
 func change_rounds(step: int) -> void:
@@ -745,7 +799,15 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
-		if key == KEY_H and match_paused:
+		if menu and menu.visible:
+			menu.handle(key, event.shift_pressed)
+			get_viewport().set_input_as_handled()
+		elif menu and judge.phase == Phase.FINISHED and key in [KEY_ESCAPE, KEY_N, KEY_T, KEY_V]:
+			leave_bout()
+			if key != KEY_ESCAPE:
+				menu.handle(key, event.shift_pressed)
+			get_viewport().set_input_as_handled()
+		elif key == KEY_H and match_paused:
 			hud.visible = not hud.visible
 			get_viewport().set_input_as_handled()
 		elif key == KEY_TAB or (key == KEY_C and can_pause()):
@@ -844,7 +906,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			start_pressed()
 		KEY_R:
-			prepare()
+			leave_bout()
 
 
 func update_panel(i: int) -> void:
@@ -914,7 +976,7 @@ func update_board() -> void:
 	pause_button.text = "[Пробел] Продолжить" if match_paused else "[Пробел] Пауза"
 	camera_button.visible = (setup_allowed() and not scorecard.visible) or can_pause()
 	camera_button.text = "[Tab] " + broadcast.title(names)
-	settings.visible = setup_allowed() and not scorecard.visible
+	settings.visible = not menu and setup_allowed() and not scorecard.visible
 	rounds_label.text = "[N] Раунды   %d" % rounds
 	length_button.text = "[T] Раунд   %d с" % judge.round_seconds
 	stats_button.text = "[I] Скрыть" if scorecard.visible else "[I] Итоги"
@@ -981,7 +1043,7 @@ func update_board() -> void:
 
 
 func _process(dt: float) -> void:
-	if service.visible or replay.visible or judge.phase == Phase.CORNER:
+	if (menu and menu.visible) or service.visible or replay.visible or judge.phase == Phase.CORNER:
 		return
 	update_sparks()
 	update_panel(0)
