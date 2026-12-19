@@ -30,6 +30,7 @@ var profiles: Array
 var installed := [0, 2]
 var history: Array = []
 var corner: CornerUI
+var service := preload("res://scripts/ServiceBreak.gd").new()
 var scorecard: Card
 var keys: HBoxContainer
 var length_button: Button
@@ -160,7 +161,7 @@ func select_build(index: int) -> void:
 
 
 func prepare() -> void:
-	if replay.visible or judge.phase in [Phase.CORNER, Phase.RETURNING]:
+	if replay.visible or service.visible or judge.phase in [Phase.CORNER, Phase.RETURNING]:
 		return
 	if match_paused:
 		toggle_pause()
@@ -292,11 +293,23 @@ func advance_round() -> void:
 
 
 func _exit_tree() -> void:
-	if match_paused or replay.visible or judge.phase == Phase.CORNER:
+	if match_paused or replay.visible or judge.phase == Phase.CORNER or service.visible:
 		get_tree().paused = false
 
 
+func resume_service() -> void:
+	if not service.visible:
+		return
+	service.apply(bots)
+	get_tree().paused = false
+	last_hit = "Перезапуск завершён"
+	last_time = 1.
+
+
 func _physics_process(dt: float) -> void:
+	if service.visible:
+		service.tick(dt)
+		return
 	if match_paused or replay.visible:
 		return
 	if judge.phase != Phase.CORNER:
@@ -334,7 +347,8 @@ func _physics_process(dt: float) -> void:
 		dt,
 		[rig.upright(), rival.upright()],
 		[has_hands(rig), has_hands(rival)],
-		[rig.head_shock, rival.head_shock]
+		[rig.head_shock, rival.head_shock],
+		[rig.hp.LegL + rig.hp.LegR > 0, rival.hp.LegL + rival.hp.LegR > 0]
 	)
 	if judge.knockdowns[0] > left_down or judge.knockdowns[1] > right_down:
 		tape.mark(
@@ -375,6 +389,16 @@ func _physics_process(dt: float) -> void:
 		bot.live = judge.phase == Phase.FIGHT
 	if judge.phase == Phase.RETURNING:
 		start_walk()
+		return
+	if (
+		judge.phase in [Phase.FIGHT, Phase.RECOVERY, Phase.COUNT]
+		and (not rig.faults.is_empty() or not rival.faults.is_empty())
+		and service.open_if_needed(bots, names)
+	):
+		update_panel(0)
+		update_panel(1)
+		update_board()
+		get_tree().paused = true
 		return
 	if judge.phase == Phase.FINISHED:
 		if rig.overloaded or rival.overloaded:
@@ -581,6 +605,8 @@ func build_controls() -> void:
 	corner = CornerUI.new()
 	layer.add_child(corner)
 	corner.ready_for_round.connect(advance_round)
+	layer.add_child(service)
+	service.confirmed.connect(resume_service)
 	editor = Editor.new()
 	layer.add_child(editor)
 	editor.applied.connect(apply_programs)
@@ -672,6 +698,12 @@ func toggle_stats() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if service.visible:
+		if event is InputEventKey:
+			if event.pressed and not event.echo:
+				service.handle(event.physical_keycode if event.physical_keycode else event.keycode)
+			get_viewport().set_input_as_handled()
+		return
 	if replay.visible:
 		replay.handle(event)
 		if event is InputEventKey:
@@ -738,7 +770,10 @@ func _input(event: InputEvent) -> void:
 
 
 func can_pause() -> bool:
-	return judge.phase in [Phase.INTRO, Phase.FIGHT, Phase.COUNT, Phase.RECOVERY]
+	return (
+		not service.visible
+		and judge.phase in [Phase.INTRO, Phase.FIGHT, Phase.COUNT, Phase.RECOVERY]
+	)
 
 
 func toggle_pause() -> void:
@@ -861,6 +896,8 @@ func update_panel(i: int) -> void:
 		)
 	elif bot.motion.active and not bot.attacking:
 		board.state.text = "%s   %d%%" % [Rig.Motion.LABELS[bot.motion.kind], bot.stamina]
+	elif bot.support_side() != 0 and not bot.attacking:
+		board.state.text = "Одна опора   %d%%" % bot.stamina
 	elif bot.running:
 		board.state.text = "Сближение   %d%%" % bot.stamina
 	elif bot.attacking and not bot.overheated:
@@ -944,7 +981,7 @@ func update_board() -> void:
 
 
 func _process(dt: float) -> void:
-	if replay.visible or judge.phase == Phase.CORNER:
+	if service.visible or replay.visible or judge.phase == Phase.CORNER:
 		return
 	update_sparks()
 	update_panel(0)

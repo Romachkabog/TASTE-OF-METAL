@@ -168,7 +168,7 @@ func effects() -> void:
 	check(is_equal_approx(a.burst_cost(), price * .85), "Failed leg still powered")
 	a.faults.clear()
 	check(is_equal_approx(a.failure_risk(&"ArmL"), risk * .5), "Drive fuse")
-	a.hp.ArmL -= 2
+	a.hp.ArmL -= 4
 	a.hp.ArmR -= 2
 	a.cpu_heat = 50.
 	for i in 600:
@@ -184,8 +184,10 @@ func effects() -> void:
 	a.faults[&"ArmL"] = true
 	a.passive_tick(10.)
 	check(a.hp.ArmL == a.capacity.ArmL - 1, "Repair bypassed fault")
-	a.hp.ArmL = 0
 	a.faults.clear()
+	a.passive_tick(5.)
+	check(a.hp.ArmL == a.capacity.ArmL, "Repair exceeded capacity")
+	a.hp.ArmL = 0
 	a.passive_tick(10.)
 	check(a.hp.ArmL == 0, "Repair reattached a limb")
 	b.modules.put(0, Rack.ECO)

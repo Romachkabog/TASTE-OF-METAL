@@ -97,7 +97,13 @@ func after_walk() -> void:
 		verdict = "По очкам"
 
 
-func tick(dt: float, upright: Array, armed: Array, shocks: Array = [false, false]) -> void:
+func tick(
+	dt: float,
+	upright: Array,
+	armed: Array,
+	shocks: Array = [false, false],
+	legs: Array = [true, true]
+) -> void:
 	if phase == Phase.CORNER:
 		corner_left = maxf(0, corner_left - dt)
 		return
@@ -111,8 +117,13 @@ func tick(dt: float, upright: Array, armed: Array, shocks: Array = [false, false
 	remaining = maxf(0., remaining - dt)
 	if remaining < .000001:
 		remaining = 0.
-	if not armed[0] or not armed[1]:
-		finish(-1 if not armed[0] and not armed[1] else int(armed[1]), "ТКО · Потеря обеих рук")
+	if not armed[0] or not armed[1] or not legs[0] or not legs[1]:
+		var left: bool = armed[0] and legs[0]
+		var right: bool = armed[1] and legs[1]
+		var reason := (
+			"ТКО · Потеря обеих ног" if not legs[0] or not legs[1] else "ТКО · Потеря обеих рук"
+		)
+		finish(-1 if left == right else int(right), "Обоюдный ТКО" if left == right else reason)
 		return
 
 	# A fall during a count only starts another clock on a genuine head impact.

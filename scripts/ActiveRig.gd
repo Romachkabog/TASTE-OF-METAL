@@ -5,11 +5,15 @@ const FighterShell = preload("res://scripts/FighterShell.gd")
 const Punch = preload("res://scripts/PunchMotion.gd")
 const Motion = preload("res://scripts/RingMovement.gd")
 var motion := Motion.new()
+const SingleSupport = preload("res://scripts/SingleSupport.gd")
+var hop := SingleSupport.new()
 var committed := false
 var unbalanced_air: bool:
 	get:
 		return (
-			airborne > (.13 if feet.sprint_step and feet.swing != 0 else .085) and not motion.active
+			airborne > (.13 if feet.sprint_step and feet.swing != 0 else .085)
+			and not motion.active
+			and not hop.launched
 		)
 const Footwork = preload("res://scripts/Footwork.gd")
 var shell: Shell
@@ -527,6 +531,8 @@ func build_arm(side: String, sign_z: float) -> void:
 func build_side(side: String, sign_z: float) -> void:
 	if hp["Arm" + side] > 0:
 		build_arm(side, sign_z)
+	if hp["Leg" + side] <= 0:
+		return
 	var leg_mass := B.LEG_LIGHT if heavy else B.LEG_MEDIUM
 	var depth := 0.16 if heavy else 0.22
 	var r := int(side == "R")
@@ -605,6 +611,9 @@ func reset(use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null) -> 
 	guarding = false
 	high_guard = true
 	bodies.clear()
+	forward_foot = null
+	rear_foot = null
+	hop = SingleSupport.new()
 	phase = Phase.STANDING
 	on_back = false
 	rolling = false
@@ -709,7 +718,7 @@ func reset(use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null) -> 
 		connect_parts(torso, head, hip + Vector3.UP * .68, -0.6, 0.6)
 	build_side("L", -1)
 	build_side("R", 1)
-	start_x = forward_foot.position.x
+	start_x = forward_foot.position.x if forward_foot else 0.
 	measure()
 	peak = com_x
 
@@ -740,8 +749,40 @@ func upright() -> bool:
 	return not disabled and phase in [Phase.STANDING, Phase.RECOVERED]
 
 
+func support_side() -> int:
+	return int(working(&"LegR")) - int(working(&"LegL"))
+
+
+func foot_down(foot: RigidBody3D) -> bool:
+	return foot in bodies and working(zones[foot.name]) and foot.get_contact_count() > 0
+
+
+func stance_loaded() -> bool:
+	if mobile():
+		return foot_down(forward_foot) and foot_down(rear_foot)
+	return foot_down(forward_foot) or foot_down(rear_foot)
+
+
+func restart(zone: StringName) -> void:
+	if not faults.has(zone) or hp[zone] <= 0:
+		return
+	faults.erase(zone)
+	if zone in [&"ArmL", &"ArmR"] and (upright() or phase == Phase.RISING):
+		var side := String(zone).right(1)
+		for axis in ["x", "y", "z"]:
+			shoulders[side].set("angular_motor_%s/enabled" % axis, true)
+		for motor in motors:
+			if motor.get_node(motor.node_b).name == StringName("Fore" + side):
+				motor.set_flag(HingeJoint3D.FLAG_ENABLE_MOTOR, true)
+	if zone in [&"LegL", &"LegR"]:
+		feet = Footwork.new()
+		hop = SingleSupport.new()
+
+
 func planted() -> bool:
 	for foot in [forward_foot, rear_foot]:
+		if foot not in bodies or not working(zones[foot.name]):
+			continue
 		if foot.global_position.y <= B.ANKLE_Y * 0.5 + 0.014:
 			return true
 		if foot.global_position.y < 0.105 and foot.get_contact_count() > 0:
@@ -787,7 +828,7 @@ func passive_tick(dt: float) -> void:
 		var elapsed: float = repair_time.get(zone, 0.) + dt
 		var healed := floori((elapsed + .000001) / Rack.REPAIR_SECONDS)
 		if healed > 0:
-			hp[zone] = mini(capacity[zone], hp[zone] + healed)
+			hp[zone] = mini(capacity[zone], hp[zone] + healed * Rack.REPAIR_HP)
 		repair_time[zone] = maxf(0., elapsed - healed * Rack.REPAIR_SECONDS)
 
 
@@ -945,8 +986,13 @@ func apply_damage(zone: StringName, amount: float) -> int:
 			reset_drive()
 			windup = 0.0
 			low_target = false
-		if zone in [&"Head", &"Torso", &"LegL", &"LegR"]:
+		if (
+			zone in [&"Head", &"Torso"]
+			or (zone in [&"LegL", &"LegR"] and (not kit or hp.LegL + hp.LegR == 0))
+		):
 			disabled = true
+			knock_down()
+		elif zone in [&"LegL", &"LegR"] and upright():
 			knock_down()
 		if not can_guard():
 			guarding = false
@@ -1069,7 +1115,10 @@ func ram_twist(enabled: bool) -> void:
 func change_phase(next: Phase) -> void:
 	if next == Phase.RECOVERED:
 		head_shock = false
+		if support_side() != 0:
+			hop.blend = 1.
 	if next == Phase.FALLING:
+		hop = SingleSupport.new()
 		reset_drive()
 	if kit:
 		# The joints exclude directly linked neighbours. All other links collide
@@ -1108,10 +1157,29 @@ func change_phase(next: Phase) -> void:
 	phase_time = 0.0
 
 
+# A working shoulder can lead the landing. The gyro can rotate the trunk
+# in the fall but supplies no lift and stops as soon as the chest lands.
+func favor_brace() -> void:
+	if not kit or disabled or working(&"ArmL") == working(&"ArmR"):
+		return
+	var right := working(&"ArmR")
+	brace_side = "R" if right else "L"
+	# On one leg preserve the natural fall axis to leave room for the only boot.
+	if not mobile() or phase != Phase.FALLING or torso.position.y < .56 or phase_time > .56:
+		return
+	var arm_axis := torso.global_basis.z * (1. if right else -1.)
+	var axis := arm_axis.cross(Vector3.DOWN).normalized()
+	var error := arm_axis.y + .38
+	if error > 0.:
+		var drive := clampf(6. * error - 1.6 * torso.angular_velocity.dot(axis), 0., 3.8)
+		torso.apply_torque(axis * total_mass * drive * smoothstep(0., .08, phase_time))
+
+
 func update_balance(dt: float) -> void:
 	phase_time += dt
 	if phase in [Phase.FALLING, Phase.DOWN, Phase.RISING]:
 		recovery_time += dt
+		favor_brace()
 	stable_time = stable_time + dt if balanced else 0.0
 	match phase:
 		Phase.STANDING, Phase.RECOVERED:
@@ -1157,13 +1225,9 @@ func update_balance(dt: float) -> void:
 					dueling
 					and pelvis.basis.y.y > 0.88
 					and brace_time > 1.0
-					and (forward_foot.get_contact_count() or rear_foot.get_contact_count())
+					and (foot_down(forward_foot) or foot_down(rear_foot))
 				)
-				or (
-					pelvis.basis.y.y > 0.98
-					and forward_foot.get_contact_count()
-					and rear_foot.get_contact_count()
-				)
+				or (pelvis.basis.y.y > 0.98 and stance_loaded())
 			):
 				standing_up += dt
 			if stable_time >= B.STABLE_TIME:
@@ -1228,17 +1292,13 @@ func stabilize() -> void:
 			drive * total_mass * smoothstep(.24 if kit else .14, .99 if kit else .55, brace_time)
 		)
 		if (
-			not forward_foot.get_contact_count()
-			and not rear_foot.get_contact_count()
+			not foot_down(forward_foot)
+			and not foot_down(rear_foot)
 			and not hand_planted(brace_side)
 			and not (kit and hand_planted("L" if brace_side == "R" else "R"))
 		):
 			return
-	if (
-		dueling
-		and upright()
-		and (forward_foot.get_contact_count() or rear_foot.get_contact_count())
-	):
+	if dueling and upright() and (foot_down(forward_foot) or foot_down(rear_foot)):
 		if (
 			(running or (attacking and Punch.charge(technique) and release_time < 0.))
 			and planted()
@@ -1596,7 +1656,7 @@ func aim(reach: float) -> void:
 			var clearance := pelvis.position.y - B.ANKLE_Y
 			height = maxf(height, minf(B.HIP_HEIGHT + 0.039, clearance - 0.045))
 		sway[side] = 0.0
-		if kit and phase == Phase.RISING and standing_up > 1.65:
+		if kit and phase == Phase.RISING and standing_up > 1.65 and mobile():
 			# Recover a split stance one boot at a time. Never lift both.
 			var adjust := fposmod(standing_up - 1.65, 2.8) - (0. if front else .73)
 			var step := smoothstep(0., .26, adjust) * smoothstep(0., .27, .64 - adjust)
@@ -1670,7 +1730,7 @@ func aim(reach: float) -> void:
 				# while the free leg reaches for the canvas beneath the hip.
 				var release := smoothstep(.105, .23, airborne)
 				var boot := forward_foot if front else rear_foot
-				if boot.get_contact_count() > 0:
+				if foot_down(boot):
 					height -= .105 * release
 					x -= (.15 if front else .04) * release
 				else:
@@ -1679,6 +1739,15 @@ func aim(reach: float) -> void:
 					lateral *= 1. - release
 			sway[side] = -atan2(lateral, height)
 			height = Vector2(lateral, height).length()
+		if kit and support_side() != 0 and (upright() or phase == Phase.RISING):
+			# Put the working ankle under the trunk instead of keeping a split stance.
+			var weight := hop.blend if upright() else smoothstep(.08, .72, brace_time)
+			if working("Leg" + side):
+				x = lerpf(x, 0., weight)
+				height = lerpf(height, B.HIP_HEIGHT - .26 * tuck - hop.bend, weight)
+				var lateral: float = -support_side() * (B.HIP_SPAN - .025)
+				sway[side] = lerpf(sway[side], -atan2(lateral, height), weight)
+				height = Vector2(lateral * weight, height).length()
 		var thrust := B.SHIFT
 		if kicking:
 			thrust = .096
@@ -1708,10 +1777,10 @@ func aim(reach: float) -> void:
 		targets["Thigh" + side] = atan2(dx, height) + bend
 		targets["Shin" + side] = atan2(dx, height) - bend
 		targets["Foot" + side] = 0.0
-		if faults.has("Leg" + side) and upright():
-			# Emergency knee brace: weight bearing only, no active swing.
-			targets["Thigh" + side] = .36
-			targets["Shin" + side] = -.36
+		if faults.has("Leg" + side) and (upright() or phase == Phase.RISING):
+			# Mechanical stop holds the dead boot clear, without a powered stride.
+			targets["Thigh" + side] = .58
+			targets["Shin" + side] = -1.08
 			sway[side] = 0.
 		if attacking and technique == Punch.SUPERMAN and motion.active:
 			# Chamber the same-side knee, then snap the leg behind the flying fist.
@@ -1758,7 +1827,7 @@ func kick_lift() -> float:
 func support_polygon() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for foot: RigidBody3D in [forward_foot, rear_foot]:
-		if foot not in bodies or foot.get_contact_count() == 0:
+		if not foot_down(foot):
 			continue
 		var sole := kit.boot(int(foot == forward_foot)) if kit else 1.0
 		for x in [-B.TOE * sole, B.TOE * sole]:
@@ -1798,14 +1867,13 @@ func measure() -> void:
 		support.size() >= 3
 		and not disabled
 		and Geometry2D.is_point_in_polygon(capture, support)
-		and forward_foot.get_contact_count() > 0
-		and rear_foot.get_contact_count() > 0
+		and stance_loaded()
 		and pelvis.basis.y.y > 0.995
 		and pelvis.position.y > 0.98
 		and torso.basis.y.y > 0.99
 		and pelvis.linear_velocity.length() < 0.12
 	)
-	foot_x = forward_foot.position.x - start_x
+	foot_x = forward_foot.position.x - start_x if forward_foot and forward_foot in bodies else 0.
 
 
 func attack_cost(side: String) -> float:
@@ -1820,6 +1888,8 @@ func begin_attack(
 	reset_drive()
 	failure_time = -1.
 	var draw := Punch.draw(kind, side == "R")
+	if not mobile() and (Punch.charge(kind) or kind == Punch.RUSH):
+		return
 	if motion.active or (Punch.jumping(kind) and not motion.available(self, true)):
 		return
 	if Punch.uses_leg(kind):
@@ -2130,6 +2200,12 @@ func _physics_process(dt: float) -> void:
 			release_contact()
 	brace_time_left = 0. if yielding else maxf(0., brace_time_left - dt)
 	if kit and upright():
+		if not mobile():
+			running = false
+			if motion.active:
+				motion = Motion.new()
+			if feet.swing != 0 or feet.sprint > 0 or evading:
+				feet = Footwork.new()
 		airborne = airborne + dt if not planted() else 0.0
 		release_guard = maxf(0, release_guard - dt)
 		motion.tick(self, dt)
@@ -2208,18 +2284,21 @@ func _physics_process(dt: float) -> void:
 		if sideways != (shoulder_entry > 0.):
 			ram_twist(ram)
 		var old_swing := feet.swing
-		feet.tick(
-			dt,
-			Vector2(stride, sidestep),
-			turn,
-			pelvis.basis.y.angle_to(Vector3.UP),
-			step_rate * (B.RUN_SPEED if running and not short_entry else (1. if mobile() else .62)),
-			relaxed,
-			forward_foot.get_contact_count() > 0,
-			rear_foot.get_contact_count() > 0,
-			running and not short_entry,
-			0. if attacking else angle_difference(pelvis.rotation.y, heading)
-		)
+		if mobile():
+			feet.tick(
+				dt,
+				Vector2(stride, sidestep),
+				turn,
+				pelvis.basis.y.angle_to(Vector3.UP),
+				step_rate * (B.RUN_SPEED if running and not short_entry else 1.),
+				relaxed,
+				forward_foot.get_contact_count() > 0,
+				rear_foot.get_contact_count() > 0,
+				running and not short_entry,
+				0. if attacking else angle_difference(pelvis.rotation.y, heading)
+			)
+		elif support_side() != 0:
+			hop.tick(self, dt, support_side(), turn)
 		if (
 			running
 			and not short_entry

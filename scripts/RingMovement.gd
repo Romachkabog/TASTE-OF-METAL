@@ -21,7 +21,11 @@ var active: bool:
 # carries the attacker past the target instead of steering in mid-air.
 static func supported(rig) -> bool:
 	for foot in [rig.forward_foot, rig.rear_foot]:
-		if foot.global_position.y < .105:
+		if (
+			foot in rig.bodies
+			and rig.working(rig.zones[foot.name])
+			and foot.global_position.y < .105
+		):
 			for surface in foot.get_colliding_bodies():
 				if surface is StaticBody3D and surface.collision_layer & rig.FLOOR_LAYER:
 					return true

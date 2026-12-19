@@ -704,7 +704,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	if high:
 		mark = other.get_node("Head")
 	elif low or target == Action.LOW_KICK:
-		mark = other.get_node("ThighR")
+		mark = other.get_node("ThighR" if other.hp.LegR > 0 else "ThighL")
 	var gap := other.pelvis.global_position - bot.pelvis.global_position
 	var distance := gap.slide(Vector3.UP).length()
 	var kind := choose_technique(target, side, distance, high, low)

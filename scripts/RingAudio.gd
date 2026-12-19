@@ -126,13 +126,13 @@ func footsteps(bots: Array, dt: float) -> void:
 		for side in 2:
 			var foot: RigidBody3D = bot.forward_foot if side == 0 else bot.rear_foot
 			var index := 2 * i + side
-			var down := foot.get_contact_count() > 0
+			var down: bool = bot.foot_down(foot)
 			if (
 				down
 				and not planted[index]
 				and cooldown[i] <= 0
 				and bot.upright()
-				and bot.feet.swing == (1 if side == 0 else -1)
+				and (bot.feet.swing == (1 if side == 0 else -1) or bot.hop.launched)
 			):
 				var pitch := clampf(1.30 - foot.mass * 0.055, 0.80, 1.12)
 				play(

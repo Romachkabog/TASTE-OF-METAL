@@ -25,11 +25,7 @@ func tick(bots: Array, dt: float) -> bool:
 	# The corner UI pauses the whole scene. Finish the last step first.
 	var settled: bool = parked[0] and parked[1]
 	for bot in bots:
-		if (
-			bot.feet.swing != 0
-			or not bot.forward_foot.get_contact_count()
-			or not bot.rear_foot.get_contact_count()
-		):
+		if bot.feet.swing != 0 or not bot.stance_loaded():
 			settled = false
 	rest = rest + dt if settled else 0.0
 	# A broken limb or a jam at the ropes must not strand the match.
