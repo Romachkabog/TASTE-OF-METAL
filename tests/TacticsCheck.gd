@@ -159,6 +159,30 @@ func board() -> void:
 	)
 	editor.earlier.pressed.emit()
 	check(editor.focused == 11 and editor.program.slots[11] == slot, "Move between pages")
+	var before := editor.program.slots.duplicate(true) as Array
+	editor.new_card.pressed.emit()
+	var created: int = editor.focused
+	check(editor.program.active_count() == 7, "Card was not enabled")
+	check(before[created] == editor.empty_card(), "Replaced a disabled rule")
+	editor.sensor_pick.item_selected.emit(Sensor.CHARGING)
+	editor.action_pick.item_selected.emit(Action.CUT)
+	var card: Dictionary = editor.rows[created]
+	check(
+		card.condition.text == "Если враг разгоняется" and card.response.text.contains("Уйти вбок"),
+		"Card text"
+	)
+	editor.add_condition.pressed.emit()
+	editor.extra_sensor.item_selected.emit(Sensor.DISTANCE)
+	check(editor.threshold2.visible and card.condition.text.contains("110 см"), "Second condition")
+	editor.logic.item_selected.emit(Link.SINGLE)
+	check(
+		not editor.threshold2.visible and not card.condition.text.contains("см"),
+		"Removed condition"
+	)
+	editor.remove_card.pressed.emit()
+	check(editor.program.slots[created].enabled, "No delete confirmation")
+	editor.remove_card.pressed.emit()
+	check(editor.program.slots == before, "Removing a card changed another rule")
 	editor.cancelled.emit()
 	check(not ring.loadouts[0].custom.slots[12].enabled, "Draft leaked")
 	print("Checked all-page controls and crossing page boundary")

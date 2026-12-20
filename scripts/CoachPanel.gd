@@ -84,8 +84,8 @@ func _ready() -> void:
 	note = label("", Rect2(53, 590, 472, 62), 14, MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button("Отмена  [Esc]", Rect2(540, 600, 148, 44), hide)
-	inspect = button("К правилам", Rect2(698, 600, 148, 44), accept.bind(false))
-	inspect.tooltip_text = "Перенести выбранный чип в «Свой чип» и открыть его правила."
+	inspect = button("В «Тактик»", Rect2(698, 600, 148, 44), accept.bind(false))
+	inspect.tooltip_text = "Перенести выбранный чип в «Тактик» и открыть его правила."
 	start = button("На старт  →", Rect2(856, 600, 188, 44), accept.bind(true))
 	paint(start, GOLD, INK)
 	hide()
@@ -217,9 +217,9 @@ func refresh() -> void:
 		elif plan.locked.size() == Program.COACH_ROWS:
 			status.text = "Все правила настроены вручную. Выберите другой чип."
 		else:
-			status.text = "Включите работу ног или другое правило в «Своём чипе»."
+			status.text = "Включите работу ног или другое правило в «Тактике»."
 	elif plan.locked.size() or plan.extra:
-		note.text = "Ручные правила сохранятся. Проверьте сочетание через «К правилам» перед стартом."
+		note.text = "Ручные правила сохранятся. Проверьте сочетание в «Тактике» перед стартом."
 		if cost <= clock:
 			if not plan.locked.is_empty():
 				status.text = (

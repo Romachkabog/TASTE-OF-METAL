@@ -122,7 +122,7 @@ static func decode(entry: Variant) -> ChipLoadout:
 
 
 static func chip_name(index: int) -> String:
-	return "Свой чип %d" % (index - CUSTOM + 1) if index >= CUSTOM else Program.PRESETS[index]
+	return "Чип %d" % (index - CUSTOM + 1) if index >= CUSTOM else Program.PRESETS[index]
 
 
 func display_chip(index: int) -> String:

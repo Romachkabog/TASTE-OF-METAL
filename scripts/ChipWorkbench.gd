@@ -86,7 +86,7 @@ func _ready() -> void:
 func open(source: Loadout, design: int, file: String, locked: bool) -> void:
 	profile = source
 	draft = source.designs[design].copy()
-	heading.text = "СВОЙ ЧИП   /   %02d" % (design + 1)
+	heading.text = "ТАКТИК   /   %02d" % (design + 1)
 	library = Library.new(file, locked)
 	save_button.disabled = locked or library.damaged
 	title.editable = not save_button.disabled

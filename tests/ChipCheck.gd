@@ -173,13 +173,13 @@ func run() -> void:
 	for i in ui.presets.size():
 		click(ui.presets[i])
 		check(ui.drafts[0].make_chip().title() == Program.PRESETS[i], "Preset not installed")
-	click(ui.custom_tab)
+	click(ui.tactic_tab)
 	await process_frame
 	check(ui.builder.visible and ui.drafts[0].choice == 5, "Browsing changed installed chip")
 	click(ui.install_custom)
 	await process_frame
 	var start: Vector2 = ui.rows[0].grip.get_global_rect().get_center()
-	var end: Vector2 = ui.rows[2].sensor.get_global_rect().get_center()
+	var end: Vector2 = ui.rows[2].grip.get_global_rect().get_center()
 	mouse(start, true)
 	drag(start + Vector2(0, 22), Vector2(0, 22))
 	await process_frame
@@ -202,18 +202,20 @@ func run() -> void:
 		ui.program.active_count() == 6 and ui.speed.text.contains("35 МГц"),
 		"Editor free clock indicator"
 	)
-	click(ui.rows[2].priority)
-	check(ui.program.slots[2].priority < 65, "Slider did not change priority")
-	ui.rows[0].sensor.item_selected.emit(Sensor.NEAR)
-	ui.rows[0].action.item_selected.emit(Action.HEAD)
+	click(ui.rows[2].grip)
+	ui.priority_input.value = 52
+	check(ui.program.slots[2].priority < 65, "Card priority did not change")
+	click(ui.rows[0].grip)
+	ui.sensor_pick.item_selected.emit(Sensor.NEAR)
+	ui.action_pick.item_selected.emit(Action.HEAD)
 	check(
 		ui.program.slots[0].action == Action.HEAD and ui.program.slots[0].sensor == Sensor.NEAR,
 		"Module options not applied"
 	)
-	ui.rows[0].action.item_selected.emit(Action.KICK)
-	ui.rows[0].sensor.item_selected.emit(Sensor.INSIDE)
+	ui.action_pick.item_selected.emit(Action.KICK)
+	ui.sensor_pick.item_selected.emit(Sensor.INSIDE)
 	check(ui.hint.text.contains("Вплотную"), "Missing kick distance warning")
-	ui.rows[0].sensor.item_selected.emit(Sensor.NEAR)
+	ui.sensor_pick.item_selected.emit(Sensor.NEAR)
 	check(ui.program.slots[0].action == Action.KICK, "Lost kick before save")
 	click(ui.tabs[1])
 	await process_frame
@@ -235,6 +237,7 @@ func run() -> void:
 	click(ui.rows[1].grip)
 	await process_frame
 	check(ui.program.slots[1].priority == old_priority, "Previous edit spilled into next row")
+	click(ui.details_button)
 	await type_digits(ui.reserve_energy, "31")
 	# Press and release Save in a single frame without pressing Enter.
 	mouse(Vector2(935, 620), true)
@@ -265,7 +268,7 @@ func run() -> void:
 	press(KEY_C)
 	ui = stage.editor
 	await process_frame
-	click(ui.custom_tab)
+	click(ui.tactic_tab)
 	await process_frame
 	click(ui.install_custom)
 	ui.confirm()
@@ -299,5 +302,5 @@ func run() -> void:
 	bad[1].action = 9999
 	check(Program.decode(bad) == null, "Unknown action accepted")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
-	print("Checked drag, toggle, slider, presets, cancellation, save, reload and fight lock")
+	print("Checked drag, toggle, priority, presets, cancellation, save, reload and fight lock")
 	quit(1 if failed else 0)
