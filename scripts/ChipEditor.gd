@@ -14,6 +14,7 @@ var last_bout: Array
 var footer: Label
 var drafts: Array
 var selected := 0
+var owner_side := -1
 var rows: Array[Dictionary] = []
 var tabs: Array[Button] = []
 var presets: Array[Button] = []
@@ -55,11 +56,13 @@ var program: Program:
 		return selected_profile.designs[design]
 
 
-func open(pair: Array, results: Array = [], guests := [false, false]) -> void:
+func open(pair: Array, results: Array = [], guests := [false, false], side := -1) -> void:
+	owner_side = side
 	apply_button.text = "Применить" if guests.has(true) else "Сохранить"
 	last_bout = results
 	drafts = [pair[0].copy(), pair[1].copy()]
 	for i in 2:
+		tabs[i].visible = side < 0 or i == side
 		tabs[i].text = "ЯНТАРЬ" if i == 0 else "РУБИН"
 		if pair[i].kit and not pair[i].kit.title.is_empty():
 			tabs[i].text = pair[i].kit.title.to_upper()
@@ -67,7 +70,7 @@ func open(pair: Array, results: Array = [], guests := [false, false]) -> void:
 			tabs[i].text = "Копия · " + tabs[i].text
 		tabs[i].clip_text = true
 		tabs[i].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	select_robot(0)
+	select_robot(maxi(0, side))
 	show()
 
 
@@ -450,6 +453,8 @@ func refresh_inspector() -> void:
 
 
 func select_robot(index: int) -> void:
+	if owner_side >= 0 and index != owner_side:
+		return
 	selected = index
 	focused = 0
 	design = maxi(0, drafts[index].choice - Loadout.CUSTOM)

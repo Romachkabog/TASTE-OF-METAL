@@ -4,6 +4,10 @@ const MatchMenu = preload("res://scripts/MatchMenu.gd")
 @export var with_menu := false
 var menu: MatchMenu
 var training := false
+var duel: MatchMenu.Duel:
+	get:
+		return menu.duel if menu else null
+var swap_button: Button
 
 const Program = preload("res://scripts/ChipProgram.gd")
 const Editor = preload("res://scripts/ChipEditor.gd")
@@ -234,13 +238,15 @@ func reset_ring(plans: Array = []) -> void:
 			robot.faults = plans[i].faults.duplicate()
 			robot.cpu_heat = plans[i].cpu_heat
 		names[i] = robot.kit.title if not robot.kit.title.is_empty() else DEFAULT_NAMES[i]
+		if duel:
+			names[i] = duel.title(i)
 		var label: Label = panels[i].nameplate
 		label.text = names[i].to_upper()
 		label.tooltip_text = names[i]
 
 
 func start_bout(bout_seed: int) -> void:
-	if not setup_allowed():
+	if not setup_allowed() or (duel and not duel.can_start()):
 		return
 	if menu and menu.visible:
 		menu.enter_ring()
@@ -299,11 +305,19 @@ func finish_walk() -> void:
 		stats_button.show()
 		panel = scorecard
 	else:
-		corner.open(bots, installed, profiles, judge)
+		corner.open(bots, installed, profiles, judge, duel.order if duel else [])
 		get_tree().paused = true
 		panel = corner
 	panel.modulate.a = 0.0
 	panel.create_tween().tween_property(panel, "modulate:a", 1.0, 0.28).set_trans(Tween.TRANS_SINE)
+
+
+func finish_corner() -> void:
+	if judge.phase != Phase.CORNER:
+		return
+	if duel and not corner.finish_turn(judge):
+		return
+	advance_round()
 
 
 func advance_round() -> void:
@@ -359,10 +373,12 @@ func _physics_process(dt: float) -> void:
 	if judge.phase in [Phase.READY, Phase.FINISHED]:
 		return
 	if judge.phase == Phase.CORNER:
+		if corner.waiting:
+			return
 		judge.tick(dt, [], [])
 		corner.update_clock(judge.corner_left)
 		if judge.corner_left <= 0.000001:
-			advance_round()
+			finish_corner()
 		return
 	if sounds:
 		sounds.footsteps(bots, dt)
@@ -433,7 +449,7 @@ func _physics_process(dt: float) -> void:
 	if (
 		judge.phase in [Phase.FIGHT, Phase.RECOVERY, Phase.COUNT]
 		and (not rig.faults.is_empty() or not rival.faults.is_empty())
-		and service.open_if_needed(bots, names)
+		and service.open_if_needed(bots, names, duel != null)
 	):
 		update_panel(0)
 		update_panel(1)
@@ -632,6 +648,8 @@ func build_controls() -> void:
 	stats_button = action(keys, "[I] Итоги", toggle_stats)
 	stats_button.hide()
 	start_button = action(keys, "[Пробел] Бой", start_pressed, true)
+	swap_button = action(keys, "[X] Реванш со сменой сторон", swapped_rematch)
+	swap_button.hide()
 	pause_button = action(keys, "[Пробел] Пауза", toggle_pause, true)
 	pause_button.custom_minimum_size.x = 173
 	camera_button = action(keys, "", switch_camera)
@@ -643,7 +661,7 @@ func build_controls() -> void:
 	layer.add_child(scorecard)
 	corner = CornerUI.new()
 	layer.add_child(corner)
-	corner.ready_for_round.connect(advance_round)
+	corner.ready_for_round.connect(finish_corner)
 	layer.add_child(service)
 	service.confirmed.connect(resume_service)
 	editor = Editor.new()
@@ -661,10 +679,24 @@ func build_controls() -> void:
 	replay.setup(self)
 
 
+func swapped_rematch() -> void:
+	if duel and judge.phase == Phase.FINISHED and setup_allowed():
+		duel.swap()
+		start_pressed()
+
+
+func may_edit() -> bool:
+	return setup_allowed() and (not duel or (menu.visible and duel.editing >= 0))
+
+
 func open_garage() -> void:
-	if setup_allowed():
+	if may_edit():
 		garage.open(
-			setup_pair(), bots, save_path, menu.temporary_sides() if menu else [false, false]
+			setup_pair(),
+			bots,
+			save_path,
+			menu.temporary_sides() if menu else [false, false],
+			duel.editing if duel else -1
 		)
 
 
@@ -676,6 +708,8 @@ func close_garage() -> void:
 
 
 func store_setup(pair: Array) -> Error:
+	if duel:
+		return duel.apply(pair)
 	if menu and menu.setup.visible:
 		return menu.roster.save(loadouts, pair, save_path)
 	var error := Loadout.save_pair(pair, save_path)
@@ -718,8 +752,13 @@ func refresh_programs() -> void:
 
 
 func open_editor() -> void:
-	if setup_allowed():
-		editor.open(setup_pair(), history, menu.temporary_sides() if menu else [false, false])
+	if may_edit():
+		editor.open(
+			setup_pair(),
+			history,
+			menu.temporary_sides() if menu else [false, false],
+			duel.editing if duel else -1
+		)
 
 
 func close_editor() -> void:
@@ -893,7 +932,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				corner.module_panel.hide()
 			return
 		if event.physical_keycode == KEY_SPACE:
-			advance_round()
+			finish_corner()
 		return
 	match event.physical_keycode:
 		KEY_V:
@@ -904,6 +943,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			change_rounds(-1 if event.shift_pressed else 1)
 		KEY_T:
 			cycle_duration()
+		KEY_X:
+			swapped_rematch()
 		KEY_I:
 			toggle_stats()
 		KEY_C:
@@ -994,8 +1035,10 @@ func update_board() -> void:
 	stats_button.text = "[I] Скрыть" if scorecard.visible else "[I] Итоги"
 	var clock_seconds := ceili(judge.remaining)
 	time_label.text = "%02d:%02d" % [floori(clock_seconds / 60.0), clock_seconds % 60]
-	for item in [garage_button, editor_button, start_button]:
-		item.visible = setup_allowed()
+	garage_button.visible = may_edit()
+	editor_button.visible = may_edit()
+	start_button.visible = setup_allowed()
+	swap_button.visible = duel and judge.phase == Phase.FINISHED and setup_allowed()
 	leave_button.visible = (
 		judge.phase in [Phase.FIGHT, Phase.INTRO, Phase.COUNT, Phase.RECOVERY, Phase.FINISHED]
 	)
@@ -1033,7 +1076,7 @@ func update_board() -> void:
 			callout.text = (
 				"Нокдаун  ·  %s  ·  %d / 10" % [down_name, mini(10, floori(judge.elapsed))]
 			)
-			result.text = last_hit if last_time > 0 else "Раунд продолжается"
+			result.text = last_hit if training and last_time > 0 else "Раунд продолжается"
 			if training and (rig.overloaded or rival.overloaded):
 				result.text = "Перегрузка ЦПУ"
 			if judge.counted[0] and judge.counted[1] and not judge.double_down:

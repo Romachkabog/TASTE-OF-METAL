@@ -7,7 +7,19 @@ const BASE := Color("#162532")
 const DARK := Color("#0a1119")
 const MILK := Color("#fff4d9")
 var host
-var roster := Roster.new()
+const Duel = preload("res://scripts/LocalDuel.gd")
+var duel: Duel
+var solo := Roster.new()
+var roster: Roster:
+	get:
+		return duel.roster if duel else solo
+var garage_action: Button
+var chips_action: Button
+var random_action: Button
+var swap_action: Button
+var back_action: Button
+var start: Button
+var guide: Label
 var mode_title: Label
 var home: Control
 var setup: Control
@@ -16,6 +28,7 @@ var nameplate: Label
 var stats: Label
 var cards: Array[Dictionary] = []
 var rules: Array[Button] = []
+var format_controls: Array[Button] = []
 var headline := FontVariation.new()
 var compact := FontVariation.new()
 var hotkeys: Array[Button] = []
@@ -45,22 +58,23 @@ func build(stage) -> void:
 	var actions := [
 		open_setup.bind(false),
 		open_setup.bind(true),
+		open_duel,
 		host.open_garage,
 		host.open_editor,
 		get_tree().quit
 	]
-	for i in 5:
-		var y := 321 + i * 57
+	for i in actions.size():
+		var y := 309 + i * 49
 		var b := control(
-			["СВОБОДНЫЙ БОЙ", "ТРЕНИРОВКА", "ГАРАЖ", "ЧИПЫ И МОДУЛИ", "ВЫХОД"][i],
-			Rect2(56, y, 366, 54),
+			["СВОБОДНЫЙ БОЙ", "ТРЕНИРОВКА", "ЛОКАЛЬНЫЙ PvP", "ГАРАЖ", "ЧИПЫ И МОДУЛИ", "ВЫХОД"][i],
+			Rect2(56, y, 366, 46),
 			actions[i]
 		)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 18)
 		b.add_theme_font_override("font", compact)
 		b.mouse_entered.connect(focus_action.bind(i))
-		var key := label(["Пробел", "T", "G", "C", ""][i], Rect2(311, y, 90, 54), 14, MUTED)
+		var key := label(["Пробел", "T", "P", "G", "C", ""][i], Rect2(311, y, 90, 46), 14, MUTED)
 		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		hotkeys.append(b)
 		b.set_meta("key", key)
@@ -74,8 +88,8 @@ func build(stage) -> void:
 	setup = page()
 	mount = setup
 	mode_title = bold("СВОБОДНЫЙ БОЙ", Rect2(42, 18, 470, 48), 28, MILK)
-	control("Гараж   G", Rect2(705, 23, 148, 40), host.open_garage)
-	control("Чипы и модули   C", Rect2(863, 23, 197, 40), host.open_editor)
+	garage_action = control("Гараж   G", Rect2(705, 23, 148, 40), host.open_garage)
+	chips_action = control("Чипы и модули   C", Rect2(863, 23, 197, 40), host.open_editor)
 	for i in 2:
 		build_card(i)
 	var vs := bold("VS", Rect2(494, 209, 112, 82), 50, MILK)
@@ -84,12 +98,16 @@ func build(stage) -> void:
 	for i in 3:
 		var x := 40 + i * 344
 		label(["РАУНДЫ   N", "ДЛИТЕЛЬНОСТЬ   T", "АРЕНА   V"][i], Rect2(x, 476, 300, 26), 12, MUTED)
-		control("‹", Rect2(x, 504, 42, 40), adjust.bind(i, -1))
+		format_controls.append(control("‹", Rect2(x, 504, 42, 40), adjust.bind(i, -1)))
 		rules.append(control("", Rect2(x + 46, 504, 239, 40), adjust.bind(i, 1)))
-		control("›", Rect2(x + 289, 504, 42, 40), adjust.bind(i, 1))
-	control("‹   Меню    Esc", Rect2(40, 588, 161, 52), open_home)
-	control("Случайный соперник", Rect2(212, 588, 238, 52), shuffle_rival)
-	var start := control("НАЧАТЬ БОЙ     /     Пробел", Rect2(728, 588, 331, 52), launch)
+		format_controls.append(rules[-1])
+		format_controls.append(control("›", Rect2(x + 289, 504, 42, 40), adjust.bind(i, 1)))
+	back_action = control("‹   Меню    Esc", Rect2(40, 588, 161, 52), open_home)
+	random_action = control("Случайный соперник", Rect2(212, 588, 238, 52), shuffle_rival)
+	swap_action = control("Сменить стороны    X", Rect2(212, 588, 238, 52), swap_sides)
+	guide = label("", Rect2(457, 22, 602, 42), 16, MUTED)
+	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	start = control("НАЧАТЬ БОЙ     /     Пробел", Rect2(728, 588, 331, 52), launch)
 	start.add_theme_font_override("font", compact)
 	paint(start, GOLD, DARK)
 	mount = null
@@ -131,10 +149,12 @@ func build_card(side: int) -> void:
 	var tint := GOLD if side == 0 else RED
 	var portrait := Portrait.new()
 	place(portrait, Rect2(x + 1, 87, 469, 235))
-	bold("01   /   ЯНТАРЬ" if side == 0 else "02   /   РУБИН", Rect2(x + 16, 94, 210, 26), 13, tint)
+	var badge := bold(
+		"01   /   ЯНТАРЬ" if side == 0 else "02   /   РУБИН", Rect2(x + 16, 94, 210, 26), 13, tint
+	)
 	var source := label("", Rect2(x + 233, 94, 222, 26), 13, TEXT)
 	source.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	control("‹", Rect2(x + 1, 322, 46, 46), cycle.bind(side, -1))
+	var prev := control("‹", Rect2(x + 1, 322, 46, 46), cycle.bind(side, -1))
 	var select := OptionButton.new()
 	select.fit_to_longest_item = false
 	select.clip_text = true
@@ -145,12 +165,20 @@ func build_card(side: int) -> void:
 	paint(select, BASE, tint)
 	place(select, Rect2(x + 51, 322, 369, 46))
 	select.item_selected.connect(selected.bind(side))
-	control("›", Rect2(x + 424, 322, 46, 46), cycle.bind(side, 1))
+	var next := control("›", Rect2(x + 424, 322, 46, 46), cycle.bind(side, 1))
 	var main := label("", Rect2(x + 13, 374, 450, 28), 16, TEXT)
 	var sub := label("", Rect2(x + 13, 402, 450, 27), 15, MUTED)
 	var origin := label("", Rect2(x + 13, 430, 450, 22), 13, MUTED)
+	var nameplate := bold("", Rect2(x + 16, 330, 439, 37), 22, MILK)
+	nameplate.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var edit := control("", Rect2(x + 16, 385, 438, 50), edit_side.bind(side))
 	cards.append(
 		{
+			"badge": badge,
+			"nameplate": nameplate,
+			"edit": edit,
+			"prev": prev,
+			"next": next,
 			"portrait": portrait,
 			"select": select,
 			"main": main,
@@ -171,7 +199,28 @@ func fighters() -> Array:
 	return roster.pair(host.loadouts) if setup.visible else host.loadouts
 
 
+func open_duel() -> void:
+	duel = Duel.new(host.loadouts, preload("res://scripts/Garage.gd").read_archive(host.save_path))
+	open_setup(false)
+
+
+func edit_side(side: int) -> void:
+	duel.begin(side)
+	refresh()
+
+
+func swap_sides() -> void:
+	if duel and duel.editing < 0:
+		duel.swap()
+		refresh()
+
+
 func open_home() -> void:
+	if duel and duel.editing >= 0:
+		duel.finish(false)
+		refresh()
+		return
+	duel = null
 	home.show()
 	setup.hide()
 	focus_action(0)
@@ -206,7 +255,31 @@ func refresh() -> void:
 			% [first.kit.total(), first.cpu(), Loadout.chip_name(first.choice)]
 		)
 		return
-	roster.archive = preload("res://scripts/Garage.gd").read_archive(host.save_path)
+	var private_setup := duel and duel.editing >= 0
+	for btn in format_controls:
+		btn.disabled = private_setup
+	garage_action.visible = not duel or private_setup
+	chips_action.visible = garage_action.visible
+	random_action.visible = not duel
+	swap_action.visible = duel and not private_setup
+	back_action.text = "‹   Отмена    Esc" if private_setup else "‹   Меню    Esc"
+	guide.visible = swap_action.visible
+	start.disabled = false
+	start.text = "НАЧАТЬ БОЙ     /     Пробел"
+	if duel:
+		mode_title.text = "ЛОКАЛЬНЫЙ PvP"
+		if private_setup:
+			mode_title.text = "ИГРОК %d    /    ПОДГОТОВКА" % (duel.order[duel.editing] + 1)
+			start.text = "ГОТОВ     /     Пробел"
+		else:
+			start.disabled = not duel.can_start()
+			guide.text = "Один компьютер    /    Каждый тренер настраивает своего робота"
+			if start.disabled:
+				start.text = "Готовность    %d / 2" % duel.ready.count(true)
+				start.add_theme_stylebox_override("disabled", box(BASE, EDGE))
+				start.add_theme_color_override("font_disabled_color", MUTED)
+	else:
+		roster.archive = preload("res://scripts/Garage.gd").read_archive(host.save_path)
 	for i in 2:
 		if roster.selection[i] not in roster.ids():
 			roster.choose(i, 0)
@@ -219,13 +292,37 @@ func show_card(i: int) -> void:
 	var p: Loadout = fighters()[i]
 	var guest: bool = roster.guests[i] != null
 	var select: OptionButton = card.select
+	var public_card := duel and duel.editing != i
+	card.badge.text = (
+		("ИГРОК %d" % (duel.order[i] + 1) if duel else ("01" if i == 0 else "02"))
+		+ ("   /   ЯНТАРЬ" if i == 0 else "   /   РУБИН")
+	)
+	card.portrait.pose(p.kit, i == 1)
+	for item in [card.prev, select, card.next, card.main, card.sub, card.origin]:
+		item.visible = not public_card
+	card.nameplate.visible = public_card
+	card.edit.visible = public_card and duel.editing < 0
 	select.clear()
+	select.tooltip_text = ""
+	if public_card:
+		card.nameplate.text = Roster.title(p, duel.order[i]).to_upper()
+		card.edit.text = (
+			("Изменить" if duel.ready[i] else "Подготовить")
+			+ "   ·   Игрок %d     [%d]" % [duel.order[i] + 1, duel.order[i] + 1]
+		)
+		card.source.text = "ГОТОВ" if duel.ready[i] else "ОЖИДАНИЕ"
+		card.source.add_theme_color_override("font_color", MINT if duel.ready[i] else MUTED)
+		return
+	card.source.add_theme_color_override("font_color", TEXT)
 	var chosen: int = roster.selection[i]
 	var count := Roster.PRESETS.size()
 	for id in roster.ids():
 		var item := ""
 		if id == 0:
-			item = Roster.title(host.loadouts[i], i) + "   ·   Мой гараж"
+			item = (
+				Roster.title(duel.home[duel.order[i]] if duel else host.loadouts[i], i)
+				+ "   ·   Мой гараж"
+			)
 		elif id <= count:
 			item = (
 				Roster.PRESETS[id - 1][0] + "   ·   " + Program.PRESETS[Roster.PRESETS[id - 1][2]]
@@ -236,7 +333,7 @@ func show_card(i: int) -> void:
 			)
 		select.add_item(item, id)
 	select.select(select.get_item_index(chosen))
-	select.text = Roster.title(p, i)
+	select.text = Roster.title(p, duel.order[i] if duel else i)
 	var details := PackedStringArray()
 	if p.choice < Program.DESCRIPTIONS.size():
 		details.append(Program.DESCRIPTIONS[p.choice])
@@ -247,12 +344,13 @@ func show_card(i: int) -> void:
 				"%s   ·   %s" % [Loadout.Rack.LABELS[(socket + 1) / 2], Loadout.Rack.NAMES[id]]
 			)
 	select.tooltip_text = "\n".join(details)
-	card.portrait.pose(p.kit, i == 1)
 	card.source.text = (
 		("СЛОТ %02d" % (chosen - count))
 		if chosen > count
 		else ("ГОТОВАЯ СБОРКА" if guest else "МОЙ ГАРАЖ")
 	)
+	if duel:
+		card.source.text = "ЛИЧНАЯ НАСТРОЙКА"
 	var chip := p.make_chip()
 	var cost := chip.load_mhz(p.modules)
 	card.main.text = (
@@ -267,13 +365,21 @@ func show_card(i: int) -> void:
 	if delay:
 		card.sub.text += "    ·    +%d мс" % delay
 	card.sub.add_theme_color_override("font_color", RED if delay else MUTED)
+	if duel:
+		card.origin.text = "Копия для PvP  ·  Смена бойца сбросит правки"
+		return
 	card.origin.text = "Правки действуют до смены бойца" if guest else "Правки сохраняются в гараже"
 
 
 func selected(index: int, side: int) -> void:
+	if duel and duel.editing != side:
+		return
 	var id: int = cards[side].select.get_item_id(index)
 	if roster.selection[side] != id:
-		roster.choose(side, id)
+		if duel:
+			duel.choose(side, id)
+		else:
+			roster.choose(side, id)
 	show_card(side)
 
 
@@ -284,6 +390,8 @@ func cycle(side: int, step: int) -> void:
 
 
 func shuffle_rival() -> void:
+	if duel:
+		return
 	var choices := roster.ids()
 	choices.erase(0)
 	choices.erase(roster.selection[0])
@@ -293,6 +401,8 @@ func shuffle_rival() -> void:
 
 
 func adjust(rule: int, step: int) -> void:
+	if duel and duel.editing >= 0:
+		return
 	match rule:
 		0:
 			host.rounds = wrapi(host.rounds + step, 1, B.MAX_ROUNDS + 1)
@@ -325,6 +435,13 @@ func restore_format() -> void:
 
 
 func launch() -> void:
+	if duel:
+		if duel.editing >= 0:
+			duel.finish(true)
+			refresh()
+			return
+		if not duel.can_start():
+			return
 	host.start_pressed()
 
 
@@ -334,7 +451,7 @@ func enter_ring() -> void:
 	cfg.set_value("match", "seconds", B.ROUND_LENGTHS[host.length_index])
 	cfg.set_value("match", "dock", host.dock.visible)
 	if cfg.save(host.save_path + ".match") != OK:
-		push_warning("Не удалось сохранить формат свободного боя")
+		push_warning("Не удалось сохранить формат боя")
 	hide()
 	get_tree().paused = false
 
@@ -350,6 +467,8 @@ func handle(key: Key, reverse: bool) -> void:
 				open_setup()
 			KEY_T:
 				open_setup(true)
+			KEY_P:
+				open_duel()
 			KEY_UP, KEY_DOWN:
 				focus_action(home_focus + (1 if key == KEY_DOWN else -1))
 			KEY_ENTER, KEY_KP_ENTER:
@@ -363,7 +482,16 @@ func handle(key: Key, reverse: bool) -> void:
 			KEY_N, KEY_T, KEY_V:
 				adjust([KEY_N, KEY_T, KEY_V].find(key), -1 if reverse else 1)
 			KEY_LEFT, KEY_RIGHT:
-				cycle(0 if reverse else 1, 1 if key == KEY_RIGHT else -1)
+				if not duel or duel.editing >= 0:
+					cycle(
+						duel.editing if duel else (0 if reverse else 1),
+						1 if key == KEY_RIGHT else -1
+					)
+			KEY_X:
+				swap_sides()
+			KEY_1, KEY_2:
+				if duel and duel.editing < 0:
+					edit_side(duel.order.find(key - KEY_1))
 
 
 func wordmark(word: String, y: float, px: int, tint: Color) -> void:

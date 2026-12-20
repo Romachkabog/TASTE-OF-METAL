@@ -31,7 +31,7 @@ func _draw() -> void:
 		draw_rect(Rect2(155, y + 9, 4, 54), GOLD if rows[n].index == 0 else RED)
 
 
-func open_if_needed(bots: Array, names: Array) -> bool:
+func open_if_needed(bots: Array, names: Array, private_stats := false) -> bool:
 	rows.clear()
 	for i in 2:
 		var bot = bots[i]
@@ -88,7 +88,9 @@ func open_if_needed(bots: Array, names: Array) -> bool:
 				btn.disabled = true
 			else:
 				selection.append(btn)
-				btn.text = "[%d]  %s    %d HP" % [selection.size(), name, row.hp[side]]
+				btn.text = "[%d]  %s" % [selection.size(), name]
+				if not private_stats:
+					btn.text += "    %d HP" % row.hp[side]
 		pick(n, row.side)
 	var bottom := top + height
 	label("По таймеру запустятся выделенные приводы.", Rect2(155, bottom - 72, 460, 44), 15, MUTED)

@@ -10,6 +10,9 @@ const EDGE := Color("#35505f")
 const DEFAULTS := ["Янтарь", "Рубин"]
 var pair: Array
 var selected := 0
+var owner_side := -1
+var save_button: Button
+var apply_button: Button
 var part := 0
 var path: String
 var archive: Array = []
@@ -118,11 +121,12 @@ func _ready() -> void:
 	library.fit_to_longest_item = false
 	library.item_selected.connect(select_record)
 	place(library, Rect2(40, 581, 242, 39))
-	button("Записать", Rect2(290, 581, 100, 39), store_record)
+	save_button = button("Записать", Rect2(290, 581, 100, 39), store_record)
 	load_button = button("Загрузить", Rect2(398, 581, 104, 39), load_record)
 	remove_button = button("Удалить", Rect2(510, 581, 96, 39), delete_record)
 	button("Отмена  [Esc]", Rect2(728, 581, 132, 39), cancelled.emit)
-	paint(button("На ринг", Rect2(868, 581, 193, 39), accept_build.bind(false)), MINT, INK)
+	apply_button = button("На ринг", Rect2(868, 581, 193, 39), accept_build.bind(false))
+	paint(apply_button, MINT, INK)
 	status = label("", Rect2(40, 625, 1014, 28), 14, MUTED)
 	module_button(Rect2(179, 31, 116, 38), open_modules)
 	add_modules(set_modules)
@@ -139,7 +143,13 @@ func set_modules(rack: Loadout.Rack) -> void:
 	refresh()
 
 
-func open(profiles: Array, bots: Array, file: String, guests := [false, false]) -> void:
+func open(profiles: Array, bots: Array, file: String, guests := [false, false], side := -1) -> void:
+	owner_side = side
+	apply_button.text = "Применить" if side >= 0 else "На ринг"
+	save_button.visible = side < 0
+	remove_button.visible = side < 0
+	for i in 2:
+		tabs[i].visible = side < 0 or i == side
 	temporary = guests
 	path = file + ".garage"
 	pair = [profiles[0].copy(), profiles[1].copy()]
@@ -149,7 +159,7 @@ func open(profiles: Array, bots: Array, file: String, guests := [false, false]) 
 	archive = read_archive(file)
 	show()
 	refresh_library(0)
-	show_profile(0)
+	show_profile(maxi(0, side))
 
 
 static func read_archive(file: String) -> Array:
@@ -172,6 +182,8 @@ func rename_robot(value: String) -> void:
 
 
 func show_profile(index: int) -> void:
+	if owner_side >= 0 and index != owner_side:
+		return
 	selected = index
 	for i in 2:
 		var tint := GOLD if i == 0 else RED
@@ -300,7 +312,7 @@ func refresh() -> void:
 	metrics[3].text = "%d%%" % roundi(kit.pace() * 100)
 	metrics[4].text = "%.1f / %.1f%%" % [rack.hand_cost(0), rack.hand_cost(1)]
 	chip.text = "Чип    ·    %s    →" % Loadout.chip_name(pair[selected].choice)
-	chip.tooltip_text = "Применить обе сборки и открыть плату тактики"
+	chip.tooltip_text = "Применить сборку и открыть плату тактики"
 
 
 func accept_build(open_chip: bool) -> void:
@@ -309,6 +321,9 @@ func accept_build(open_chip: bool) -> void:
 
 func cancel_confirmation() -> void:
 	confirm_action = ""
+	if owner_side >= 0:
+		status.text = "PvP   ·   Изменения действуют в этой встрече и реваншах. Библиотека доступна только для загрузки."
+		return
 	status.text = (
 		"Это временная сборка. Чтобы оставить её себе, выберите слот и нажмите «Записать»."
 		if temporary[selected]
@@ -352,6 +367,8 @@ func delete_record() -> void:
 
 
 func update_record(entry: Loadout, message: String) -> void:
+	if owner_side >= 0:
+		return
 	var index := library.selected
 	var next := archive.duplicate()
 	next[index] = entry
@@ -372,4 +389,4 @@ func load_record() -> void:
 		return
 	pair[selected] = archive[library.selected].copy()
 	show_profile(selected)
-	status.text = "Сборка загружена в выбранный угол. Нажми «На ринг», чтобы применить."
+	status.text = "Сборка загружена в выбранный угол. Подтверди изменения, чтобы применить."

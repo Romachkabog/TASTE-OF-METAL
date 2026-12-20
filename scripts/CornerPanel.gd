@@ -18,6 +18,14 @@ var heading: Label
 var next_button: Button
 var profiles: Array
 var editing := 0
+const TURN_SECONDS := 60.
+var waiting := false
+var order: Array = []
+var player := 0
+var handoff: Control
+var prompt: Label
+var handoff_button: Button
+var controls: Array[Control] = []
 
 
 func _draw() -> void:
@@ -33,7 +41,26 @@ func _ready() -> void:
 	timer = label("", Rect2(821, 29, 220, 48), 30, MINT)
 	timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for i in 2:
+		mount = page()
+		controls.append(mount)
 		build_board(i)
+	handoff = page()
+	mount = handoff
+	prompt = label("", Rect2(100, 196, 900, 60), 32, MINT)
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var info := label(
+		"Передайте управление. Отсчёт начнётся после подтверждения.",
+		Rect2(85, 264, 930, 39),
+		18,
+		TEXT
+	)
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	handoff_button = button(
+		"Открыть угол     /     Пробел", Rect2(362, 339, 376, 54), ready_for_round.emit
+	)
+	handoff_button.focus_mode = FOCUS_NONE
+	paint(handoff_button, MINT, INK)
+	mount = null
 	label(
 		(
 			"1 очко ремонта = 1 HP или −%d%% нагрева ЦПУ. Запуск привода — %d очка."
@@ -49,6 +76,7 @@ func _ready() -> void:
 		MUTED
 	)
 	next_button = button("Дальше  [Пробел]", Rect2(805, 600, 237, 44), ready_for_round.emit)
+	next_button.focus_mode = FOCUS_NONE
 	paint(next_button, MINT, INK)
 	add_modules(apply_modules)
 	hide()
@@ -145,7 +173,16 @@ func build_board(i: int) -> void:
 	)
 
 
-func open(bots: Array, choices: Array, loadouts: Array, judge) -> void:
+func open(bots: Array, choices: Array, loadouts: Array, judge, players := []) -> void:
+	order = players.duplicate()
+	player = 0
+	waiting = false
+	handoff.hide()
+	next_button.show()
+	next_button.text = "Дальше  [Пробел]"
+	for group in controls:
+		group.position = Vector2.ZERO
+		group.show()
 	profiles = loadouts
 	plans.clear()
 	heading.text = "После раунда %d" % judge.round_number
@@ -159,11 +196,49 @@ func open(bots: Array, choices: Array, loadouts: Array, judge) -> void:
 		refresh_chips(i)
 		refresh(i)
 	update_clock(judge.corner_left)
+	if not order.is_empty():
+		pass_keyboard(judge)
 	show()
 
 
+func pass_keyboard(judge) -> void:
+	waiting = true
+	judge.corner_left = TURN_SECONDS
+	module_panel.hide()
+	for i in 2:
+		boards[i].chip.get_popup().hide()
+		controls[i].hide()
+	next_button.hide()
+	timer.text = "01:00"
+	timer.add_theme_color_override("font_color", MINT)
+	heading.text = "После раунда %d" % judge.round_number
+	var side := order.find(player)
+	prompt.text = "ИГРОК %d    /    %s УГОЛ" % [player + 1, "ЛЕВЫЙ" if side == 0 else "ПРАВЫЙ"]
+	prompt.add_theme_color_override("font_color", GOLD if side == 0 else RED)
+	handoff.show()
+
+
+func finish_turn(judge) -> bool:
+	if waiting:
+		waiting = false
+		handoff.hide()
+		var side: int = order.find(player)
+		controls[side].position.x = 252 if side == 0 else -253
+		controls[side].show()
+		heading.text = "Игрок %d    /    После раунда %d" % [player + 1, judge.round_number]
+		next_button.text = "Готов  [Пробел]"
+		next_button.show()
+		return false
+	if player == 0:
+		player = 1
+		pass_keyboard(judge)
+		return false
+	return true
+
+
 func update_clock(seconds: float) -> void:
-	timer.text = "00:%02d" % ceili(seconds)
+	var ticks := ceili(seconds)
+	timer.text = "%02d:%02d" % [ticks / 60, ticks % 60]
 	module_panel.clock.text = timer.text
 	timer.add_theme_color_override("font_color", RED if seconds <= 5.0 else MINT)
 
