@@ -38,7 +38,13 @@ enum Sensor {
 	FOE_ARM,
 	FOE_LEG,
 	FAULT,
-	FOE_FAULT
+	FOE_FAULT,
+	HIST_HIGH,
+	HIST_LOW,
+	HIST_GUARD,
+	HIST_BACK,
+	HIST_SIDE,
+	HIST_RUN
 }
 enum Action {
 	ADAPT,
@@ -137,6 +143,17 @@ const PERCENT := [
 	Sensor.FOE_LEG
 ]
 const LINKS := ["Одно условие", "И", "ИЛИ", "И НЕ"]
+const Memory = preload("res://scripts/FightMemory.gd")
+const HISTORY := {
+	Sensor.HIST_HIGH: Memory.HIGH,
+	Sensor.HIST_LOW: Memory.LOW,
+	Sensor.HIST_GUARD: Memory.GUARD,
+	Sensor.HIST_BACK: Memory.BACK,
+	Sensor.HIST_SIDE: Memory.SIDE,
+	Sensor.HIST_RUN: Memory.RUN
+}
+var memory := Memory.new()
+
 const SENSORS := [
 	"Всегда",
 	"В зоне удара",
@@ -169,7 +186,13 @@ const SENSORS := [
 	"Рука врага",
 	"Нога врага",
 	"Мой привод отказал",
-	"Отказ у врага"
+	"Отказ у врага",
+	"Память · верх",
+	"Память · низ",
+	"Память · блок",
+	"Память · отход",
+	"Память · обход",
+	"Память · бег"
 ]
 const ACTIONS := [
 	"Выбрать цель",
@@ -239,6 +262,12 @@ const SENSOR_MHZ := [
 	9,
 	9,
 	5,
+	10,
+	12,
+	12,
+	10,
+	10,
+	10,
 	10
 ]
 const ACTION_MHZ := [
@@ -321,7 +350,7 @@ static func rule(
 
 
 static func numeric(sensor: int) -> bool:
-	return sensor in PERCENT or sensor == Sensor.DISTANCE
+	return HISTORY.has(sensor) or sensor in PERCENT or sensor == Sensor.DISTANCE
 
 
 static func condition_name(sensor: int, threshold: int, above := false) -> String:
@@ -492,6 +521,9 @@ static func at_ropes(bot: Rig) -> bool:
 
 
 func matches(sensor: Sensor, bot: Rig, foe: Rig, distance: float, threshold := 40) -> bool:
+	if HISTORY.has(sensor):
+		var value := memory.frequency(HISTORY[sensor])
+		return value >= 0 and value < threshold
 	match sensor:
 		Sensor.ALWAYS:
 			return true
@@ -553,20 +585,33 @@ func matches(sensor: Sensor, bot: Rig, foe: Rig, distance: float, threshold := 4
 	return false
 
 
+func memory_report() -> String:
+	var info := PackedStringArray()
+	for sensor in HISTORY:
+		var value := memory.frequency(HISTORY[sensor])
+		info.append(SENSORS[sensor] + "   " + ("… " if value < 0 else "%d%%" % roundi(value)))
+	return "\n".join(info)
+
+
+func evaluate(sensor: Sensor, bot: Rig, foe: Rig, distance: float, limit: int, above: bool) -> int:
+	if HISTORY.has(sensor):
+		var value := memory.frequency(HISTORY[sensor])
+		if value < 0:
+			return -1
+		return int(value >= limit if above else value < limit)
+	return int(matches(sensor, bot, foe, distance, limit) != (above and numeric(sensor)))
+
+
 func triggered(slot: Dictionary, bot: Rig, foe: Rig, distance: float) -> bool:
 	if bot.stamina < slot.energy:
 		return false
-	var first := matches(slot.sensor, bot, foe, distance, slot.threshold)
-	if slot.above and numeric(slot.sensor):
-		first = not first
+	var first := evaluate(slot.sensor, bot, foe, distance, slot.threshold, slot.above)
 	if slot.link == Link.SINGLE:
-		return first
-	var second := matches(slot.secondary, bot, foe, distance, slot.threshold2)
-	if slot.above2 and numeric(slot.secondary):
-		second = not second
+		return first == 1
+	var second := evaluate(slot.secondary, bot, foe, distance, slot.threshold2, slot.above2)
 	if slot.link == Link.ANY:
-		return first or second
-	return first and second == (slot.link == Link.ALL)
+		return first == 1 or second == 1
+	return first == 1 and second == int(slot.link == Link.ALL)
 
 
 func choose(bot: Rig, foe: Rig, distance: float, can_strike: bool, timers: Array = []) -> int:

@@ -479,7 +479,10 @@ func edit(value: Variant, index: int, field: String) -> void:
 	var slot: Dictionary = program.slots[index]
 	if field == "sensor" or field == "secondary":
 		var key := "threshold" if field == "sensor" else "threshold2"
-		if value == Program.Sensor.DISTANCE and slot[field] != value:
+		if Program.HISTORY.has(value) and not Program.HISTORY.has(slot[field]):
+			slot[key] = 60 if value in [Program.Sensor.HIST_HIGH, Program.Sensor.HIST_LOW] else 30
+			slot["above" if field == "sensor" else "above2"] = true
+		elif value == Program.Sensor.DISTANCE and slot[field] != value:
 			slot[key] = 110
 		elif slot[field] == Program.Sensor.DISTANCE and slot[field] != value:
 			slot[key] = 40
@@ -624,7 +627,9 @@ func refresh() -> void:
 				row.sensor.set_item_text(
 					sensor,
 					(
-						Program.condition_name(sensor, slot.threshold, slot.above)
+						Program.condition_name(sensor, slot.threshold, slot.above).replace(
+							"Память · ", "Пам. "
+						)
 						if sensor == slot.sensor
 						else Program.SENSORS[sensor]
 					)
@@ -722,6 +727,11 @@ func refresh() -> void:
 		and slot.link != Program.Link.ANY
 	):
 		hint.text = "Слишком далеко для этого удара. Выберите разбег или условие «В зоне удара»."
+	if (
+		Program.HISTORY.has(slot.sensor)
+		or (slot.link != Program.Link.SINGLE and Program.HISTORY.has(slot.secondary))
+	):
+		hint.text = "Верх и низ — доля за 8 ударов (минимум 3). Блок и движение — доля времени за 6 с (минимум 2 с)."
 	if not has_strike():
 		hint.text = "Нет активных ударов. Робот сможет двигаться и защищаться, но сам не атакует."
 

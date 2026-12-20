@@ -271,6 +271,9 @@ func start_brains() -> void:
 				bots[i].modules
 			)
 		)
+		if not history.is_empty():
+			brains[i].program.memory = history[-1][i].program.memory
+			brains[i].program.memory.new_round()
 	history.append(brains)
 	if sounds:
 		sounds.play(RingAudio.Cue.READY, -10)
@@ -386,6 +389,8 @@ func _physics_process(dt: float) -> void:
 			finish_walk()
 		return
 	if judge.phase == Phase.FIGHT:
+		for i in 2:
+			brains[i].program.memory.observe(bots[1 - i], dt)
 		for bot in bots:
 			bot.passive_tick(dt)
 		resolve_impacts(dt)
@@ -569,6 +574,7 @@ func build_controls() -> void:
 		var drops := caption(heading, "", 13, WHITE)
 		var setup := caption(board, "", 13, Color("#b4c5d5"))
 		var chip_status := caption(board, "", 13, tint)
+		chip_status.mouse_filter = Control.MOUSE_FILTER_PASS
 		var meters := {}
 		var labels := {}
 		for part in ZONES:
@@ -991,6 +997,13 @@ func update_panel(i: int) -> void:
 	board.chip.text = board.summary
 	if judge.phase == Phase.FIGHT:
 		var ai := brains[i]
+		if (
+			training
+			and board.chip.get_global_rect().has_point(board.chip.get_global_mouse_position())
+		):
+			board.chip.tooltip_text = (
+				"Задержка ЦПУ   +%d мс\n" % roundi(ai.throttle * 1000) + ai.program.memory_report()
+			)
 		if ai.active_slot >= 0:
 			var slot: Dictionary = ai.program.slots[ai.active_slot]
 			board.chip.text = "%02d  ·  %s" % [ai.active_slot + 1, Program.ACTIONS[slot.action]]
