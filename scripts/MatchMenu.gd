@@ -8,6 +8,7 @@ const DARK := Color("#0a1119")
 const MILK := Color("#fff4d9")
 var host
 var roster := Roster.new()
+var mode_title: Label
 var home: Control
 var setup: Control
 var hero := Portrait.new()
@@ -41,11 +42,17 @@ func build(stage) -> void:
 	nameplate = bold("", Rect2(620, 560, 404, 38), 24, MILK)
 	nameplate.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stats = label("", Rect2(620, 597, 404, 26), 15, MUTED)
-	var actions := [open_setup, host.open_garage, host.open_editor, get_tree().quit]
-	for i in 4:
-		var y := 331 + i * 64
+	var actions := [
+		open_setup.bind(false),
+		open_setup.bind(true),
+		host.open_garage,
+		host.open_editor,
+		get_tree().quit
+	]
+	for i in 5:
+		var y := 321 + i * 57
 		var b := control(
-			["СВОБОДНЫЙ БОЙ", "ГАРАЖ", "ЧИПЫ И МОДУЛИ", "ВЫХОД"][i],
+			["СВОБОДНЫЙ БОЙ", "ТРЕНИРОВКА", "ГАРАЖ", "ЧИПЫ И МОДУЛИ", "ВЫХОД"][i],
 			Rect2(56, y, 366, 54),
 			actions[i]
 		)
@@ -53,7 +60,7 @@ func build(stage) -> void:
 		b.add_theme_font_size_override("font_size", 18)
 		b.add_theme_font_override("font", compact)
 		b.mouse_entered.connect(focus_action.bind(i))
-		var key := label(["Пробел", "G", "C", ""][i], Rect2(311, y, 90, 54), 14, MUTED)
+		var key := label(["Пробел", "T", "G", "C", ""][i], Rect2(311, y, 90, 54), 14, MUTED)
 		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		hotkeys.append(b)
 		b.set_meta("key", key)
@@ -66,7 +73,7 @@ func build(stage) -> void:
 	)
 	setup = page()
 	mount = setup
-	bold("СВОБОДНЫЙ БОЙ", Rect2(42, 18, 470, 48), 28, MILK)
+	mode_title = bold("СВОБОДНЫЙ БОЙ", Rect2(42, 18, 470, 48), 28, MILK)
 	control("Гараж   G", Rect2(705, 23, 148, 40), host.open_garage)
 	control("Чипы и модули   C", Rect2(863, 23, 197, 40), host.open_editor)
 	for i in 2:
@@ -171,7 +178,9 @@ func open_home() -> void:
 	enter()
 
 
-func open_setup() -> void:
+func open_setup(practice := false) -> void:
+	host.training = practice
+	mode_title.text = "ТРЕНИРОВКА" if practice else "СВОБОДНЫЙ БОЙ"
 	home.hide()
 	setup.show()
 	enter()
@@ -339,6 +348,8 @@ func handle(key: Key, reverse: bool) -> void:
 		match key:
 			KEY_SPACE:
 				open_setup()
+			KEY_T:
+				open_setup(true)
 			KEY_UP, KEY_DOWN:
 				focus_action(home_focus + (1 if key == KEY_DOWN else -1))
 			KEY_ENTER, KEY_KP_ENTER:

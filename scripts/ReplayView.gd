@@ -129,8 +129,8 @@ func draw_frame(frame: float, dt: float, cut := false, hold := false) -> void:
 		for mesh in rear:
 			mesh.visible = camera.position.z > -2.06
 	clock.text = "РАУНД %d    %02d:%02d" % [int(info.x) + 1, int(info.y) / 60, int(info.y) % 60]
-	points[0].text = "%s    %d" % [str(tape.names[0]).left(12).to_upper(), int(info.z)]
-	points[1].text = "%d    %s" % [int(info.w), str(tape.names[1]).left(12).to_upper()]
+	points[0].text = str(tape.names[0]).left(14).to_upper()
+	points[1].text = str(tape.names[1]).left(14).to_upper()
 	status.text = "ПОВТОР"
 	if count > 0:
 		status.text = "НОКДАУН   %d / 10" % mini(10, count - 1)

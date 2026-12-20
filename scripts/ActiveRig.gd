@@ -99,6 +99,7 @@ var disabled := false
 var faults := {}
 const Rack = preload("res://scripts/ModuleRack.gd")
 var modules := Rack.new()
+var round_damage := 0
 var repair_time := {}
 var reserve_used := false
 var head_shock := false
@@ -656,6 +657,7 @@ func reset(use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null) -> 
 	faults = {}
 	modules = Rack.new(kit)
 	reserve_used = false
+	round_damage = 0
 	repair_time.clear()
 	cpu_heat = 0.
 	head_shock = false
@@ -972,6 +974,7 @@ func apply_damage(zone: StringName, amount: float) -> int:
 		amount *= .85
 	var damage := mini(hp[zone], maxi(1, roundi(amount)))
 	hp[zone] -= damage
+	round_damage += damage
 	if hp[zone] == 0:
 		faults.erase(zone)
 		if LINKS.has(zone):

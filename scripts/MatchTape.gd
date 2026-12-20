@@ -27,6 +27,11 @@ var ring_frames: Array[Dictionary] = []
 var tracks: Array[Node] = []
 var positions := PackedVector3Array()
 var rotations := PackedVector4Array()
+# Per frame and side: six HP values, stamina, CPU heat, actual damage this round.
+const ZONES := [&"Head", &"Torso", &"ArmL", &"ArmR", &"LegL", &"LegR"]
+const STRIDE := 9
+var telemetry := PackedFloat32Array()
+var fighters := []
 var board := PackedVector4Array()
 var counts := PackedInt32Array()
 var rounds := PackedInt32Array()
@@ -55,6 +60,7 @@ func begin(stage) -> void:
 
 
 func bind_round(bots: Array) -> void:
+	fighters = bots.duplicate()
 	tracks.clear()
 	var mask := 0
 	rounds.append(board.size())
@@ -75,6 +81,12 @@ func capture(judge, final := false) -> void:
 	if ticks % 2 == 0 and not final:
 		return
 	ring_frames.append(hardware.snapshot() if hardware else {})
+	for bot in fighters:
+		for zone in ZONES:
+			telemetry.append(bot.hp[zone])
+		telemetry.append(bot.stamina)
+		telemetry.append(bot.cpu_heat)
+		telemetry.append(bot.round_damage)
 	for bone in tracks:
 		if bone:
 			var pose: Transform3D = bone.global_transform
@@ -124,6 +136,7 @@ func finish(judge) -> void:
 	capture(judge, true)
 	recording = false
 	hardware = null
+	fighters.clear()
 	tracks.clear()
 	verdict = judge.verdict
 	winner = judge.winner

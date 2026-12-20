@@ -11,6 +11,8 @@ var view: View
 var film := TextureRect.new()
 var file := FileDialog.new()
 var movie: Movie
+var analysis_button: Button
+var analysis: Array[Label] = []
 var bar: Control
 var transport: Control
 var timeline: HSlider
@@ -47,7 +49,14 @@ func setup(host) -> void:
 	var rail := Panel.new()
 	rail.add_theme_stylebox_override("panel", box(Color("#091623f5"), Color("#304758"), 10))
 	place(rail, Rect2(20, 572, 1060, 96))
-	note = label("", Rect2(40, 578, 835, 30), 15, MINT)
+	note = label("", Rect2(40, 578, 641, 30), 14, MINT)
+	note.clip_text = true
+	analysis_button = button("[A] Аналитика", Rect2(690, 576, 179, 32), toggle_analysis)
+	analysis_button.focus_mode = Control.FOCUS_NONE
+	for i in 2:
+		var detail := label("", Rect2(20 + i * 830, 86, 230, 197), 15, GOLD if i == 0 else RED)
+		detail.add_theme_stylebox_override("normal", box(Color("#091623eb"), Color("#344a58")))
+		analysis.append(detail)
 	exit_button = button("", Rect2(888, 587, 172, 54), close)
 	paint(exit_button, GOLD, INK)
 	transport = Control.new()
@@ -171,6 +180,10 @@ func play(best: bool) -> void:
 		return
 	cancel_auto()
 	bar.show()
+	analysis_button.visible = (
+		not movie and tape.telemetry.size() == tape.board.size() * Tape.STRIDE * 2
+	)
+	set_analysis(false)
 	stage.hud.hide()
 	was_disabled = get_viewport().disable_3d
 	get_viewport().disable_3d = true
@@ -274,7 +287,28 @@ func stamp(value: float) -> String:
 	return "%02d:%02d" % [sec / 60, sec % 60]
 
 
+func set_analysis(active: bool) -> void:
+	analysis_button.text = "[A] Кинорежим" if active else "[A] Аналитика"
+	for detail in analysis:
+		detail.visible = active
+
+
+func toggle_analysis() -> void:
+	if analysis_button.visible:
+		bar.show()
+		set_analysis(not analysis[0].visible)
+		refresh()
+
+
 func refresh() -> void:
+	if analysis[0].visible:
+		for i in 2:
+			var offset := (int(cursor) * 2 + i) * Tape.STRIDE
+			var data := tape.telemetry.slice(offset, offset + Tape.STRIDE)
+			analysis[i].text = (
+				"ПРОЧНОСТЬ   /   HP\nГолова   %d    Корпус   %d\nРуки Л / П     %d / %d\nНоги Л / П     %d / %d\n\nСтамина     %.1f%%\nНагрев ЦПУ     %.1f%%\nУрон за раунд   %d HP"
+				% Array(data)
+			)
 	timeline.set_value_no_signal(cursor)
 	elapsed.text = stamp(cursor) + "  /  " + stamp(tape.board.size() - 1)
 	play_button.text = "Продолжить" if stopped else "Пауза"
@@ -283,7 +317,11 @@ func refresh() -> void:
 	if clip >= 0:
 		note.text = (
 			"ХАЙЛАЙТЫ    %d / %d      •      %s"
-			% [clip + 1, tape.clips.size(), tape.clips[clip].title]
+			% [
+				clip + 1,
+				tape.clips.size(),
+				tape.clips[clip].title if analysis[0].visible else "Эпизод"
+			]
 		)
 		if slow() and not stopped:
 			note.text += "      •      ЗАМЕДЛЕНИЕ"
@@ -308,6 +346,8 @@ func handle(event: InputEvent) -> void:
 			toggle()
 		elif key in [KEY_TAB, KEY_C]:
 			cycle(-1 if event.shift_pressed else 1)
+		elif key == KEY_A:
+			toggle_analysis()
 		elif key == KEY_H:
 			bar.visible = not bar.visible
 		elif key in [KEY_LEFT, KEY_RIGHT]:

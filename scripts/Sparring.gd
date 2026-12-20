@@ -3,6 +3,7 @@ extends "res://scripts/ContactStand.gd"
 const MatchMenu = preload("res://scripts/MatchMenu.gd")
 @export var with_menu := false
 var menu: MatchMenu
+var training := false
 
 const Program = preload("res://scripts/ChipProgram.gd")
 const Editor = preload("res://scripts/ChipEditor.gd")
@@ -180,7 +181,7 @@ func setup_pair() -> Array:
 func leave_bout() -> void:
 	prepare()
 	if menu:
-		menu.open_setup()
+		menu.open_setup(training)
 
 
 func prepare() -> void:
@@ -488,8 +489,7 @@ func resolve_impacts(dt := 1. / 120.) -> void:
 			landed[i] += 1
 		last_time = 1.2
 		last_hit = (
-			"%s  ·  %s  −%d"
-			% [names[i], "Блок  ·  0 очков" if hit.blocked else ZONES[hit.zone], hit.damage]
+			"%s  ·  %s  −%d" % [names[i], "Блок" if hit.blocked else ZONES[hit.zone], hit.damage]
 		)
 		if hit.zone != &"Torso" and other.hp[hit.zone] == 0:
 			last_hit = "%s  ·  Отрыв  ·  %s" % [names[1 - i], ZONES[hit.zone]]
@@ -915,7 +915,7 @@ func update_panel(i: int) -> void:
 	# Clear the sides of the frame before the boxers reach their corners.
 	board.panel.modulate.a = 1.0 - smoothstep(0.0, 0.65, walk.elapsed) if walk else 1.0
 	board.setup.text = "%.1f кг   ·   ЦПУ %d МГц" % [bot.kit.total(), bot.kit.clock()]
-	if bot.cpu_heat > 0.:
+	if bot.cpu_heat > 0. or training:
 		board.setup.text = "Нагрев ЦПУ   %d%%" % floori(bot.cpu_heat)
 	if judge.phase not in [Phase.READY, Phase.FINISHED]:
 		var state := ""
@@ -965,12 +965,19 @@ func update_panel(i: int) -> void:
 	elif bot.attacking and not bot.overheated:
 		var title := Rig.Punch.title(bot.technique, bot.hand, bot.low_target)
 		board.state.text = "%s   %d%%" % [title, bot.stamina]
-	scores[i].text = str(judge.score[i])
+	board.panel.visible = training
+	var final := judge.phase == Phase.FINISHED
+	scores[i].visible = final or not training
+	scores[i].add_theme_font_size_override("font_size", 18 if not final else 27)
+	scores[i].text = str(judge.score[i]) if final else names[i].to_upper()
+	scores[i].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	scores[i].custom_minimum_size.x = 82 if final else 214
 
 
 func update_board() -> void:
 	round_label.text = (
-		"Taste Of Metal    /    РАУНД  %d ИЗ %d" % [judge.round_number, judge.round_limit]
+		"%s    /    РАУНД  %d ИЗ %d"
+		% ["ДОК 07" if dock.visible else "ЦЕХ", judge.round_number, judge.round_limit]
 	)
 	pause_button.visible = can_pause()
 	pause_button.text = "[Пробел] Продолжить" if match_paused else "[Пробел] Пауза"
@@ -1000,8 +1007,8 @@ func update_board() -> void:
 		Phase.INTRO:
 			callout.text = "До гонга   %d" % ceili(judge.intro)
 		Phase.FIGHT:
-			callout.text = last_hit if last_time > 0 else "Бой"
-			if landed[0] + landed[1] > 0:
+			callout.text = last_hit if training and last_time > 0 else "Бой"
+			if training and landed[0] + landed[1] > 0:
 				result.text = "Попадания   %d  /  %d" % landed
 		Phase.RECOVERY:
 			callout.text = (
@@ -1009,7 +1016,7 @@ func update_board() -> void:
 				if not rig.upright() and not rival.upright()
 				else "Падение · %s" % names[int(rig.upright())]
 			)
-			result.text = last_hit if last_time > 0 else "Возвращение в стойку"
+			result.text = last_hit if training and last_time > 0 else "Возвращение в стойку"
 		Phase.RETURNING:
 			callout.text = "Гонг  ·  Раунд %d завершён" % judge.round_number
 			result.text = "По углам" if judge.round_number < judge.round_limit else "Решение судей"
@@ -1022,7 +1029,7 @@ func update_board() -> void:
 				"Нокдаун  ·  %s  ·  %d / 10" % [down_name, mini(10, floori(judge.elapsed))]
 			)
 			result.text = last_hit if last_time > 0 else "Раунд продолжается"
-			if rig.overloaded or rival.overloaded:
+			if training and (rig.overloaded or rival.overloaded):
 				result.text = "Перегрузка ЦПУ"
 			if judge.counted[0] and judge.counted[1] and not judge.double_down:
 				callout.text = (
@@ -1063,7 +1070,7 @@ func _process(dt: float) -> void:
 	ring_view.display(ring_physics.snapshot())
 	show_background()
 	if match_paused:
-		round_label.text = "Ⅱ    ПАУЗА    /    РАУНД %d" % judge.round_number
+		round_label.text = "Ⅱ    ПАУЗА    /    " + round_label.text
 		if judge.phase == Phase.FIGHT and last_time <= 0:
 			callout.text = ""
 		result.text = "ПКМ · Вращать     Колесо · Масштаб     Tab · Камера     H · Интерфейс"

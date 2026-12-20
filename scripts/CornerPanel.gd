@@ -148,18 +148,14 @@ func build_board(i: int) -> void:
 func open(bots: Array, choices: Array, loadouts: Array, judge) -> void:
 	profiles = loadouts
 	plans.clear()
-	heading.text = (
-		"После раунда %d    /    Счёт матча  %d — %d"
-		% [judge.round_number, judge.score[0], judge.score[1]]
-	)
-	var last: Dictionary = judge.records.back()
+	heading.text = "После раунда %d" % judge.round_number
 	for i in 2:
 		plans.append(Plan.new(bots[i], choices[i], profiles[i]))
 		var board := boards[i]
 		board.title.text = "ЯНТАРЬ" if i == 0 else "РУБИН"
 		if not bots[i].kit.title.is_empty():
 			board.title.text = bots[i].kit.title.to_upper()
-		board.points.text = "За раунд   +%d   ·   Попадания   %d" % [last.points[i], last.hits[i]]
+		board.points.text = "Стамина   %.1f%%" % bots[i].stamina
 		refresh_chips(i)
 		refresh(i)
 	update_clock(judge.corner_left)
@@ -229,7 +225,7 @@ func refresh(i: int) -> void:
 	var board := boards[i]
 	var plan := plans[i]
 	board.budget.text = (
-		"Ремонт  %d/%d     Нагрев  %d%%" % [plan.remaining, B.REPAIR_POINTS, ceili(plan.cpu_heat)]
+		"Ремонт  %d/%d     Нагрев  %.1f%%" % [plan.remaining, B.REPAIR_POINTS, plan.cpu_heat]
 	)
 	var wear: float = 1. - float(plan.health.Head) / plan.capacity.Head
 	var next_heat := plan.modules.heat_gain(wear)
