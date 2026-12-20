@@ -6,6 +6,8 @@ signal cancelled
 var library_path := Loadout.FILE + ".library"
 var workbench := preload("res://scripts/ChipWorkbench.gd").new()
 var bench_button: Button
+var coach := preload("res://scripts/CoachPanel.gd").new()
+var coach_tab: Button
 var gallery: Control
 var builder: Control
 var gallery_tab: Button
@@ -105,17 +107,20 @@ func _ready() -> void:
 	count_label = label("", Rect2(353, 38, 361, 34), 15, MINT)
 	tabs.append(button("ЯНТАРЬ", Rect2(728, 34, 155, 42), select_robot.bind(0)))
 	tabs.append(button("РУБИН", Rect2(891, 34, 155, 42), select_robot.bind(1)))
-	gallery_tab = button("Комплект", Rect2(53, 98, 129, 40), show_page.bind(false))
-	custom_tab = button("Свой чип", Rect2(190, 98, 123, 40), show_page.bind(true))
-	module_button(Rect2(321, 98, 135, 40), open_modules)
-	load_label = label("", Rect2(478, 91, 335, 31), 15)
-	speed = label("", Rect2(809, 91, 235, 31), 14, MINT)
+	gallery_tab = button("Комплект", Rect2(53, 98, 107, 40), show_page.bind(false))
+	custom_tab = button("Свой чип", Rect2(273, 98, 107, 40), show_page.bind(true))
+	coach_tab = button("Тренер", Rect2(166, 98, 101, 40), open_coach)
+	paint(coach_tab, GOLD, INK)
+	coach_tab.tooltip_text = "Быстрая настройка чипа. Выберите стиль и двигайте ползунки."
+	module_button(Rect2(386, 98, 126, 40), open_modules)
+	load_label = label("", Rect2(532, 91, 295, 31), 15)
+	speed = label("", Rect2(830, 91, 214, 31), 14, MINT)
 	speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	usage = ProgressBar.new()
 	usage.show_percentage = false
 	usage.tooltip_text = "Расчётная нагрузка чипа и модулей при полном опросе. В бою расход зависит от сработавших условий и пауз."
 	usage.add_theme_stylebox_override("background", box(Color("#344a58")))
-	place(usage, Rect2(478, 125, 566, 9))
+	place(usage, Rect2(532, 125, 512, 9))
 	gallery = page()
 	mount = gallery
 	for i in 3:
@@ -168,7 +173,40 @@ func _ready() -> void:
 	add_child(workbench)
 	workbench.applied.connect(apply_draft)
 	workbench.hidden.connect(close_workbench)
+	add_child(coach)
+	coach.applied.connect(apply_coach)
+	coach.hidden.connect(close_coach)
 	hide()
+
+
+func open_coach() -> void:
+	reset_copy()
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	coach.open(selected_profile, design, tabs[selected].text)
+
+
+func close_coach() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	coach_tab.grab_focus()
+
+
+func apply_coach(chip: Program, slot: int, equip_start: bool) -> void:
+	design = slot
+	selected_profile.designs[slot] = chip
+	focused = 0
+	for index in chip.coach.rows:
+		if index >= 0:
+			focused = index
+			break
+	if equip_start:
+		selected_profile.equip(0, Loadout.CUSTOM + slot)
+	show_page(not equip_start)
+	if equip_start:
+		hint.text = (
+			"Чип %d готов к старту. Нажмите «%s», чтобы подтвердить комплект."
+			% [slot + 1, apply_button.text]
+		)
+		apply_button.grab_focus()
 
 
 func open_workbench() -> void:
@@ -240,7 +278,7 @@ func refresh_pack() -> void:
 			continue
 		for id in Loadout.TOTAL:
 			var load_value := selected_profile.make_chip(id).load_mhz(selected_profile.modules)
-			menu.add_item("%s    ·    %d МГц" % [Loadout.chip_name(id), load_value])
+			menu.add_item("%s    ·    %d МГц" % [selected_profile.display_chip(id), load_value])
 		menu.select(pack[i])
 		menu.tooltip_text = "Выбор уже взятого чипа поменяет чипы местами."
 		paint(menu, Color("#243b48"), tint if i == 0 else MINT)
@@ -562,8 +600,7 @@ func drop(_pos: Vector2, data: Variant, index: int) -> void:
 func move_slot(from: int, to: int) -> void:
 	if from == to or to < 0 or to >= Program.SIZE:
 		return
-	var moving: Dictionary = program.slots.pop_at(from)
-	program.slots.insert(to, moving)
+	program.move_rule(from, to)
 	focus_slot(to)
 
 
@@ -598,7 +635,7 @@ func refresh() -> void:
 	for i in 2:
 		paint(tabs[i], tint if i == selected else Color("#233747"), INK if i == selected else MUTED)
 	var choice: int = drafts[selected].choice
-	count_label.text = "Установлен  ·  " + Loadout.chip_name(choice)
+	count_label.text = "Установлен  ·  " + selected_profile.display_chip(choice)
 	count_label.add_theme_color_override("font_color", tint)
 	for tab in [gallery_tab, custom_tab]:
 		var current: bool = (tab == gallery_tab) == gallery.visible
@@ -620,7 +657,7 @@ func refresh() -> void:
 	)
 	for i in personal_tabs.size():
 		paint(personal_tabs[i], tint if design == i else INK, INK if design == i else TEXT)
-		personal_tabs[i].tooltip_text = Loadout.chip_name(Loadout.CUSTOM + i)
+		personal_tabs[i].tooltip_text = selected_profile.display_chip(Loadout.CUSTOM + i)
 	refresh_presets()
 	var view := program if builder.visible else selected_profile.make_chip()
 	var rack := selected_profile.modules

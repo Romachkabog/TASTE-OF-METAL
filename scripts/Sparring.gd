@@ -763,7 +763,8 @@ func refresh_programs() -> void:
 		var chip: Program = profiles[i].make_chip(installed[i])
 		var extra := roundi(chip.delay(bots[i].kit.clock(), bots[i].modules) * 1000)
 		var summary := (
-			"%s  ·  %d МГц" % [Loadout.chip_name(installed[i]), chip.load_mhz(bots[i].modules)]
+			"%s  ·  %d МГц"
+			% [profiles[i].display_chip(installed[i]), chip.load_mhz(bots[i].modules)]
 		)
 		if extra > 0:
 			summary += "  +%d мс" % extra
@@ -854,7 +855,9 @@ func _input(event: InputEvent) -> void:
 			and event.physical_keycode == KEY_ESCAPE
 		):
 			var section = garage if garage.visible else editor
-			if editor.visible and editor.workbench.visible:
+			if editor.visible and editor.coach.visible:
+				editor.coach.hide()
+			elif editor.visible and editor.workbench.visible:
 				editor.workbench.hide()
 			elif section.module_panel.visible:
 				section.module_panel.hide()
@@ -1016,7 +1019,7 @@ func update_panel(i: int) -> void:
 				)
 			)
 			board.telemetry.add_theme_color_override("font_color", RED if cpu.delay > 0. else MINT)
-			board.chip.text = Loadout.chip_name(installed[i])
+			board.chip.text = profiles[i].display_chip(installed[i])
 			if (
 				board.telemetry.get_global_rect().has_point(
 					board.telemetry.get_global_mouse_position()

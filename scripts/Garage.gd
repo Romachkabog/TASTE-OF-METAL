@@ -313,7 +313,7 @@ func refresh() -> void:
 	metrics[2].add_theme_color_override("font_color", RED if cost > kit.clock() else MINT)
 	metrics[3].text = "%d%%" % roundi(kit.pace() * 100)
 	metrics[4].text = "%.1f / %.1f%%" % [rack.hand_cost(0), rack.hand_cost(1)]
-	chip.text = "Чип    ·    %s    →" % Loadout.chip_name(pair[selected].choice)
+	chip.text = "Чип    ·    %s    →" % pair[selected].display_chip(pair[selected].choice)
 	chip.tooltip_text = "Применить сборку и открыть плату тактики"
 
 

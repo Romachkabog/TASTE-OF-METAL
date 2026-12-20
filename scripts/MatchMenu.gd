@@ -272,7 +272,7 @@ func refresh() -> void:
 		nameplate.text = Roster.title(first, 0).to_upper()
 		stats.text = (
 			"%.1f кг    /    %d МГц    /    %s"
-			% [first.kit.total(), first.cpu(), Loadout.chip_name(first.choice)]
+			% [first.kit.total(), first.cpu(), first.display_chip(first.choice)]
 		)
 		return
 	var private_setup := duel and duel.editing >= 0
@@ -383,7 +383,7 @@ func show_card(i: int) -> void:
 	var delay := roundi(chip.delay(p.cpu(), p.modules) * 1000)
 	card.sub.text = (
 		"%s    ·    Модулей %d"
-		% [Loadout.chip_name(p.choice), p.modules.slots.size() - p.modules.slots.count(0)]
+		% [p.display_chip(p.choice), p.modules.slots.size() - p.modules.slots.count(0)]
 	)
 	if delay:
 		card.sub.text += "    ·    старт +%d мс" % delay

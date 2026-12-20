@@ -263,7 +263,7 @@ func refresh_chips(i: int) -> void:
 	for id in pack:
 		var option: Program = profiles[i].make_chip(id)
 		chip.add_item(
-			"%s   ·   %d МГц" % [Loadout.chip_name(id), option.load_mhz(plan.modules)], id
+			"%s   ·   %d МГц" % [profiles[i].display_chip(id), option.load_mhz(plan.modules)], id
 		)
 		chip.set_item_tooltip(
 			chip.item_count - 1,

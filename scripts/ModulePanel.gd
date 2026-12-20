@@ -222,11 +222,11 @@ func refresh() -> void:
 		)
 	tip.text = (
 		"%s   %d МГц   +   модули   %d МГц\n"
-		% [Loadout.chip_name(active), total - draft.cost(), draft.cost()]
+		% [profile.display_chip(active), total - draft.cost(), draft.cost()]
 	)
 	if active != chip_id:
 		tip.text += (
-			"Без памяти третий чип отключится. Активируется " + Loadout.chip_name(active) + "."
+			"Без памяти третий чип отключится. Активируется " + profile.display_chip(active) + "."
 		)
 	elif limited:
 		tip.text += "До двух гнёзд за перерыв. Возврат исходного модуля отменяет замену."

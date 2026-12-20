@@ -321,6 +321,8 @@ const PAGE_SIZE := 6
 const SIZE := 48
 const Style = preload("res://scripts/ChipStyle.gd")
 const MIN_ACTIVE := 1
+const COACH_ROWS := 6
+var coach := {}
 const FILE := "user://deadweight_chips_v1.json"
 
 var style := Style.new()
@@ -469,7 +471,49 @@ func _init(preset := 0) -> void:
 
 
 func data() -> Dictionary:
-	return {"rules": slots.duplicate(true), "style": style.values.duplicate()}
+	var result := {"rules": slots.duplicate(true), "style": style.values.duplicate()}
+	if not coach.is_empty():
+		result.coach = coach.duplicate(true)
+	return result
+
+
+# This optional editor metadata never supplies executable rules.
+static func read_coach(raw: Variant) -> Dictionary:
+	if not raw is Dictionary or not valid_index(raw.get("kind"), 8):
+		return {}
+	if (
+		not raw.get("tuning") is Array
+		or raw.tuning.size() != 4
+		or not raw.get("rows") is Array
+		or raw.rows.size() != COACH_ROWS
+	):
+		return {}
+	var tuning := []
+	for value in raw.tuning:
+		if not valid_index(value, 5):
+			return {}
+		tuning.append(int(value))
+	var indices := []
+	for value in raw.rows:
+		if value != -1 and (not valid_index(value, SIZE) or int(value) in indices):
+			return {}
+		indices.append(int(value))
+	return {"kind": int(raw.kind), "tuning": tuning, "rows": indices}
+
+
+func move_rule(from: int, to: int) -> void:
+	var moving: Dictionary = slots.pop_at(from)
+	slots.insert(to, moving)
+	if coach.is_empty():
+		return
+	for role in COACH_ROWS:
+		var index: int = coach.rows[role]
+		if index == from:
+			coach.rows[role] = to
+		elif index > from and index <= to:
+			coach.rows[role] -= 1
+		elif index < from and index >= to:
+			coach.rows[role] += 1
 
 
 static func from_data(raw: Variant) -> ChipProgram:
@@ -478,6 +522,7 @@ static func from_data(raw: Variant) -> ChipProgram:
 	var chip := decode(raw.rules)
 	if not chip or not chip.style.restore(raw.get("style")):
 		return null
+	chip.coach = read_coach(raw.get("coach"))
 	return chip
 
 
@@ -485,6 +530,7 @@ func copy() -> ChipProgram:
 	var other := new()
 	other.slots = slots.duplicate(true)
 	other.style.values = style.values.duplicate()
+	other.coach = coach.duplicate(true)
 	return other
 
 

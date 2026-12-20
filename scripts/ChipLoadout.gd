@@ -1,6 +1,7 @@
 class_name ChipLoadout
 extends RefCounted
 
+const Coach = preload("res://scripts/CoachPlan.gd")
 const Kit = preload("res://scripts/RobotKit.gd")
 const Program = preload("res://scripts/ChipProgram.gd")
 const Rack = preload("res://scripts/ModuleRack.gd")
@@ -122,6 +123,14 @@ static func decode(entry: Variant) -> ChipLoadout:
 
 static func chip_name(index: int) -> String:
 	return "Свой чип %d" % (index - CUSTOM + 1) if index >= CUSTOM else Program.PRESETS[index]
+
+
+func display_chip(index: int) -> String:
+	if index >= CUSTOM:
+		var plan := designs[index - CUSTOM].coach
+		if not plan.is_empty():
+			return "%d · %s" % [index - CUSTOM + 1, Coach.NAMES[plan.kind]]
+	return chip_name(index)
 
 
 func make_chip(index := -1) -> Program:
