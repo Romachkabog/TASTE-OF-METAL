@@ -145,6 +145,8 @@ func set_modules(rack: Loadout.Rack) -> void:
 
 func open(profiles: Array, bots: Array, file: String, guests := [false, false], side := -1) -> void:
 	owner_side = side
+	if side >= 0:
+		part = 0
 	apply_button.text = "Применить" if side >= 0 else "На ринг"
 	save_button.visible = side < 0
 	remove_button.visible = side < 0

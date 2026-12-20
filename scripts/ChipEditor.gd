@@ -58,6 +58,8 @@ var program: Program:
 
 func open(pair: Array, results: Array = [], guests := [false, false], side := -1) -> void:
 	owner_side = side
+	if side >= 0:
+		copy_from.select(0)
 	apply_button.text = "Применить" if guests.has(true) else "Сохранить"
 	last_bout = results
 	drafts = [pair[0].copy(), pair[1].copy()]

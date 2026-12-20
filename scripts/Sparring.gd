@@ -350,9 +350,8 @@ func _exit_tree() -> void:
 
 
 func resume_service() -> void:
-	if not service.visible:
+	if not service.visible or not service.apply(bots):
 		return
-	service.apply(bots)
 	get_tree().paused = false
 	last_hit = "Перезапуск завершён"
 	last_time = 1.
@@ -449,7 +448,7 @@ func _physics_process(dt: float) -> void:
 	if (
 		judge.phase in [Phase.FIGHT, Phase.RECOVERY, Phase.COUNT]
 		and (not rig.faults.is_empty() or not rival.faults.is_empty())
-		and service.open_if_needed(bots, names, duel != null)
+		and service.open_if_needed(bots, names, duel.order if duel else [])
 	):
 		update_panel(0)
 		update_panel(1)
@@ -689,10 +688,21 @@ func may_edit() -> bool:
 	return setup_allowed() and (not duel or (menu.visible and duel.editing >= 0))
 
 
+# The editors accept two slots. Never pass the sealed opponent's program
+# or rack to either editor, even as the content of a hidden tab.
+func editing_pair() -> Array:
+	var pair := setup_pair()
+	if duel:
+		var empty := Loadout.new()
+		empty.kit = Loadout.Kit.new()
+		pair[1 - duel.editing] = empty
+	return pair
+
+
 func open_garage() -> void:
 	if may_edit():
 		garage.open(
-			setup_pair(),
+			editing_pair(),
 			bots,
 			save_path,
 			menu.temporary_sides() if menu else [false, false],
@@ -754,8 +764,8 @@ func refresh_programs() -> void:
 func open_editor() -> void:
 	if may_edit():
 		editor.open(
-			setup_pair(),
-			history,
+			editing_pair(),
+			[] if duel else history,
 			menu.temporary_sides() if menu else [false, false],
 			duel.editing if duel else -1
 		)

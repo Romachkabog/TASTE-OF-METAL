@@ -9,6 +9,7 @@ const MILK := Color("#fff4d9")
 var host
 const Duel = preload("res://scripts/LocalDuel.gd")
 var duel: Duel
+var handoff := preload("res://scripts/PassScreen.gd").new()
 var solo := Roster.new()
 var roster: Roster:
 	get:
@@ -111,6 +112,9 @@ func build(stage) -> void:
 	start.add_theme_font_override("font", compact)
 	paint(start, GOLD, DARK)
 	mount = null
+	add_child(handoff)
+	handoff.accepted.connect(accept_handoff)
+	handoff.cancelled.connect(cancel_handoff)
 	restore_format()
 	open_home()
 
@@ -205,8 +209,21 @@ func open_duel() -> void:
 
 
 func edit_side(side: int) -> void:
-	duel.begin(side)
-	refresh()
+	if duel and duel.request(side):
+		handoff.present(duel.order[side], side, false)
+
+
+func accept_handoff() -> void:
+	if duel and duel.begin():
+		handoff.hide()
+		refresh()
+
+
+func cancel_handoff() -> void:
+	if duel and handoff.visible:
+		duel.pending = -1
+		handoff.hide()
+		refresh()
 
 
 func swap_sides() -> void:
@@ -216,6 +233,9 @@ func swap_sides() -> void:
 
 
 func open_home() -> void:
+	if handoff.visible:
+		cancel_handoff()
+		return
 	if duel and duel.editing >= 0:
 		duel.finish(false)
 		refresh()
@@ -270,14 +290,13 @@ func refresh() -> void:
 		mode_title.text = "ЛОКАЛЬНЫЙ PvP"
 		if private_setup:
 			mode_title.text = "ИГРОК %d    /    ПОДГОТОВКА" % (duel.order[duel.editing] + 1)
-			start.text = "ГОТОВ     /     Пробел"
+			start.text = "ПОДТВЕРДИТЬ     /     Пробел"
 		else:
-			start.disabled = not duel.can_start()
-			guide.text = "Один компьютер    /    Каждый тренер настраивает своего робота"
-			if start.disabled:
-				start.text = "Готовность    %d / 2" % duel.ready.count(true)
-				start.add_theme_stylebox_override("disabled", box(BASE, EDGE))
-				start.add_theme_color_override("font_disabled_color", MUTED)
+			guide.text = "Сборки закрыты    /    Оба игрока готовы"
+			if not duel.can_start():
+				var player: int = duel.order[duel.next_side()] + 1
+				guide.text = "Сначала игрок 1, затем игрок 2    /    Без таймера"
+				start.text = "ИГРОК %d     /     Пробел" % player
 	else:
 		roster.archive = preload("res://scripts/Garage.gd").read_archive(host.save_path)
 	for i in 2:
@@ -302,14 +321,18 @@ func show_card(i: int) -> void:
 		item.visible = not public_card
 	card.nameplate.visible = public_card
 	card.edit.visible = public_card and duel.editing < 0
+	if public_card:
+		select.get_popup().hide()
 	select.clear()
 	select.tooltip_text = ""
 	if public_card:
 		card.nameplate.text = Roster.title(p, duel.order[i]).to_upper()
-		card.edit.text = (
-			("Изменить" if duel.ready[i] else "Подготовить")
-			+ "   ·   Игрок %d     [%d]" % [duel.order[i] + 1, duel.order[i] + 1]
-		)
+		card.edit.disabled = i != duel.next_side()
+		card.edit.add_theme_stylebox_override("disabled", box(BASE, EDGE))
+		card.edit.add_theme_color_override("font_disabled_color", MINT if duel.ready[i] else MUTED)
+		card.edit.text = "Сборка подтверждена" if duel.ready[i] else "После игрока 1"
+		if not card.edit.disabled:
+			card.edit.text = "Подготовить робота     [%d]" % (duel.order[i] + 1)
 		card.source.text = "ГОТОВ" if duel.ready[i] else "ОЖИДАНИЕ"
 		card.source.add_theme_color_override("font_color", MINT if duel.ready[i] else MUTED)
 		return
@@ -366,7 +389,7 @@ func show_card(i: int) -> void:
 		card.sub.text += "    ·    +%d мс" % delay
 	card.sub.add_theme_color_override("font_color", RED if delay else MUTED)
 	if duel:
-		card.origin.text = "Копия для PvP  ·  Смена бойца сбросит правки"
+		card.origin.text = "После подтверждения сборка закроется до конца встречи"
 		return
 	card.origin.text = "Правки действуют до смены бойца" if guest else "Правки сохраняются в гараже"
 
@@ -401,7 +424,7 @@ func shuffle_rival() -> void:
 
 
 func adjust(rule: int, step: int) -> void:
-	if duel and duel.editing >= 0:
+	if duel and (duel.editing >= 0 or duel.pending >= 0):
 		return
 	match rule:
 		0:
@@ -436,11 +459,17 @@ func restore_format() -> void:
 
 func launch() -> void:
 	if duel:
+		if handoff.visible:
+			accept_handoff()
+			return
 		if duel.editing >= 0:
 			duel.finish(true)
 			refresh()
+			if not duel.can_start():
+				edit_side(duel.next_side())
 			return
 		if not duel.can_start():
+			edit_side(duel.next_side())
 			return
 	host.start_pressed()
 
@@ -457,6 +486,12 @@ func enter_ring() -> void:
 
 
 func handle(key: Key, reverse: bool) -> void:
+	if handoff.visible:
+		if key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+			accept_handoff()
+		elif key == KEY_ESCAPE:
+			cancel_handoff()
+		return
 	if key == KEY_G:
 		host.open_garage()
 	elif key == KEY_C:

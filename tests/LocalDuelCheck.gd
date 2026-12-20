@@ -40,16 +40,34 @@ func click(item: Control) -> void:
 
 func configure() -> void:
 	press(KEY_P)
-	check(menu.duel and not stage.training and menu.start.disabled, "Duel entry")
+	check(menu.duel and not stage.training and not menu.duel.can_start(), "Duel entry")
+	press(KEY_2)
+	check(not menu.handoff.visible and menu.cards[1].edit.disabled, "Player 2 skipped the queue")
+	press(KEY_X)
+	press(KEY_1)
+	check(menu.handoff.visible and menu.duel.pending == 1, "First seat after swap")
 	press(KEY_G)
 	press(KEY_C)
-	press(KEY_SPACE)
+	press(KEY_X)
+	check(menu.duel.order == [1, 0] and menu.duel.editing == -1, "Handoff bypass")
+	press(KEY_ESCAPE)
+	press(KEY_X)
 	check(
 		menu.visible and not stage.editor.visible and not stage.garage.visible,
 		"Opened locked lobby"
 	)
 	var second: Dictionary = menu.fighters()[1].data()
 	press(KEY_1)
+	check(menu.handoff.visible and menu.duel.editing < 0, "No first handoff")
+	click(menu.handoff.proceed)
+	press(KEY_RIGHT)
+	press(KEY_ESCAPE)
+	check(
+		menu.fighters()[0].kit.title == "Игла" and not menu.duel.ready[0],
+		"Cancelled draft survived"
+	)
+	click(menu.cards[0].edit)
+	press(KEY_SPACE)
 	var rounds: int = stage.rounds
 	press(KEY_N)
 	check(rounds == stage.rounds, "Private edit changed agreed rules")
@@ -73,29 +91,53 @@ func configure() -> void:
 	editor.use_preset(3)
 	editor.confirm()
 	press(KEY_SPACE)
-	check(menu.start.disabled and menu.fighters()[1].data() == second, "Second seat changed")
+	check(menu.handoff.visible and menu.fighters()[1].data() == second, "Second seat changed")
 	check(
 		not menu.cards[0].main.visible and menu.cards[0].select.tooltip_text.is_empty(),
 		"Public stats"
 	)
+	var sealed: Dictionary = menu.fighters()[0].data()
+	press(KEY_1)
+	press(KEY_G)
+	press(KEY_C)
+	click(menu.cards[0].edit)
+	check(menu.handoff.visible and not g.visible and not editor.visible, "Private handoff leak")
+	press(KEY_ESCAPE)
+	press(KEY_1)
+	check(not menu.handoff.visible and menu.duel.editing < 0, "Confirmed robot reopened")
+	check(not menu.duel.request(0), "Direct request bypassed lock")
 	click(menu.cards[1].edit)
+	click(menu.handoff.proceed)
+	press(KEY_ESCAPE)
+	check(
+		menu.duel.ready == [true, false] and menu.fighters()[0].data() == sealed,
+		"Cancel affected previous seat"
+	)
+	press(KEY_SPACE)
+	press(KEY_SPACE)
 	check(menu.duel.editing == 1 and not menu.cards[0].edit.visible, "Mouse selection")
 	press(KEY_LEFT)
 	press(KEY_G)
 	check(g.selected == 1 and not g.tabs[0].visible, "Second seat garage")
+	check(g.pair[0].kit.title.is_empty(), "Sealed garage data sent to opponent")
 	g.rename_robot("Оникс")
 	g.accept_build(false)
+	press(KEY_C)
+	check(
+		editor.selected == 1 and editor.drafts[0].kit.title.is_empty(),
+		"Sealed program sent to opponent"
+	)
+	press(KEY_ESCAPE)
 	press(KEY_SPACE)
 	var first: Dictionary = menu.fighters()[0].data()
 	press(KEY_1)
 	press(KEY_RIGHT)
-	press(KEY_ESCAPE)
-	check(menu.fighters()[0].data() == first and menu.duel.can_start(), "Cancel lost edits")
+	press(KEY_2)
+	check(not menu.handoff.visible and first == sealed and menu.duel.can_start(), "Locked edit")
 	click(menu.swap_action)
 	check(menu.duel.order == [1, 0] and menu.fighters()[1].data() == first, "Lobby swap")
 	press(KEY_1)
-	check(menu.duel.editing == 1, "Seat identity after swap")
-	press(KEY_ESCAPE)
+	check(menu.duel.editing == -1 and not menu.handoff.visible, "Swap unlocked a seat")
 	stage.rounds = 2
 	stage.length_index = stage.B.ROUND_LENGTHS.find(10)
 	click(menu.start)
@@ -118,15 +160,57 @@ func corners() -> void:
 	for bot in stage.bots:
 		bot.faults = {&"ArmL": true, &"ArmR": true}
 	await physics_frame
-	check(stage.service.visible and stage.service.rows.size() == 2, "Simultaneous emergency")
-	for btn in stage.service.selection:
-		check(not btn.text.contains("HP"), "Emergency leaked health")
+	var service = stage.service
+	check(service.visible and service.active == 1 and service.handoff.visible, "Emergency order")
+	var frames: int = stage.tape.board.size()
+	var clock: float = judge.remaining
 	press(KEY_2)
-	press(KEY_3)
+	for i in 12:
+		await physics_frame
+	check(
+		service.seconds == 10. and service.selection.is_empty(), "Emergency handoff exposed choices"
+	)
+	click(service.handoff.proceed)
+	check(service.rows.size() == 1 and service.rows[0].index == 1, "First private choice")
+	for btn in service.selection:
+		check(not btn.text.contains("HP"), "Emergency leaked health")
+	press(KEY_1)
 	press(KEY_SPACE)
 	check(
-		stage.bots[0].working(&"ArmR") and stage.bots[1].working(&"ArmL"),
+		paused and service.handoff.visible and service.active == 0 and service.rows.is_empty(),
+		"Missing second emergency handoff"
+	)
+	check(not stage.bots[1].working(&"ArmL"), "First player gained time")
+	press(KEY_SPACE)
+	check(
+		service.seconds == 10. and service.rows.size() == 1 and service.rows[0].index == 0,
+		"Second private timer"
+	)
+	click(service.selection[1])
+	for i in 1199:
+		await physics_frame
+	check(
+		(
+			paused
+			and service.visible
+			and stage.tape.board.size() == frames
+			and judge.remaining == clock
+		),
+		"Emergency time or tape drift"
+	)
+	await physics_frame
+	check(
+		(
+			not paused
+			and not service.visible
+			and stage.bots[0].working(&"ArmR")
+			and stage.bots[1].working(&"ArmL")
+		),
 		"Emergency lost drive choices"
+	)
+	check(
+		not stage.bots[0].working(&"ArmL") and not stage.bots[1].working(&"ArmR"),
+		"Unselected drive restarted"
 	)
 	stage.bots[1].apply_damage(&"Torso", 20)
 	judge.bell()
@@ -177,6 +261,38 @@ func corners() -> void:
 	check(
 		stage.bots[0].hp == stage.bots[0].capacity and stage.judge.round_number == 1,
 		"Rematch did not reset"
+	)
+	# Unswapped rematch, only player 2 needs a restart. Both groups share one timer.
+	for tick in 10:
+		await physics_frame
+	stage.judge.phase = Phase.FIGHT
+	stage.bots[1].faults = {&"LegL": true, &"LegR": true, &"ArmL": true, &"ArmR": true}
+	await physics_frame
+	check(service.active == 1 and service.handoff.visible, "Healthy player queued")
+	press(KEY_SPACE)
+	check(service.rows.size() == 2 and service.selection.size() == 4, "Missing drive group")
+	press(KEY_2)
+	press(KEY_3)
+	press(KEY_SPACE)
+	check(
+		not paused and stage.bots[1].working(&"ArmR") and stage.bots[1].working(&"LegL"),
+		"One player's two groups"
+	)
+	# Unswapped double timeout. A detached arm must not become selectable.
+	stage.bots[0].apply_damage(&"ArmL", 500)
+	stage.bots[0].faults[&"ArmR"] = true
+	stage.bots[1].faults[&"ArmR"] = true
+	await physics_frame
+	check(service.handoff.visible and service.active == 0, "Default seat order")
+	press(KEY_SPACE)
+	check(service.selection.size() == 1, "Detached arm offered")
+	service.tick(10.)
+	check(service.handoff.visible and service.active == 1 and paused, "First timeout ended service")
+	press(KEY_SPACE)
+	service.tick(10.)
+	check(
+		not paused and stage.bots[0].working(&"ArmR") and stage.bots[0].hp.ArmL == 0,
+		"Timeout revived missing arm"
 	)
 	press(KEY_P)
 	press(KEY_R)

@@ -8,6 +8,7 @@ var home := []
 var order := [0, 1]
 var ready := [false, false]
 var editing := -1
+var pending := -1
 var previous_id := 0
 var previous: Loadout
 
@@ -23,7 +24,7 @@ func _init(pair: Array, archive: Array) -> void:
 
 
 func swap() -> void:
-	if editing >= 0:
+	if editing >= 0 or pending >= 0:
 		return
 	order.reverse()
 	ready.reverse()
@@ -31,16 +32,34 @@ func swap() -> void:
 	roster.selection.reverse()
 
 
-func begin(side: int) -> void:
-	if editing >= 0:
-		return
-	editing = side
+# Player 1 always goes first, including after switching corners.
+func next_side() -> int:
+	for player in 2:
+		var side := order.find(player)
+		if not ready[side]:
+			return side
+	return -1
+
+
+func request(side: int) -> bool:
+	if side < 0 or side != next_side() or pending >= 0 or editing >= 0:
+		return false
+	pending = side
+	return true
+
+
+func begin() -> bool:
+	if pending < 0 or pending != next_side() or editing >= 0:
+		return false
+	editing = pending
+	pending = -1
 	previous_id = roster.selection[editing]
 	previous = roster.guests[editing].copy()
+	return true
 
 
 func choose(side: int, id: int) -> void:
-	if side != editing or id not in roster.ids():
+	if editing < 0 or side != editing or id not in roster.ids():
 		return
 	roster.choose(side, id)
 	if id == 0:
@@ -67,7 +86,7 @@ func finish(confirm: bool) -> void:
 
 
 func can_start() -> bool:
-	return editing < 0 and not ready.has(false)
+	return pending < 0 and editing < 0 and not ready.has(false)
 
 
 func title(side: int) -> String:

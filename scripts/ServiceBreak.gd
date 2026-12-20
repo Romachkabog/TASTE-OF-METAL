@@ -12,15 +12,25 @@ var sheet: Control
 var top := 0.
 var height := 0.
 var selection: Array[Button] = []
+var handoff := preload("res://scripts/PassScreen.gd").new()
+var pending: Array[Dictionary] = []
+var chosen: Array[Dictionary] = []
+var names: Array
+var order: Array
+var active := -1
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(handoff)
+	handoff.accepted.connect(open_turn)
 	hide()
 
 
 func _draw() -> void:
+	if handoff.visible:
+		return
 	draw_rect(Rect2(0, 0, 1100, 680), Color("#040912cc"))
 	draw_style_box(box(Color("#101e29"), Color("#466274"), 12), Rect2(125, top, 850, height))
 	draw_rect(Rect2(155, top + 81, 790, 4), Color("#243746"))
@@ -31,8 +41,10 @@ func _draw() -> void:
 		draw_rect(Rect2(155, y + 9, 4, 54), GOLD if rows[n].index == 0 else RED)
 
 
-func open_if_needed(bots: Array, names: Array, private_stats := false) -> bool:
-	rows.clear()
+func open_if_needed(bots: Array, titles: Array, players := []) -> bool:
+	if visible:
+		return true
+	pending.clear()
 	for i in 2:
 		var bot = bots[i]
 		if bot.disabled or bot.faults.is_empty():
@@ -44,16 +56,45 @@ func open_if_needed(bots: Array, names: Array, private_stats := false) -> bool:
 			var hp := [bot.hp[pair[0]], bot.hp[pair[1]]]
 			if hp[0] + hp[1] == 0:
 				continue
-			rows.append(
+			pending.append(
 				{"index": i, "group": group, "hp": hp, "side": int(hp[1] > hp[0]), "buttons": []}
 			)
-	if rows.is_empty():
+	if pending.is_empty():
 		return false
+	order = players.duplicate()
+	names = titles.duplicate()
+	chosen.clear()
+	show()
+	next_turn()
+	return true
+
+
+func next_turn() -> void:
 	seconds = B.EMERGENCY_SECONDS
+	active = -1
+	if order.is_empty():
+		open_turn()
+		return
+	for player in 2:
+		var side := order.find(player)
+		for row in pending:
+			if row.index == side:
+				active = side
+				handoff.present(player, side, true)
+				queue_redraw()
+				return
+
+
+func open_turn() -> void:
+	if not visible or pending.is_empty() or not rows.is_empty():
+		return
+	handoff.hide()
+	for row in pending.duplicate():
+		if active < 0 or row.index == active:
+			rows.append(row)
+			pending.erase(row)
 	height = 234. + rows.size() * 82.
 	top = (680 - height) / 2
-	if sheet:
-		sheet.free()
 	sheet = page()
 	mount = sheet
 	selection.clear()
@@ -89,21 +130,36 @@ func open_if_needed(bots: Array, names: Array, private_stats := false) -> bool:
 			else:
 				selection.append(btn)
 				btn.text = "[%d]  %s" % [selection.size(), name]
-				if not private_stats:
+				if order.is_empty():
 					btn.text += "    %d HP" % row.hp[side]
 		pick(n, row.side)
 	var bottom := top + height
 	label("По таймеру запустятся выделенные приводы.", Rect2(155, bottom - 72, 460, 44), 15, MUTED)
-	var resume := button("Запустить  [Пробел]", Rect2(675, bottom - 72, 270, 44), confirmed.emit)
+	var resume := button("Подтвердить  [Пробел]", Rect2(675, bottom - 72, 270, 44), finish_turn)
 	resume.focus_mode = FOCUS_NONE
 	paint(resume, MINT, INK)
 	mount = null
-	show()
 	tick(0.)
-	return true
+
+
+func finish_turn() -> void:
+	if handoff.visible or rows.is_empty():
+		return
+	for row in rows:
+		chosen.append({"index": row.index, "zone": PAIRS[row.group][row.side]})
+	rows.clear()
+	selection.clear()
+	sheet.hide()
+	sheet.queue_free()
+	if pending.is_empty():
+		confirmed.emit()
+	else:
+		next_turn()
 
 
 func pick(n: int, side: int) -> void:
+	if n < 0 or n >= rows.size():
+		return
 	var row := rows[n]
 	if row.hp[side] <= 0:
 		return
@@ -116,22 +172,31 @@ func pick(n: int, side: int) -> void:
 
 
 func handle(key: Key) -> void:
-	if key == KEY_SPACE or key == KEY_ENTER:
-		confirmed.emit()
+	if key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+		if handoff.visible:
+			open_turn()
+		else:
+			finish_turn()
 	elif key >= KEY_1 and key < KEY_1 + selection.size():
 		selection[key - KEY_1].pressed.emit()
 
 
 func tick(dt: float) -> void:
+	if handoff.visible or rows.is_empty():
+		return
 	seconds = maxf(0., seconds - dt)
 	timer.text = "%02d с" % ceili(seconds)
 	queue_redraw()
 	if seconds < .000001:
-		confirmed.emit()
+		finish_turn()
 
 
-func apply(bots: Array) -> void:
-	for row in rows:
-		bots[row.index].restart(PAIRS[row.group][row.side])
-	rows.clear()
+# Do not change either robot until all coaches have committed.
+func apply(bots: Array) -> bool:
+	if chosen.is_empty() or not pending.is_empty() or not rows.is_empty():
+		return false
+	for choice in chosen:
+		bots[choice.index].restart(choice.zone)
+	chosen.clear()
 	hide()
+	return true
