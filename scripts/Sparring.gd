@@ -4,6 +4,7 @@ const MatchMenu = preload("res://scripts/MatchMenu.gd")
 @export var with_menu := false
 var menu: MatchMenu
 var training := false
+var drill := preload("res://scripts/Practice.gd").new()
 var duel: MatchMenu.Duel:
 	get:
 		return menu.duel if menu else null
@@ -214,6 +215,10 @@ func prepare() -> void:
 	judge = Referee.new()
 	judge.round_limit = rounds
 	judge.round_seconds = B.ROUND_LENGTHS[length_index]
+	if drill.active:
+		drill.reset()
+		judge.round_limit = 1
+		judge.round_seconds = drill.SECONDS
 	judge.remaining = judge.round_seconds
 	brains = []
 	history = []
@@ -275,7 +280,7 @@ func start_bout(bout_seed: int) -> void:
 	wear_view.bind_links(tape, tape.tracks)
 	start_brains()
 	judge.start()
-	if with_menu:
+	if with_menu and not drill.active:
 		judge.intro += 2. * Show.INTRO
 		track_show(0.)
 
@@ -316,7 +321,7 @@ func start_walk() -> void:
 func show_decision() -> void:
 	if sounds:
 		sounds.announce(judge.winner, names)
-	if with_menu and judge.winner >= 0 and bots[judge.winner].upright():
+	if with_menu and not drill.active and judge.winner >= 0 and bots[judge.winner].upright():
 		celebration = true
 		cancel_shot = false
 		show_time = -.42
@@ -337,6 +342,15 @@ func reveal_result() -> void:
 	if tape.recording:
 		tape.finish(judge)
 		replay.offer(tape)
+		if drill.active:
+			replay.cancel_auto()
+			var last: String = menu.exercises.previous[drill.lesson] if menu else ""
+			scorecard.show_exercise(drill, brains[drill.side], last)
+			if menu:
+				menu.exercises.previous[drill.lesson] = (
+					"В прошлый раз    ·    Зачтено %d    ·    Урон нанесён %d    /    получен %d"
+					% [drill.count, judge.damage[0], judge.damage[1]]
+				)
 
 
 func track_show(dt: float) -> void:
@@ -490,6 +504,8 @@ func _physics_process(dt: float) -> void:
 			brains[i].program.memory.observe(bots[1 - i], dt)
 		for bot in bots:
 			bot.passive_tick(dt)
+		if drill.active:
+			drill.observe(bots[drill.side], dt)
 		resolve_impacts(dt)
 	elif judge.phase in [Phase.COUNT, Phase.RECOVERY]:
 		resolve_crashes(collisions.sample(bots, ring_physics, dt, false))
@@ -507,6 +523,8 @@ func _physics_process(dt: float) -> void:
 		[rig.head_shock, rival.head_shock],
 		[rig.hp.LegL + rig.hp.LegR > 0, rival.hp.LegL + rival.hp.LegR > 0]
 	)
+	if drill.active and previous == Phase.FIGHT and judge.phase in [Phase.COUNT, Phase.RECOVERY]:
+		drill.interrupted(bots[drill.side], brains[drill.side])
 	if judge.knockdowns[0] > left_down or judge.knockdowns[1] > right_down:
 		tape.mark(
 			"Двойной нокдаун" if judge.double_down else "Нокдаун",
@@ -605,6 +623,8 @@ func resolve_impacts(dt := 1. / 120.) -> void:
 		var other := bots[1 - i]
 		var shock_scale := other.shock_resistance(hit.zone)
 		hit.resolve(bots[i], other)
+		if drill.active and i == drill.side:
+			drill.impact(hit, brains[i])
 		show_hit(hit)
 		kick_direction = hit.drive.normalized().dot(camera.global_basis.x)
 		if not hit.blocked:
@@ -1087,7 +1107,7 @@ func setup_allowed() -> bool:
 
 func start_pressed() -> void:
 	if setup_allowed():
-		start_bout(randi())
+		start_bout(drill.seed_value() if drill.active else randi())
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1246,6 +1266,10 @@ func update_board() -> void:
 		"%s    /    РАУНД  %d ИЗ %d"
 		% ["ДОК 07" if dock.visible else "ЦЕХ", judge.round_number, judge.round_limit]
 	)
+	if drill.active:
+		round_label.text = (
+			"ПРАКТИКА   /   " + drill.TITLES[drill.lesson].to_upper() + "   /   " + names[0]
+		)
 	var showing := subject >= 0 and not match_paused
 	time_label.get_parent().visible = not showing
 	round_label.visible = not showing
@@ -1290,6 +1314,12 @@ func update_board() -> void:
 			callout.text = last_hit if training and last_time > 0 else "Бой"
 			if training and landed[0] + landed[1] > 0:
 				result.text = "Попадания   %d  /  %d" % landed
+			if drill.active:
+				result.text = drill.progress()
+				if drill.achieved():
+					result.text += "    ·    Выполнено"
+				elif drill.escape_time > 0.:
+					result.text += "    ·    %.1f с на ответ" % drill.escape_time
 		Phase.RECOVERY:
 			callout.text = (
 				"Оба бойца упали"

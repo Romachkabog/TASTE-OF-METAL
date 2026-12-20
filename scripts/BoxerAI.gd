@@ -778,10 +778,13 @@ func rush_high(other: Rig) -> bool:
 
 
 func launch(bot: Rig, other: Rig, target: int) -> void:
+	var gap := other.pelvis.global_position - bot.pelvis.global_position
+	var distance := gap.slide(Vector3.UP).length()
 	var side := next_hand
+	# Meet a retreating opponent with the lead step. Explicit hand orders still win.
 	if (
 		target == Action.RETREAT
-		or (target == Action.COUNTER and (last_aim_high or bot.stamina < 55.))
+		or (target == Action.COUNTER and (distance > 1.02 or last_aim_high or bot.stamina < 55.))
 	):
 		side = bot.lead_hand
 	side = program.stance.hand_for(target, bot.lead_hand, side)
@@ -863,14 +866,16 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	if target == Action.COUNTER:
 		counters += 1
 		high = not last_aim_high or program.readout.integrity.Head < 40
+		if other.guarding:
+			high = not other.high_guard
+		elif other.outcome == Rig.Outcome.BLOCKED and program.readout.integrity.Head >= 40:
+			high = not last_high
 	last_aim_high = high
 	var mark: RigidBody3D = other.torso
 	if high:
 		mark = other.get_node("Head")
 	elif low or target == Action.LOW_KICK:
 		mark = other.get_node("ThighR" if program.readout.integrity.LegR > 0 else "ThighL")
-	var gap := other.pelvis.global_position - bot.pelvis.global_position
-	var distance := gap.slide(Vector3.UP).length()
 	var kind := choose_technique(target, side, distance, high, low, bot.lead_hand)
 	if range_finder:
 		kind = Punch.STEP_JAB if side == bot.lead_hand and distance > .98 else Punch.STRAIGHT

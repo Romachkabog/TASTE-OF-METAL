@@ -11,9 +11,14 @@ const Duel = preload("res://scripts/LocalDuel.gd")
 var duel: Duel
 var handoff := preload("res://scripts/PassScreen.gd").new()
 var solo := Roster.new()
+var exercises := preload("res://scripts/PracticePanel.gd").new()
+var practice_action: Button
+var sandbox: Roster
+var task: Label
+var tip: Label
 var roster: Roster:
 	get:
-		return duel.roster if duel else solo
+		return duel.roster if duel else (sandbox if sandbox else solo)
 var garage_action: Button
 var chips_action: Button
 var random_action: Button
@@ -89,6 +94,11 @@ func build(stage) -> void:
 	setup = page()
 	mount = setup
 	mode_title = bold("СВОБОДНЫЙ БОЙ", Rect2(42, 18, 470, 48), 28, MILK)
+	practice_action = control("Упражнения   U", Rect2(498, 23, 195, 40), open_practice)
+	paint(practice_action, Color("#1c4746"), MINT)
+	task = bold("", Rect2(41, 472, 669, 35), 18, MINT)
+	tip = label("", Rect2(41, 507, 663, 50), 15, MUTED)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	garage_action = control("Гараж   G", Rect2(705, 23, 148, 40), host.open_garage)
 	chips_action = control("Чипы и модули   C", Rect2(863, 23, 197, 40), host.open_editor)
 	for i in 2:
@@ -98,9 +108,12 @@ func build(stage) -> void:
 	vs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 3:
 		var x := 40 + i * 344
-		label(["РАУНДЫ   N", "ДЛИТЕЛЬНОСТЬ   T", "АРЕНА   V"][i], Rect2(x, 476, 300, 26), 12, MUTED)
+		var format_label := label(
+			["РАУНДЫ   N", "ДЛИТЕЛЬНОСТЬ   T", "АРЕНА   V"][i], Rect2(x, 476, 300, 26), 12, MUTED
+		)
 		format_controls.append(control("‹", Rect2(x, 504, 42, 40), adjust.bind(i, -1)))
 		rules.append(control("", Rect2(x + 46, 504, 239, 40), adjust.bind(i, 1)))
+		rules[-1].set_meta("title", format_label)
 		format_controls.append(rules[-1])
 		format_controls.append(control("›", Rect2(x + 289, 504, 42, 40), adjust.bind(i, 1)))
 	back_action = control("‹   Меню    Esc", Rect2(40, 588, 161, 52), open_home)
@@ -112,6 +125,8 @@ func build(stage) -> void:
 	start.add_theme_font_override("font", compact)
 	paint(start, GOLD, DARK)
 	mount = null
+	add_child(exercises)
+	exercises.chosen.connect(begin_practice)
 	add_child(handoff)
 	handoff.accepted.connect(accept_handoff)
 	handoff.cancelled.connect(cancel_handoff)
@@ -203,6 +218,35 @@ func fighters() -> Array:
 	return roster.pair(host.loadouts) if setup.visible else host.loadouts
 
 
+func open_practice() -> void:
+	if not host.training or duel or not setup.visible:
+		return
+	for card in cards:
+		card.select.get_popup().hide()
+	exercises.show()
+	exercises.select(exercises.pick)
+
+
+func begin_practice(id: int, demo: bool) -> void:
+	if not host.training or duel:
+		return
+	var trainee: Loadout = solo.pair(host.loadouts)[0].copy()
+	if demo:
+		trainee.custom = exercises.Practice.example(id)
+		trainee.equip(0, Loadout.CUSTOM)
+	sandbox = Roster.new()
+	sandbox.guests = [trainee, exercises.Practice.opponent(id)]
+	host.drill.lesson = id
+	host.drill.reset()
+	refresh()
+
+
+func end_practice() -> void:
+	sandbox = null
+	host.drill.lesson = -1
+	exercises.hide()
+
+
 func open_duel() -> void:
 	duel = Duel.new(host.loadouts, preload("res://scripts/Garage.gd").read_archive(host.save_path))
 	open_setup(false)
@@ -241,6 +285,7 @@ func open_home() -> void:
 		refresh()
 		return
 	duel = null
+	end_practice()
 	home.show()
 	setup.hide()
 	focus_action(0)
@@ -248,6 +293,8 @@ func open_home() -> void:
 
 
 func open_setup(practice := false) -> void:
+	if not practice:
+		end_practice()
 	host.training = practice
 	mode_title.text = "ТРЕНИРОВКА" if practice else "СВОБОДНЫЙ БОЙ"
 	home.hide()
@@ -275,14 +322,25 @@ func refresh() -> void:
 			% [first.kit.total(), first.cpu(), first.display_chip(first.choice)]
 		)
 		return
+	practice_action.visible = host.training and not duel
+	task.visible = sandbox != null
+	tip.visible = task.visible
+	for i in 2:
+		rules[i].get_meta("title").visible = not sandbox
+		for j in 3:
+			format_controls[i * 3 + j].visible = not sandbox
 	var private_setup := duel and duel.editing >= 0
 	for btn in format_controls:
 		btn.disabled = private_setup
 	garage_action.visible = not duel or private_setup
 	chips_action.visible = garage_action.visible
 	random_action.visible = not duel
+	random_action.text = "Случайный соперник"
 	swap_action.visible = duel and not private_setup
 	back_action.text = "‹   Отмена    Esc" if private_setup else "‹   Меню    Esc"
+	if sandbox:
+		back_action.text = "‹   Меню"
+		random_action.text = "Завершить занятие   Esc"
 	guide.visible = swap_action.visible
 	start.disabled = false
 	start.text = "НАЧАТЬ БОЙ     /     Пробел"
@@ -298,6 +356,13 @@ func refresh() -> void:
 				guide.text = "Сначала игрок 1, затем игрок 2    /    Без таймера"
 				start.text = "ИГРОК %d     /     Пробел" % player
 	else:
+		mode_title.text = "ТРЕНИРОВКА" if host.training else "СВОБОДНЫЙ БОЙ"
+		if sandbox:
+			var id: int = host.drill.lesson
+			mode_title.text = "0%d    /    %s" % [id + 1, host.drill.TITLES[id].to_upper()]
+			task.text = exercises.TASKS[id]
+			tip.text = exercises.TIPS[id]
+			start.text = "СТАРТ    /    15 С    /    Пробел"
 		roster.archive = preload("res://scripts/Garage.gd").read_archive(host.save_path)
 	for i in 2:
 		if roster.selection[i] not in roster.ids():
@@ -321,7 +386,12 @@ func show_card(i: int) -> void:
 		item.visible = not public_card
 	card.nameplate.visible = public_card
 	card.edit.visible = public_card and duel.editing < 0
-	if public_card:
+	if sandbox:
+		for item in [card.prev, select, card.next]:
+			item.hide()
+		card.nameplate.show()
+		card.nameplate.text = Roster.title(p, i).to_upper()
+	if public_card or sandbox:
 		select.get_popup().hide()
 	select.clear()
 	select.tooltip_text = ""
@@ -391,11 +461,15 @@ func show_card(i: int) -> void:
 	if duel:
 		card.origin.text = "После подтверждения сборка закроется до конца встречи"
 		return
+	if sandbox:
+		card.source.text = "УЧЕБНАЯ КОПИЯ"
+		card.origin.text = "Временная сборка   ·   Можно менять детали и чип"
+		return
 	card.origin.text = "Правки действуют до смены бойца" if guest else "Правки сохраняются в гараже"
 
 
 func selected(index: int, side: int) -> void:
-	if duel and duel.editing != side:
+	if sandbox or (duel and duel.editing != side):
 		return
 	var id: int = cards[side].select.get_item_id(index)
 	if roster.selection[side] != id:
@@ -413,6 +487,10 @@ func cycle(side: int, step: int) -> void:
 
 
 func shuffle_rival() -> void:
+	if sandbox:
+		end_practice()
+		refresh()
+		return
 	if duel:
 		return
 	var choices := roster.ids()
@@ -424,6 +502,8 @@ func shuffle_rival() -> void:
 
 
 func adjust(rule: int, step: int) -> void:
+	if sandbox and rule < 2:
+		return
 	if duel and (duel.editing >= 0 or duel.pending >= 0):
 		return
 	match rule:
@@ -486,6 +566,9 @@ func enter_ring() -> void:
 
 
 func handle(key: Key, reverse: bool) -> void:
+	if exercises.visible:
+		exercises.handle(key)
+		return
 	if handoff.visible:
 		if key in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 			accept_handoff()
@@ -513,7 +596,13 @@ func handle(key: Key, reverse: bool) -> void:
 			KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
 				launch()
 			KEY_ESCAPE:
-				open_home()
+				if sandbox:
+					end_practice()
+					refresh()
+				else:
+					open_home()
+			KEY_U:
+				open_practice()
 			KEY_N, KEY_T, KEY_V:
 				adjust([KEY_N, KEY_T, KEY_V].find(key), -1 if reverse else 1)
 			KEY_LEFT, KEY_RIGHT:

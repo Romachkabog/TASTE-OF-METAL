@@ -3,6 +3,10 @@ extends "res://scripts/TacticsPanel.gd"
 var lines: Array = []
 var panel := Panel.new()
 var legend: Label
+var outcome: Label
+var comparison: Label
+var advice: Label
+var practice: Panel
 var teams: Array[Label] = []
 
 
@@ -31,10 +35,32 @@ func _ready() -> void:
 		12,
 		MUTED
 	)
+	practice = Panel.new()
+	practice.add_theme_stylebox_override("panel", box(Color("#0c1926f5"), Color("#3a5368"), 9))
+	place(practice, Rect2(0, 231, 580, 147))
+	mount = practice
+	outcome = label("", Rect2(17, 9, 546, 28), 16, MINT)
+	advice = label("", Rect2(17, 38, 546, 68), 15, TEXT)
+	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	comparison = label("", Rect2(17, 103, 546, 28), 14, MUTED)
+	mount = null
 	hide()
 
 
+func show_exercise(drill, ai, last: String) -> void:
+	comparison.text = (
+		last if last else "Первая попытка    ·    Пробел — повторить, C — изменить чип"
+	)
+	outcome.text = (
+		("ВЫПОЛНЕНО" if drill.achieved() else "ЕЩЁ ПОПЫТКА") + "    /    " + drill.progress()
+	)
+	outcome.add_theme_color_override("font_color", MINT if drill.achieved() else GOLD)
+	advice.text = drill.advice(ai)
+	practice.show()
+
+
 func display(records: Array, names: Array) -> void:
+	practice.hide()
 	for i in 2:
 		teams[i].text = names[i].to_upper()
 	var totals := [[0, 0], [0, 0], [0, 0], [0, 0]]
