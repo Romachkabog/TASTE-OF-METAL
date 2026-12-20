@@ -330,6 +330,68 @@ var start_state := 1
 var current_state := 1
 var muted := 0
 
+const MAX_COMBOS := 12
+const MAX_STEPS := 10
+# References on cards are one-based. Zero keeps a normal single action.
+var combos: Array[Dictionary] = []
+
+
+static func sequence(title: String, moves: Array) -> Dictionary:
+	return {"title": title, "moves": moves.duplicate(), "block": true, "miss": true, "reserve": 20}
+
+
+func put_combo(id: int, plan: Dictionary) -> void:
+	combos[id - 1] = plan.duplicate(true)
+	for row in slots:
+		if row.combo == id:
+			if plan.is_empty():
+				row.combo = 0
+			else:
+				row.action = plan.moves[0]
+
+
+func assign_combo(index: int, id: int) -> void:
+	slots[index].combo = id
+	if id:
+		slots[index].action = combos[id - 1].moves[0]
+
+
+func restore_combos(raw: Variant) -> bool:
+	if not raw is Array or raw.size() > MAX_COMBOS:
+		return false
+	for i in raw.size():
+		var item: Variant = raw[i]
+		if not item is Dictionary:
+			return false
+		if item.is_empty():
+			continue
+		if (
+			not item.get("title") is String
+			or item.title.strip_edges().is_empty()
+			or item.title.length() > 20
+			or "\n" in item.title
+			or "\r" in item.title
+		):
+			return false
+		if not item.get("moves") is Array or item.moves.size() < 2 or item.moves.size() > MAX_STEPS:
+			return false
+		if (
+			not item.get("miss") is bool
+			or not item.get("block") is bool
+			or not valid_index(item.get("reserve"), 101)
+		):
+			return false
+		var moves := []
+		for action in item.moves:
+			if not valid_index(action, ACTIONS.size()):
+				return false
+			moves.append(int(action))
+		combos[i] = sequence(item.title.strip_edges(), moves)
+		combos[i].block = item.block
+		combos[i].miss = item.miss
+		combos[i].reserve = int(item.reserve)
+	return true
+
 
 func available(slot: Dictionary) -> bool:
 	return slot.enabled and not (muted & (1 << slot.group))
@@ -380,6 +442,7 @@ static func rule(
 	cooldown := 0
 ) -> Dictionary:
 	return {
+		"combo": 0,
 		"state": 0,
 		"next_state": 0,
 		"group": 0,
@@ -433,6 +496,8 @@ static func describe(slot: Dictionary) -> String:
 
 
 func _init(preset := 0) -> void:
+	for i in MAX_COMBOS:
+		combos.append({})
 	match preset:
 		1:
 			slots = [
@@ -517,6 +582,8 @@ func data() -> Dictionary:
 	var result := {"rules": slots.duplicate(true), "style": style.values.duplicate()}
 	if not coach.is_empty():
 		result.coach = coach.duplicate(true)
+	if combos.any(func(plan): return not plan.is_empty()):
+		result.combos = combos.duplicate(true)
 	result.states = names.duplicate()
 	result.start_state = start_state
 	result.muted = muted
@@ -565,7 +632,7 @@ func move_rule(from: int, to: int) -> void:
 static func from_data(raw: Variant) -> ChipProgram:
 	if not raw is Dictionary or not raw.get("rules") is Array or raw.rules.size() != SIZE:
 		return null
-	var chip := decode(raw.rules)
+	var chip := decode(raw.rules, raw.get("combos", []))
 	if not chip or not chip.style.restore(raw.get("style")):
 		return null
 	var labels: Variant = raw.get("states", STATES)
@@ -601,6 +668,7 @@ func copy() -> ChipProgram:
 	other.start_state = start_state
 	other.current_state = start_state
 	other.muted = muted
+	other.combos = combos.duplicate(true)
 	return other
 
 
@@ -645,6 +713,11 @@ func sample_cost(index: int, matched := true) -> int:
 		sensors += (sensor_cost(slot.secondary, index) if slot.sensor != slot.secondary else 1) + 1
 	var duty := 1. - .4 * minf(slot.cooldown / 30., 1.)
 	var action := float(ACTION_MHZ[slot.action]) * duty if matched else 0.
+	if matched and slot.combo:
+		# Cost of dispatching and monitoring subsequent moves.
+		var moves: Array = combos[slot.combo - 1].moves
+		for i in range(1, moves.size()):
+			action += 1. + ACTION_MHZ[moves[i]] * .15
 	return ceili((sensors + action) * B.RULE_COST_SCALE)
 
 
@@ -782,127 +855,130 @@ func choose(
 				continue
 		elif not samples[i] or bot.stamina < slot.energy:
 			continue
-		if slot.action in BURSTS:
-			if not bot.motion.available(bot):
-				continue
-			match slot.action:
-				Action.DASH:
-					if (
-						not can_strike
-						or distance < 1.38
-						or distance > 2.08
-						or not Rig.Motion.space(bot, Vector2.RIGHT)
-					):
-						continue
-				Action.BOUNCE:
-					if distance > 1.32 or not Rig.Motion.space(bot, Vector2.LEFT):
-						continue
-				Action.CUT:
-					if (
-						distance > 1.66
-						or not (
-							Rig.Motion.space(bot, Vector2(-.2, 1.).normalized())
-							or Rig.Motion.space(bot, Vector2(-.2, -1.).normalized())
-						)
-					):
-						continue
-		if slot.action in ATTACKS:
-			if not can_strike:
-				continue
-			if (
-				slot.action not in LEGS
-				and slot.action != Action.HEADBUTT
-				and not (bot.working(&"ArmL") or bot.working(&"ArmR"))
-			):
-				continue
-			if REACH.has(slot.action):
-				var gap: Vector2 = REACH[slot.action]
-				if distance < gap.x or distance > gap.y:
-					continue
-				if slot.action == Action.CHECK_HOOK and not bot.mobile():
-					continue
-				if slot.action in LEGS and not bot.can_kick():
-					continue
-				if (
-					slot.action in JUMPS
-					and (
-						not bot.motion.available(bot, true)
-						or not Rig.Motion.space(bot, Vector2.RIGHT)
-					)
-				):
-					continue
-				if slot.action == Action.LOW_KICK and bot.stamina < bot.kick_cost() + B.OVERHEAT:
-					continue
-			elif slot.action == Action.KICK:
-				if (
-					distance < B.KICK_MIN
-					or distance > B.KICK_RANGE
-					or bot.stamina < bot.kick_cost() + B.OVERHEAT
-					or not bot.can_kick()
-				):
-					continue
-			elif slot.action in RUNS:
-				if not bot.mobile() or distance < B.RUN_START or distance > B.RUN_RANGE:
-					continue
-				if slot.action == Action.RAM and not bot.working(&"ArmR"):
-					continue
-				var cost := B.HEAD_COST
-				if slot.action == Action.RUSH:
-					cost = minf(
-						bot.attack_cost("R") if bot.working(&"ArmR") else INF,
-						bot.attack_cost("L") if bot.working(&"ArmL") else INF
-					)
-				if bot.stamina < cost + B.RUN_COST + B.OVERHEAT:
-					continue
-			elif slot.action == Action.HEADBUTT:
-				if (
-					not bot.mobile()
-					or distance > B.HEAD_RANGE
-					or distance < .55
-					or bot.stamina < B.HEAD_COST + B.OVERHEAT
-				):
-					continue
-			elif distance > B.ATTACK_DISTANCE or distance < B.RETREAT_DISTANCE:
-				continue
-			if (
-				slot.action == Action.HEADBUTT
-				and bot.hp.Head < bot.capacity.Head * B.MIN_HEAD_RATIO
-			):
-				continue
-			if slot.action == Action.RETREAT and (distance > B.WITHDRAW_RANGE or at_ropes(bot)):
-				continue
-			if slot.action == Action.COUNTER and not matches(Sensor.RETURNING, bot, foe, distance):
-				continue
-			if slot.action in [Action.JAB, Action.CROSS]:
-				var side := "R" if slot.action == Action.JAB else "L"
-				if not bot.working("Arm" + side) or bot.stamina < bot.attack_cost(side):
-					continue
-		match slot.action:
-			Action.BLOCK, Action.COVER_HIGH, Action.COVER_LOW:
-				if not bot.can_guard() or distance > B.CHIP_THREAT_RANGE:
-					continue
-			Action.SLIP:
-				if (
-					not bot.can_evade()
-					or not matches(Sensor.HIGH, bot, foe, distance)
-					or foe.extension > .64
-				):
-					continue
-			Action.LEFT, Action.RIGHT:
-				if distance > B.CHIP_BACKSTEP_RANGE:
-					continue
-			Action.BACK:
-				if distance >= B.CHIP_BACKSTEP_RANGE:
-					continue
-			Action.CLOSE:
-				if distance <= B.ATTACK_DISTANCE:
-					continue
-			Action.REST:
-				if bot.stamina >= style.resume_at(B.RESUME_STAMINA):
-					continue
+		if not can_execute(slot.action, bot, foe, distance, can_strike):
+			continue
 		best = slot.priority
 		picked = i
 	return picked
+
+
+# Shared eligibility gate for a single rule and every continuation of a series.
+func can_execute(action: int, bot: Rig, foe: Rig, distance: float, can_strike: bool) -> bool:
+	if action in BURSTS:
+		if not bot.motion.available(bot):
+			return false
+		match action:
+			Action.DASH:
+				if (
+					not can_strike
+					or distance < 1.38
+					or distance > 2.08
+					or not Rig.Motion.space(bot, Vector2.RIGHT)
+				):
+					return false
+			Action.BOUNCE:
+				if distance > 1.32 or not Rig.Motion.space(bot, Vector2.LEFT):
+					return false
+			Action.CUT:
+				if (
+					distance > 1.66
+					or not (
+						Rig.Motion.space(bot, Vector2(-.2, 1.).normalized())
+						or Rig.Motion.space(bot, Vector2(-.2, -1.).normalized())
+					)
+				):
+					return false
+	if action in ATTACKS:
+		if not can_strike:
+			return false
+		if (
+			action not in LEGS
+			and action != Action.HEADBUTT
+			and not (bot.working(&"ArmL") or bot.working(&"ArmR"))
+		):
+			return false
+		if REACH.has(action):
+			var gap: Vector2 = REACH[action]
+			if distance < gap.x or distance > gap.y:
+				return false
+			if action == Action.CHECK_HOOK and not bot.mobile():
+				return false
+			if action in LEGS and not bot.can_kick():
+				return false
+			if (
+				action in JUMPS
+				and (
+					not bot.motion.available(bot, true) or not Rig.Motion.space(bot, Vector2.RIGHT)
+				)
+			):
+				return false
+			if action == Action.LOW_KICK and bot.stamina < bot.kick_cost() + B.OVERHEAT:
+				return false
+		elif action == Action.KICK:
+			if (
+				distance < B.KICK_MIN
+				or distance > B.KICK_RANGE
+				or bot.stamina < bot.kick_cost() + B.OVERHEAT
+				or not bot.can_kick()
+			):
+				return false
+		elif action in RUNS:
+			if not bot.mobile() or distance < B.RUN_START or distance > B.RUN_RANGE:
+				return false
+			if action == Action.RAM and not bot.working(&"ArmR"):
+				return false
+			var cost := B.HEAD_COST
+			if action == Action.RUSH:
+				cost = minf(
+					bot.attack_cost("R") if bot.working(&"ArmR") else INF,
+					bot.attack_cost("L") if bot.working(&"ArmL") else INF
+				)
+			if bot.stamina < cost + B.RUN_COST + B.OVERHEAT:
+				return false
+		elif action == Action.HEADBUTT:
+			if (
+				not bot.mobile()
+				or distance > B.HEAD_RANGE
+				or distance < .55
+				or bot.stamina < B.HEAD_COST + B.OVERHEAT
+			):
+				return false
+		elif distance > B.ATTACK_DISTANCE or distance < B.RETREAT_DISTANCE:
+			return false
+		if action == Action.HEADBUTT and bot.hp.Head < bot.capacity.Head * B.MIN_HEAD_RATIO:
+			return false
+		if action == Action.RETREAT and (distance > B.WITHDRAW_RANGE or at_ropes(bot)):
+			return false
+		if action == Action.COUNTER and not matches(Sensor.RETURNING, bot, foe, distance):
+			return false
+		if action in [Action.JAB, Action.CROSS]:
+			var side := "R" if action == Action.JAB else "L"
+			if not bot.working("Arm" + side) or bot.stamina < bot.attack_cost(side):
+				return false
+	match action:
+		Action.BLOCK, Action.COVER_HIGH, Action.COVER_LOW:
+			if not bot.can_guard() or distance > B.CHIP_THREAT_RANGE:
+				return false
+		Action.SLIP:
+			if (
+				not bot.can_evade()
+				or not matches(Sensor.HIGH, bot, foe, distance)
+				or foe.extension > .64
+			):
+				return false
+		Action.LEFT, Action.RIGHT:
+			if distance > B.CHIP_BACKSTEP_RANGE:
+				return false
+		Action.BACK:
+			if distance >= B.CHIP_BACKSTEP_RANGE:
+				return false
+		Action.CLOSE:
+			if distance <= B.ATTACK_DISTANCE:
+				return false
+		Action.REST:
+			if bot.stamina >= style.resume_at(B.RESUME_STAMINA):
+				return false
+	return true
 
 
 static func valid_index(value: Variant, size: int) -> bool:
@@ -911,10 +987,12 @@ static func valid_index(value: Variant, size: int) -> bool:
 	)
 
 
-static func decode(rows: Variant) -> ChipProgram:
+static func decode(rows: Variant, book: Variant = []) -> ChipProgram:
 	if not rows is Array or rows.size() not in [PAGE_SIZE, SIZE]:
 		return null
 	var program := new()
+	if not program.restore_combos(book):
+		return null
 	for i in rows.size():
 		var row: Variant = rows[i]
 		if not row is Dictionary or not row.get("enabled") is bool:
@@ -956,6 +1034,13 @@ static func decode(rows: Variant) -> ChipProgram:
 			int(row.get("cooldown", 0))
 		)
 		var slot: Dictionary = program.slots[i]
+		if not valid_index(row.get("combo", 0), MAX_COMBOS + 1):
+			return null
+		slot.combo = int(row.get("combo", 0))
+		if slot.combo:
+			var plan := program.combos[slot.combo - 1]
+			if plan.is_empty() or plan.moves[0] != slot.action:
+				return null
 		for key in ["state", "next_state", "group"]:
 			if not valid_index(
 				row.get(key, 0), GROUPS.size() if key == "group" else STATES.size() + 1

@@ -857,6 +857,8 @@ func _input(event: InputEvent) -> void:
 			var section = garage if garage.visible else editor
 			if editor.visible and editor.coach.visible:
 				editor.coach.hide()
+			elif editor.visible and editor.series.visible:
+				editor.series.hide()
 			elif editor.visible and editor.workbench.visible:
 				editor.workbench.hide()
 			elif section.module_panel.visible:
@@ -1037,7 +1039,22 @@ func update_panel(i: int) -> void:
 				)
 		if ai.active_slot >= 0:
 			var slot: Dictionary = ai.program.slots[ai.active_slot]
-			board.chip.text = "%02d  ·  %s" % [ai.active_slot + 1, Program.ACTIONS[slot.action]]
+			var current: int = ai.active_action if ai.active_action >= 0 else slot.action
+			board.chip.text = "%02d  ·  %s" % [ai.active_slot + 1, Program.ACTIONS[current]]
+		if training and not ai.combo.plan.is_empty():
+			if ai.combo.active:
+				board.chip.text = (
+					"%d/%d  ·  %s"
+					% [
+						ai.combo.step + 1,
+						ai.combo.plan.moves.size(),
+						Program.ACTIONS[ai.combo.plan.moves[ai.combo.step]]
+					]
+				)
+			if board.telemetry.get_global_rect().has_point(
+				board.telemetry.get_global_mouse_position()
+			):
+				board.telemetry.tooltip_text += "\n" + ai.combo.progress()
 		if ai.throttle > 0:
 			board.chip.text += "  +%d мс" % roundi(ai.throttle * 1000)
 	board.drops.text = "Нокдауны   %d" % judge.knockdowns[i]

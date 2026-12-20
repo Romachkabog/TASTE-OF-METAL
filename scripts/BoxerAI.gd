@@ -14,6 +14,8 @@ const Scheduler = preload("res://scripts/ChipScheduler.gd")
 var cpu: Scheduler
 var throttle := 0.0
 var active_slot := -1
+var active_action := -1
+var combo := preload("res://scripts/ComboRun.gd").new()
 var displayed_for := 0.0
 var activations := []
 var timers := []
@@ -86,6 +88,7 @@ func opening_hand(fallback: String) -> String:
 
 
 func stop(bot: Rig) -> void:
+	combo.stop("Бой остановлен")
 	cpu.samples.fill(false)
 	entry = -1
 	defended = false
@@ -171,6 +174,7 @@ func evade_high(bot: Rig, other: Rig) -> void:
 
 
 func cancel_entry(bot: Rig) -> void:
+	combo.stop("Разбег сорван")
 	entry = -1
 	bot.running = false
 	bot.bracing_entry = false
@@ -286,6 +290,7 @@ func burst(bot: Rig, action: int) -> bool:
 
 
 func decide(bot: Rig, other: Rig, dt: float) -> void:
+	combo.update(bot, other, dt, entry >= 0)
 	for i in timers.size():
 		if timers[i] > 0.:
 			timers[i] = maxf(0., timers[i] - dt)
@@ -458,76 +463,36 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		and bot.pelvis.basis.y.y > 0.95
 	)
 	var index := program.choose(bot, other, distance, ready, timers, cpu.samples)
+	if combo.active:
+		var source := combo.source
+		var origin: Dictionary = program.slots[source]
+		if index >= 0 and program.slots[index].priority > origin.priority:
+			combo.stop("Приоритет другой карточки")
+		elif combo.step + 1 == combo.plan.moves.size() or combo.elapsed < .22:
+			return
+		else:
+			var move: int = combo.plan.moves[combo.step + 1]
+			if move in Program.ATTACKS and not ready and not resting:
+				# Keep physical recovery and the normal reaction delay.
+				if wait_time > 0. or combo.elapsed < 1.25:
+					return
+			if program.can_execute(move, bot, other, distance, ready):
+				perform(bot, other, distance, source, combo.advance())
+				return
+			if ready and bot.mobile() and combo.may_close(move, distance):
+				advance(bot, distance)
+				return
+			combo.stop("Недоступно · " + Program.ACTIONS[move])
+			if index == source:
+				return
 	if index >= 0:
+		var row: Dictionary = program.slots[index]
 		activations[index] += 1
 		cpu.activate(index)
-		timers[index] = program.slots[index].cooldown * .1
-		active_slot = index
-		displayed_for = 0.65
-		bot.stride = 0
-		var action: int = program.slots[index].action
-		match action:
-			Action.DASH, Action.CUT, Action.BOUNCE:
-				burst(bot, action)
-			Action.BLOCK, Action.COVER_HIGH, Action.COVER_LOW:
-				# Mobile frames can turn an adaptive block into an early step off line.
-				# Explicit high/low covers always keep the position chosen by the player.
-				if (
-					action == Action.BLOCK
-					and bot.step_rate > 1.04
-					and (
-						other.total_mass > bot.total_mass * 1.12
-						or other.kicking
-						or Punch.charge(other.technique)
-						or (
-							other.technique
-							in [Punch.HOOK, Punch.OVERHAND, Punch.LARIAT, Punch.SUPERMAN]
-						)
-						or other.hand == "L"
-					)
-					and other.attacking
-					and other.extension < .40
-					and bot.stamina >= 38.
-				):
-					var escape := (
-						Action.CUT
-						if other.kicking or Punch.charge(other.technique) or Program.at_ropes(bot)
-						else Action.BOUNCE
-					)
-					if burst(bot, escape):
-						return
-				bot.high_guard = action == Action.COVER_HIGH
-				if action == Action.BLOCK:
-					# Predict the level from the last exchange. A basic guard has no
-					# access to the opponent's intended target before commitment.
-					bot.high_guard = last_high or bot.hp.Head < bot.capacity.Head * B.CHIP_WEAK_HP
-				guard_time = B.GUARD_TIME
-				bot.guarding = true
-				blocks += 1
-				defended = other.attacking
-				if action == Action.BLOCK and bot.stamina > 52. and not Program.at_ropes(bot):
-					evade_high(bot, other)
-			Action.SLIP:
-				defended = true
-				evade_high(bot, other)
-			Action.LEFT, Action.RIGHT:
-				direction = -1. if action == Action.LEFT else 1.
-				orbit_time = .69
-				orbit_delay = 1.12
-				circle(bot, other, distance, 0.)
-				flanks += 1
-			Action.BACK:
-				defended = other.attacking
-				evade_high(bot, other)
-				bot.stride = -0.75
-			Action.CLOSE:
-				advance(bot, distance)
-			Action.REST:
-				resting = true
-				if distance < B.CHIP_REST_RANGE:
-					bot.stride = -0.75
-			_:
-				strike(bot, other, action)
+		timers[index] = row.cooldown * .1
+		if row.combo:
+			combo.start(index, program.combos[row.combo - 1], bot)
+		perform(bot, other, distance, index, row.action)
 		return
 	# Without a matching module the chassis only manages range and stamina.
 	if distance < .89 or (resting and distance < B.CHIP_REST_RANGE):
@@ -540,6 +505,78 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		bot.stride = -0.55
 	else:
 		bot.stride = 0
+
+
+func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> void:
+	active_slot = index
+	active_action = action
+	displayed_for = .65
+	bot.stride = 0
+	match action:
+		Action.DASH, Action.CUT, Action.BOUNCE:
+			if not burst(bot, action):
+				combo.stop("Рывок недоступен")
+		Action.BLOCK, Action.COVER_HIGH, Action.COVER_LOW:
+			# Mobile frames can turn an adaptive block into an early step off line.
+			# Explicit high/low covers always keep the position chosen by the player.
+			if (
+				action == Action.BLOCK
+				and bot.step_rate > 1.04
+				and (
+					other.total_mass > bot.total_mass * 1.12
+					or other.kicking
+					or Punch.charge(other.technique)
+					or (
+						other.technique
+						in [Punch.HOOK, Punch.OVERHAND, Punch.LARIAT, Punch.SUPERMAN]
+					)
+					or other.hand == "L"
+				)
+				and other.attacking
+				and other.extension < .40
+				and bot.stamina >= 38.
+			):
+				var escape := (
+					Action.CUT
+					if other.kicking or Punch.charge(other.technique) or Program.at_ropes(bot)
+					else Action.BOUNCE
+				)
+				if burst(bot, escape):
+					return
+			bot.high_guard = action == Action.COVER_HIGH
+			if action == Action.BLOCK:
+				# Predict the level from the last exchange. A basic guard has no
+				# access to the opponent's intended target before commitment.
+				bot.high_guard = last_high or bot.hp.Head < bot.capacity.Head * B.CHIP_WEAK_HP
+			guard_time = B.GUARD_TIME
+			bot.guarding = true
+			blocks += 1
+			defended = other.attacking
+			if action == Action.BLOCK and bot.stamina > 52. and not Program.at_ropes(bot):
+				evade_high(bot, other)
+		Action.SLIP:
+			defended = true
+			evade_high(bot, other)
+		Action.LEFT, Action.RIGHT:
+			direction = -1. if action == Action.LEFT else 1.
+			orbit_time = .69
+			orbit_delay = 1.12
+			circle(bot, other, distance, 0.)
+			flanks += 1
+		Action.BACK:
+			defended = other.attacking
+			evade_high(bot, other)
+			bot.stride = -0.75
+		Action.CLOSE:
+			advance(bot, distance)
+		Action.REST:
+			resting = true
+			if distance < B.CHIP_REST_RANGE:
+				bot.stride = -0.75
+		_:
+			strike(bot, other, action)
+	if action in Program.ATTACKS and entry < 0 and not bot.attacking:
+		combo.stop("Удар сорван")
 
 
 func advance(bot: Rig, distance: float) -> void:
@@ -750,6 +787,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	defended = false
 	bot.begin_attack(high, low, side, mark, kind)
 	if not bot.attacking:
+		combo.stop("Удар сорван")
 		bot.stride = 0.
 		wait_time = .24
 		return
@@ -766,7 +804,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		or Punch.uses_leg(kind)
 		or Punch.jumping(kind)
 	)
-	if not exiting:
+	if not exiting and not combo.active:
 		exiting = rng.randf() < (.14 if combinations == 1 else .66)
 	if exiting:
 		next_hand = opening_hand(next_hand)

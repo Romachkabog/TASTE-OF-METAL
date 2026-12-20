@@ -6,6 +6,8 @@ signal cancelled
 var library_path := Loadout.FILE + ".library"
 var workbench := preload("res://scripts/ChipWorkbench.gd").new()
 var bench_button: Button
+var series_button: Button
+var series := preload("res://scripts/ComboPanel.gd").new()
 var coach := preload("res://scripts/CoachPanel.gd").new()
 var coach_tab: Button
 var gallery: Control
@@ -184,7 +186,12 @@ func _ready() -> void:
 	paint(apply_button, MINT, INK)
 	bench_button = button("Стиль и библиотека", Rect2(472, 600, 216, 44), open_workbench)
 	paint(bench_button, Color("#254947"), MINT)
+	series_button = button("Комбинации", Rect2(304, 600, 158, 44), open_series)
+	paint(series_button, Color("#254947"), MINT)
 	add_modules(apply_modules)
+	add_child(series)
+	series.applied.connect(apply_draft)
+	series.hidden.connect(close_series)
 	add_child(workbench)
 	workbench.applied.connect(apply_draft)
 	workbench.hidden.connect(close_workbench)
@@ -224,6 +231,19 @@ func apply_coach(chip: Program, slot: int, equip_start: bool) -> void:
 			% [slot + 1, apply_button.text]
 		)
 		apply_button.grab_focus()
+
+
+func open_series() -> void:
+	reset_clear()
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	series.open(selected_profile, design, focused)
+
+
+func close_series() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	series_button.grab_focus()
+	if series.applied_draft:
+		hint.text = "Чтобы сохранить серии, подтвердите изменения на плате тактики."
 
 
 func open_workbench() -> void:
@@ -365,7 +385,9 @@ func show_page(custom: bool, advanced := false) -> void:
 	gallery.visible = not custom
 	builder.visible = custom
 	bench_button.visible = custom
-	footer.size.x = 408 if custom else 596
+	series_button.visible = custom
+	footer.size.x = 239 if custom else 596
+	footer.add_theme_font_size_override("font_size", 13 if custom else 15)
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	refresh()
 
@@ -449,6 +471,15 @@ func refresh_card(i: int) -> void:
 			)
 			+ row.condition.text
 		)
+	if slot.combo:
+		var plan: Dictionary = program.combos[slot.combo - 1]
+		var text := (
+			"◆ %s  ·  %d  ·  %s" % [plan.title, plan.moves.size(), Program.ACTIONS[slot.action]]
+		)
+		if engineering:
+			row.condition.text = Tactic.condition(slot) + " → " + text
+		else:
+			row.response.text = text
 	if slot.enabled and not program.available(slot):
 		row.response.text = "Группа выкл.   ·   " + row.response.text
 	row.condition.add_theme_color_override("font_color", TEXT if slot.enabled else MUTED)
@@ -587,7 +618,7 @@ func refresh_engineer() -> void:
 	var off := bool(program.muted & (1 << slot.group))
 	group_switch.text = "—" if not slot.group else ("Выкл." if off else "Вкл.")
 	paint(group_switch, INK, RED if off else MINT)
-	footer.text = "Условия и действия меняются в «Тактике»."
+	footer.text = "Действия меняются в «Тактике»."
 	hint.text = "При выборе действия робот сменит состояние. Общие карточки работают в любом состоянии."
 	if off:
 		hint.text = (
@@ -705,6 +736,11 @@ func refresh_inspector() -> void:
 		)
 	sensor_pick.select(slot.sensor)
 	action_pick.select(slot.action)
+	action_pick.tooltip_text = (
+		"Смена действия отвяжет серию. Измените её через «Комбинации»."
+		if slot.combo
+		else "Действие карточки"
+	)
 	logic.select(slot.link)
 	extra_sensor.select(slot.secondary)
 	for option in [sensor_pick, logic, extra_sensor, action_pick]:
@@ -778,6 +814,8 @@ func edit(value: Variant, index: int, field: String) -> void:
 			slot[key] = 110
 		elif slot[field] == Program.Sensor.DISTANCE and slot[field] != value:
 			slot[key] = 40
+	if field == "action" and slot.combo and value != slot.action:
+		program.assign_combo(index, 0)
 	slot[field] = value if field in ["enabled", "above", "above2"] else int(value)
 	refresh()
 
@@ -889,6 +927,7 @@ func refresh() -> void:
 		hint.text = "В бою работает один чип. Между раундами можно переключаться только внутри комплекта."
 		return
 	refresh_inspector()
+	series_button.text = "◆ Комбинации" if program.slots[focused].combo else "Комбинации"
 	for i in rows.size():
 		refresh_card(i)
 	if engineering:
