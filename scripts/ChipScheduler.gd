@@ -44,7 +44,7 @@ func _init(chip: Program, mhz: int, rack: Program.Rack = null) -> void:
 	free_mhz = maxf(B.CPU_MIN_RULE_MHZ, clock - fixed_mhz)
 	capacity = free_mhz * B.CPU_BURST
 	for i in Program.SIZE:
-		if not chip.slots[i].enabled:
+		if not chip.available(chip.slots[i]):
 			continue
 		active.append(i)
 		hit_cost[i] = chip.sample_cost(i) * scale * Program.DEFAULT_MS * .001
@@ -63,11 +63,33 @@ func earlier(a: int, b: int) -> bool:
 	return a < b if absf(diff) < .000001 else diff > 0.
 
 
+# Commit exactly one transition for the chosen card. Keep global samples,
+# their queue positions, CPU credits and all action cooldowns across states.
+func activate(index: int) -> void:
+	samples[index] = false
+	var target: int = program.slots[index].next_state
+	if not target or target == program.current_state:
+		return
+	program.current_state = target
+	for i in active:
+		if program.slots[i].state:
+			if queued[i]:
+				pending.erase(i)
+				queued[i] = 0
+			samples[i] = false
+			due[i] = now
+
+
 func tick(bot: Rig, foe: Rig, distance: float, dt: float, timers: Array) -> void:
 	credits = minf(capacity, credits + dt * free_mhz)
 	var added := false
 	for i in active:
-		if timers[i] > 0. or queued[i] or due[i] > now + .000001:
+		if (
+			not program.live(program.slots[i])
+			or timers[i] > 0.
+			or queued[i]
+			or due[i] > now + .000001
+		):
 			continue
 		# A missed deadline replaces the previous reading, never queues duplicates.
 		samples[i] = false

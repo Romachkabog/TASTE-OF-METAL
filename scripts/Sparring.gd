@@ -1027,7 +1027,14 @@ func update_panel(i: int) -> void:
 				or board.chip.get_global_rect().has_point(board.chip.get_global_mouse_position())
 			):
 				board.telemetry.tooltip_text = cpu.report()
-				board.chip.tooltip_text = cpu.report() + "\n" + ai.program.memory_report()
+				board.chip.tooltip_text = (
+					"Состояние   "
+					+ ai.program.state_label(ai.program.current_state)
+					+ "\n"
+					+ cpu.report()
+					+ "\n"
+					+ ai.program.memory_report()
+				)
 		if ai.active_slot >= 0:
 			var slot: Dictionary = ai.program.slots[ai.active_slot]
 			board.chip.text = "%02d  ·  %s" % [ai.active_slot + 1, Program.ACTIONS[slot.action]]

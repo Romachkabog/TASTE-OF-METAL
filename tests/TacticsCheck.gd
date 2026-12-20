@@ -77,6 +77,85 @@ func rules() -> void:
 	print("Checked 18 slots, AND/OR/NOT, priority, cooldown, CPU and legacy saves")
 
 
+func engineer() -> void:
+	ring.prepare()
+	ring.rig.position.x = -.49
+	ring.rival.position.x = .49
+	for i in 65:
+		await physics_frame
+	var editor = ring.editor
+	editor.open(ring.loadouts)
+	editor.coach_tab.pressed.emit()
+	editor.coach.choose(2)
+	editor.coach.accept(false)
+	editor.engineer_tab.pressed.emit()
+	editor.routing[1].item_selected.emit(2)
+	editor.routing[2].item_selected.emit(2)
+	editor.focus_slot(2)
+	editor.routing[0].item_selected.emit(2)
+	editor.routing[1].item_selected.emit(1)
+	editor.routing[2].item_selected.emit(1)
+	editor.state_fields[1].text_changed.emit("Реванш")
+	editor.group_switch.pressed.emit()
+	check(not editor.program.available(editor.program.slots[2]), "Group switch")
+	editor.group_switch.pressed.emit()
+	editor.tactic_tab.pressed.emit()
+	editor.move_slot(2, 10)
+	editor.open_coach()
+	editor.coach.choose(3)
+	editor.coach.accept(false)
+	var plan: Program = editor.program
+	check(
+		(
+			plan.slots[10].state == 2
+			and plan.slots[10].next_state == 1
+			and plan.slots[10].group == 1
+			and plan.slots[0].next_state == 2
+		),
+		"Lost routes in Coach or Tactician"
+	)
+	var saved := Program.from_data(JSON.parse_string(JSON.stringify(plan.data())))
+	check(
+		saved != null and saved.data() == plan.data() and saved.names[1] == "Реванш",
+		"Engineer JSON"
+	)
+	var bad := plan.data()
+	bad.rules[0].state = 7
+	check(Program.from_data(bad) == null, "Invalid state accepted")
+	editor.cancelled.emit()
+	plan = Program.new()
+	for row in plan.slots:
+		row.enabled = false
+	for i in 3:
+		var row := Program.rule(Sensor.ALWAYS, Action.LEFT if i != 1 else Action.RIGHT, 100)
+		row.state = 2 if i == 1 else 1
+		row.next_state = 1 if i == 1 else 2
+		plan.slots[i] = row
+	plan.slots[0].cooldown = 10
+	var brain := AI.new(32, plan)
+	brain.wait_time = 0.
+	brain.reaction = 0.
+	brain.decide(ring.rig, ring.rival, DT)
+	check(
+		brain.active_slot == 0 and brain.program.current_state == 2 and brain.cpu.checks[1] == 0,
+		"State transition, tie or polling failed"
+	)
+	check(not brain.cpu.samples[2] and brain.timers[0] > 0., "Stale sensor or lost cooldown")
+	brain.reaction = 0.
+	brain.decide(ring.rig, ring.rival, DT)
+	check(
+		brain.active_slot == 1 and brain.program.current_state == 1 and brain.timers[0] > 0.,
+		"Return transition"
+	)
+	check(
+		plan.current_state == 1 and plan.load_mhz() < plan.cost(0) + plan.cost(1) + plan.cost(2),
+		"State isolation or peak cost"
+	)
+	plan.slots[1].enabled = false
+	check(plan.missing_state() == 2, "Empty state not detected")
+	print("Checked engineer, group, JSON, two AI transitions, cooldown and polling")
+
+
 func commands() -> void:
 	for action in [
 		Action.SLIP,
@@ -254,6 +333,7 @@ func run() -> void:
 		await physics_frame
 	rules()
 	board()
+	await engineer()
 	await commands()
 	for high in [true, false]:
 		await exchange(true, high)

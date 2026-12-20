@@ -12,6 +12,14 @@ var gallery: Control
 var builder: Control
 var gallery_tab: Button
 var tactic_tab: Button
+var engineer_tab: Button
+var inspector: Control
+var engineer: Control
+var engineering := false
+var routing: Array[OptionButton] = []
+var state_fields: Array[LineEdit] = []
+var group_switch: Button
+var route_title: Label
 var apply_button: Button
 var install_custom: Button
 var cards: Array[Dictionary] = []
@@ -116,15 +124,17 @@ func _ready() -> void:
 	coach_tab = button("Тренер", Rect2(166, 98, 101, 40), open_coach)
 	paint(coach_tab, Color("#253b4b"), TEXT)
 	coach_tab.tooltip_text = "Быстрая настройка чипа. Выберите стиль и двигайте ползунки."
-	module_button(Rect2(386, 98, 126, 40), open_modules)
-	load_label = label("", Rect2(532, 91, 295, 31), 15)
-	speed = label("", Rect2(830, 91, 214, 31), 14, MINT)
+	engineer_tab = button("Инженер", Rect2(386, 98, 107, 40), show_page.bind(true, true))
+	engineer_tab.tooltip_text = "Состояния, переходы и группы выбранного чипа."
+	module_button(Rect2(499, 98, 116, 40), open_modules)
+	load_label = label("", Rect2(625, 91, 263, 31), 13)
+	speed = label("", Rect2(890, 91, 154, 31), 13, MINT)
 	speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	usage = ProgressBar.new()
 	usage.show_percentage = false
 	usage.tooltip_text = "Расчётная нагрузка чипа и модулей при полном опросе. В бою расход зависит от сработавших условий и пауз."
 	usage.add_theme_stylebox_override("background", box(Color("#344a58")))
-	place(usage, Rect2(532, 125, 512, 9))
+	place(usage, Rect2(625, 125, 419, 9))
 	gallery = page()
 	mount = gallery
 	for i in 3:
@@ -159,7 +169,12 @@ func _ready() -> void:
 	label("ПРИОРИТЕТ", Rect2(555, 193, 100, 34), 12, MUTED)
 	for index in Program.SIZE:
 		add_slot(index)
+	inspector = subpanel()
+	mount = inspector
 	add_inspector()
+	engineer = subpanel()
+	mount = engineer
+	add_engineer()
 	mount = null
 	hint = label("", Rect2(56, 536, 995, 42), 15, MUTED)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -254,7 +269,7 @@ func create_card() -> void:
 		var i := (start + step) % Program.SIZE
 		if program.slots[i] == blank:
 			edit(true, i, "enabled")
-			sensor_pick.grab_focus()
+			(routing[0] if engineering else sensor_pick).grab_focus()
 			return
 	hint.text = "Все места заняты. Выберите ненужную карточку и нажмите «Убрать»."
 
@@ -343,7 +358,10 @@ func add_card(i: int) -> void:
 	cards.append({"number": id_label, "status": status, "cost": cost})
 
 
-func show_page(custom: bool) -> void:
+func show_page(custom: bool, advanced := false) -> void:
+	engineering = custom and advanced
+	engineer.visible = engineering
+	inspector.visible = not engineering
 	gallery.visible = not custom
 	builder.visible = custom
 	bench_button.visible = custom
@@ -417,8 +435,24 @@ func refresh_card(i: int) -> void:
 	row.order.add_theme_color_override("font_color", tint if i == focused else MUTED)
 	row.condition.text = "Свободное место" if blank else Tactic.condition(slot)
 	row.response.text = "Нажмите +, чтобы включить" if blank else Tactic.response(slot)
+	if engineering and not blank:
+		row.condition.text = "%s  %s" % [Tactic.condition(slot), Tactic.response(slot)]
+		row.response.text = program.route(slot)
+	elif slot.state or slot.next_state or slot.group:
+		row.condition.text = (
+			(
+				"[%s → %s]  "
+				% [
+					str(slot.state) if slot.state else "все",
+					str(slot.next_state) if slot.next_state else "="
+				]
+			)
+			+ row.condition.text
+		)
+	if slot.enabled and not program.available(slot):
+		row.response.text = "Группа выкл.   ·   " + row.response.text
 	row.condition.add_theme_color_override("font_color", TEXT if slot.enabled else MUTED)
-	row.response.add_theme_color_override("font_color", MINT if slot.enabled else MUTED)
+	row.response.add_theme_color_override("font_color", MINT if program.available(slot) else MUTED)
 	row.value.text = "" if blank else str(slot.priority)
 	row.value.add_theme_color_override("font_color", tint if slot.enabled else MUTED)
 	row.enabled.set_pressed_no_signal(slot.enabled)
@@ -467,6 +501,108 @@ func flip(index: int) -> void:
 	edit(not program.slots[focused][key], focused, key)
 
 
+func subpanel() -> Control:
+	var area := Control.new()
+	area.mouse_filter = MOUSE_FILTER_IGNORE
+	builder.add_child(area)
+	area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return area
+
+
+func add_engineer() -> void:
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", box(Color("#182d3b"), Color("#3d626d"), 9))
+	place(panel, Rect2(674, 150, 373, 378))
+	route_title = label("", Rect2(689, 155, 201, 32), 16, MINT)
+	button("К действию", Rect2(899, 157, 133, 30), show_page.bind(true))
+	for i in 4:
+		var y := 196 + i * 41
+		label(
+			["Работает в", "После выбора", "Группа", "Старт раунда"][i], Rect2(689, y, 128, 34), 14
+		)
+		var pick := OptionButton.new()
+		pick.fit_to_longest_item = false
+		pick.add_theme_font_size_override("font_size", 14)
+		paint(pick, INK, GOLD if i == 3 else TEXT)
+		pick.item_selected.connect(route_changed.bind(i))
+		place(pick, Rect2(818, y, 136 if i == 2 else 214, 34))
+		routing.append(pick)
+	group_switch = button("", Rect2(957, 278, 75, 34), toggle_group)
+	group_switch.tooltip_text = "Включить или отключить все карточки этой группы на чипе."
+	label("СОСТОЯНИЯ ЧИПА", Rect2(689, 358, 342, 28), 13, GOLD)
+	for i in Program.STATES.size():
+		var x := 689 + i % 2 * 174
+		var y := 390 + i / 2 * 43
+		label(str(i + 1), Rect2(x, y, 18, 34), 14, MINT)
+		var field := LineEdit.new()
+		field.max_length = 14
+		field.add_theme_font_size_override("font_size", 14)
+		field.add_theme_stylebox_override("normal", box(INK, Color("#42596b")))
+		field.select_all_on_focus = true
+		field.text_changed.connect(rename_state.bind(i))
+		field.focus_exited.connect(refresh)
+		field.text_submitted.connect(func(_value): get_viewport().gui_release_focus())
+		place(field, Rect2(x + 20, y, 149, 34))
+		state_fields.append(field)
+
+
+func rename_state(value: String, index: int) -> void:
+	program.names[index] = (
+		value.strip_edges() if not value.strip_edges().is_empty() else Program.STATES[index]
+	)
+	refresh()
+
+
+func route_changed(index: int, field: int) -> void:
+	if field == 3:
+		program.start_state = index + 1
+		program.current_state = index + 1
+		refresh()
+	else:
+		edit(index, focused, ["state", "next_state", "group"][field])
+
+
+func toggle_group() -> void:
+	var id: int = program.slots[focused].group
+	if id:
+		program.muted ^= 1 << id
+		refresh()
+
+
+func refresh_engineer() -> void:
+	var slot: Dictionary = program.slots[focused]
+	route_title.text = "КАРТОЧКА   %02d" % (focused + 1)
+	var titles := []
+	for i in state_fields.size():
+		if not state_fields[i].has_focus():
+			state_fields[i].text = program.names[i]
+		titles.append(program.state_label(i + 1))
+	var options := [["Любое состояние"] + titles, ["Без смены"] + titles, Program.GROUPS, titles]
+	for i in routing.size():
+		routing[i].clear()
+		for title in options[i]:
+			routing[i].add_item(title)
+		routing[i].select([slot.state, slot.next_state, slot.group, program.start_state - 1][i])
+	group_switch.disabled = not slot.group
+	var off := bool(program.muted & (1 << slot.group))
+	group_switch.text = "—" if not slot.group else ("Выкл." if off else "Вкл.")
+	paint(group_switch, INK, RED if off else MINT)
+	footer.text = "Условия и действия меняются в «Тактике»."
+	hint.text = "При выборе действия робот сменит состояние. Общие карточки работают в любом состоянии."
+	if off:
+		hint.text = (
+			"Группа «%s» отключена. ЦПУ пропускает все её карточки." % Program.GROUPS[slot.group]
+		)
+	elif not slot.enabled:
+		hint.text = "Карточка выключена. Нажмите + справа от её приоритета, чтобы задействовать переход."
+	var missing := program.missing_state()
+	if missing:
+		hint.text = (
+			"В состоянии «%s» нет доступных карточек. Добавьте общую карточку или измените переход."
+			% program.state_label(missing)
+		)
+
+
 func add_inspector() -> void:
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel", box(Color("#182d3b"), Color("#3d626d"), 9))
@@ -498,7 +634,7 @@ func add_inspector() -> void:
 	rule_stats = label("", Rect2(689, 483, 342, 33), 14, MINT)
 	details = Control.new()
 	details.mouse_filter = MOUSE_FILTER_IGNORE
-	builder.add_child(details)
+	inspector.add_child(details)
 	details.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mount = details
 	for i in 3:
@@ -687,7 +823,7 @@ func refresh_presets() -> void:
 	var used := false
 	for pair in last_bout:
 		var ai = pair[selected]
-		if ai.program.slots == viewed.slots and ai.program.style.values == viewed.style.values:
+		if ai.program.data() == viewed.data():
 			used = true
 			for i in Program.SIZE:
 				totals[i] += ai.activations[i]
@@ -707,8 +843,11 @@ func refresh() -> void:
 	var choice: int = drafts[selected].choice
 	count_label.text = "Установлен  ·  " + selected_profile.display_chip(choice)
 	count_label.add_theme_color_override("font_color", tint)
-	for tab in [gallery_tab, tactic_tab]:
-		var current: bool = (tab == gallery_tab) == gallery.visible
+	var selected_tab := (
+		gallery_tab if gallery.visible else (engineer_tab if engineering else tactic_tab)
+	)
+	for tab in [gallery_tab, tactic_tab, engineer_tab]:
+		var current: bool = tab == selected_tab
 		paint(tab, Color("#254947") if current else Color("#223646"), MINT if current else TEXT)
 	for i in presets.size():
 		var active := i == choice
@@ -752,6 +891,9 @@ func refresh() -> void:
 	refresh_inspector()
 	for i in rows.size():
 		refresh_card(i)
+	if engineering:
+		refresh_engineer()
+		return
 	hint.text = "Перетащите карточку за текст. При равном приоритете робот сначала проверит верхнюю."
 	var slot: Dictionary = program.slots[focused]
 	if slot.sensor in [Program.Sensor.LANDED, Program.Sensor.MISSED, Program.Sensor.BLOCKED]:
@@ -859,4 +1001,16 @@ func has_strike() -> bool:
 
 
 func confirm() -> void:
+	for side in drafts.size():
+		if owner_side >= 0 and side != owner_side:
+			continue
+		for id in drafts[side].pack():
+			if id < Loadout.CUSTOM:
+				continue
+			var chip: Program = drafts[side].designs[id - Loadout.CUSTOM]
+			if chip.missing_state():
+				select_robot(side)
+				pick_design(id - Loadout.CUSTOM)
+				show_page(true, true)
+				return
 	applied.emit(drafts)

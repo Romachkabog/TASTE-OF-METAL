@@ -323,6 +323,46 @@ const Style = preload("res://scripts/ChipStyle.gd")
 const MIN_ACTIVE := 1
 const COACH_ROWS := 6
 var coach := {}
+const STATES := ["Стойка", "Ответ", "Натиск", "Отход", "Оборона", "Риск"]
+const GROUPS := ["Без группы", "Атака", "Защита", "Манёвр", "Резерв"]
+var names := STATES.duplicate()
+var start_state := 1
+var current_state := 1
+var muted := 0
+
+
+func available(slot: Dictionary) -> bool:
+	return slot.enabled and not (muted & (1 << slot.group))
+
+
+func live(slot: Dictionary) -> bool:
+	return available(slot) and (slot.state == 0 or slot.state == current_state)
+
+
+func state_label(index: int) -> String:
+	return "%d · %s" % [index, names[index - 1]]
+
+
+func route(slot: Dictionary) -> String:
+	var scope := state_label(slot.state) if slot.state else "Любое"
+	var target := state_label(slot.next_state) if slot.next_state else "Без смены"
+	return "%s → %s   ·   %s" % [scope, target, GROUPS[slot.group]]
+
+
+func missing_state() -> int:
+	var used := [start_state]
+	for row in slots:
+		if available(row):
+			if row.state == 0:
+				return 0
+			if row.next_state and row.next_state not in used:
+				used.append(row.next_state)
+	for id in used:
+		if not slots.any(func(row): return available(row) and row.state == id):
+			return id
+	return 0
+
+
 const FILE := "user://deadweight_chips_v1.json"
 
 var style := Style.new()
@@ -340,6 +380,9 @@ static func rule(
 	cooldown := 0
 ) -> Dictionary:
 	return {
+		"state": 0,
+		"next_state": 0,
+		"group": 0,
 		"sensor": sensor,
 		"action": action,
 		"priority": priority,
@@ -474,6 +517,9 @@ func data() -> Dictionary:
 	var result := {"rules": slots.duplicate(true), "style": style.values.duplicate()}
 	if not coach.is_empty():
 		result.coach = coach.duplicate(true)
+	result.states = names.duplicate()
+	result.start_state = start_state
+	result.muted = muted
 	return result
 
 
@@ -522,6 +568,26 @@ static func from_data(raw: Variant) -> ChipProgram:
 	var chip := decode(raw.rules)
 	if not chip or not chip.style.restore(raw.get("style")):
 		return null
+	var labels: Variant = raw.get("states", STATES)
+	if (
+		not labels is Array
+		or labels.size() != STATES.size()
+		or not valid_index(raw.get("muted", 0), 1 << GROUPS.size())
+		or not valid_index(raw.get("start_state", 1), STATES.size() + 1)
+	):
+		return null
+	for i in labels.size():
+		if (
+			not labels[i] is String
+			or labels[i].strip_edges().is_empty()
+			or labels[i].length() > 14
+			or "\n" in labels[i]
+		):
+			return null
+		chip.names[i] = labels[i].strip_edges()
+	chip.start_state = maxi(1, int(raw.get("start_state", 1)))
+	chip.current_state = chip.start_state
+	chip.muted = int(raw.get("muted", 0)) & ~1
 	chip.coach = read_coach(raw.get("coach"))
 	return chip
 
@@ -531,6 +597,10 @@ func copy() -> ChipProgram:
 	other.slots = slots.duplicate(true)
 	other.style.values = style.values.duplicate()
 	other.coach = coach.duplicate(true)
+	other.names = names.duplicate()
+	other.start_state = start_state
+	other.current_state = start_state
+	other.muted = muted
 	return other
 
 
@@ -555,7 +625,12 @@ func sensor_cost(sensor: int, index: int) -> int:
 	var period: int = slots[index].poll_ms
 	for i in slots.size():
 		var other: Dictionary = slots[i]
-		if not other.enabled or other.poll_ms > period or (other.poll_ms == period and i >= index):
+		if (
+			not available(other)
+			or (other.state and other.state != slots[index].state)
+			or other.poll_ms > period
+			or (other.poll_ms == period and i >= index)
+		):
 			continue
 		if other.sensor == sensor or (other.link != Link.SINGLE and other.secondary == sensor):
 			return 1
@@ -578,10 +653,14 @@ func cost(index: int) -> float:
 
 
 func load_mhz(rack: Rack = null) -> int:
-	var total := float(style.cost())
+	var totals := PackedFloat64Array()
+	totals.resize(STATES.size() + 1)
 	for i in slots.size():
-		if slots[i].enabled:
-			total += cost(i)
+		if available(slots[i]):
+			totals[slots[i].state] += cost(i)
+	var total := float(style.cost()) + totals[0]
+	totals[0] = 0.
+	total += Array(totals).max()
 	return rack.chip_cost(total) + rack.cost() if rack else ceili(total - .000001)
 
 
@@ -695,7 +774,7 @@ func choose(
 	var best := -1
 	for i in slots.size():
 		var slot: Dictionary = slots[i]
-		if not slot.enabled or slot.priority <= best or (not timers.is_empty() and timers[i] > 0.):
+		if not live(slot) or slot.priority <= best or (not timers.is_empty() and timers[i] > 0.):
 			continue
 		# Timed sensor readings do not bypass the live safety checks below.
 		if samples.is_empty():
@@ -877,6 +956,12 @@ static func decode(rows: Variant) -> ChipProgram:
 			int(row.get("cooldown", 0))
 		)
 		var slot: Dictionary = program.slots[i]
+		for key in ["state", "next_state", "group"]:
+			if not valid_index(
+				row.get(key, 0), GROUPS.size() if key == "group" else STATES.size() + 1
+			):
+				return null
+			slot[key] = int(row.get(key, 0))
 		slot.poll_ms = int(row.get("poll_ms", DEFAULT_MS))
 		slot.energy = int(row.get("energy", 0))
 		slot.above = row.get("above", false)

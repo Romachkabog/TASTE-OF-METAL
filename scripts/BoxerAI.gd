@@ -61,7 +61,7 @@ func _init(
 	# fighters have had a chance to read one another's stance.
 	for slot in program.slots:
 		if (
-			slot.enabled
+			program.live(slot)
 			and (
 				slot.action in Program.RUNS
 				or slot.action in Program.JUMPS
@@ -460,7 +460,7 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 	var index := program.choose(bot, other, distance, ready, timers, cpu.samples)
 	if index >= 0:
 		activations[index] += 1
-		cpu.samples[index] = false
+		cpu.activate(index)
 		timers[index] = program.slots[index].cooldown * .1
 		active_slot = index
 		displayed_for = 0.65
