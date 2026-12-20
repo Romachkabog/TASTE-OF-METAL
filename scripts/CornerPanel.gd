@@ -280,7 +280,7 @@ func refresh_chips(i: int) -> void:
 			total - plan.modules.cost(),
 			plan.modules.cost(),
 			mhz,
-			"+%d мс" % lag if lag else "без задержки"
+			"старт +%d мс" % lag if lag else "старт без задержки"
 		]
 	)
 	board.detail.add_theme_color_override("font_color", RED if lag else MUTED)

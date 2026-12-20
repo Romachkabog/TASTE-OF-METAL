@@ -386,7 +386,7 @@ func show_card(i: int) -> void:
 		% [Loadout.chip_name(p.choice), p.modules.slots.size() - p.modules.slots.count(0)]
 	)
 	if delay:
-		card.sub.text += "    ·    +%d мс" % delay
+		card.sub.text += "    ·    старт +%d мс" % delay
 	card.sub.add_theme_color_override("font_color", RED if delay else MUTED)
 	if duel:
 		card.origin.text = "После подтверждения сборка закроется до конца встречи"

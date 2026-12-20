@@ -141,7 +141,7 @@ func refresh() -> void:
 	var delay := roundi(program.delay(profile.cpu(), draft) * 1000)
 	summary.text = (
 		"%d / %d МГц    ·    %s"
-		% [total, profile.cpu(), "+%d мс" % delay if delay else "без задержки"]
+		% [total, profile.cpu(), "старт +%d мс" % delay if delay else "старт без задержки"]
 	)
 	summary.add_theme_color_override("font_color", RED if delay else MINT)
 	count.text = (

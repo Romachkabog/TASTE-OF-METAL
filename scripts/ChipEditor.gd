@@ -32,6 +32,7 @@ var logic: OptionButton
 var extra_sensor: OptionButton
 var threshold: SpinBox
 var threshold2: SpinBox
+var poll: OptionButton
 var cooldown: SpinBox
 var reserve_energy: SpinBox
 var priority_input: SpinBox
@@ -112,6 +113,7 @@ func _ready() -> void:
 	speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	usage = ProgressBar.new()
 	usage.show_percentage = false
+	usage.tooltip_text = "Расчётная нагрузка чипа и модулей при полном опросе. В бою расход зависит от сработавших условий и пауз."
 	usage.add_theme_stylebox_override("background", box(Color("#344a58")))
 	place(usage, Rect2(478, 125, 566, 9))
 	gallery = page()
@@ -422,7 +424,30 @@ func add_inspector() -> void:
 	cooldown.tooltip_text = "Через сколько секунд это правило можно выбрать снова."
 	rule_preview = label("", Rect2(689, 396, 342, 84), 14)
 	rule_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rule_stats = label("", Rect2(689, 481, 348, 35), 14, MINT)
+	label("Опрос", Rect2(689, 481, 55, 35), 14)
+	poll = OptionButton.new()
+	poll.fit_to_longest_item = false
+	poll.add_theme_font_size_override("font_size", 15)
+	poll.get_popup().add_theme_stylebox_override("panel", box(INK, Color("#527485")))
+	poll.get_popup().add_theme_font_size_override("font_size", 15)
+	for ms in Program.PERIODS:
+		var period := str(ms * .001).replace(".", ",") + " с"
+		poll.add_item(period, ms)
+		poll.set_item_tooltip(poll.item_count - 1, "%d проверок в секунду" % (1000 / ms))
+	poll.tooltip_text = "Как часто проверять условия. Частый опрос быстрее замечает угрозу и занимает больше МГц. Пауза действует после выбора действия."
+	poll.item_selected.connect(change_period)
+	place(poll, Rect2(745, 481, 99, 35))
+	paint(poll, INK, MINT)
+	rule_stats = label("", Rect2(848, 481, 183, 35), 14, MINT)
+	rule_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func estimate(index: int) -> String:
+	return str(program.cost(index)).replace(".", ",") + " МГц"
+
+
+func change_period(index: int) -> void:
+	edit(poll.get_item_id(index), -1, "poll_ms")
 
 
 func shift_rule(step: int) -> void:
@@ -464,13 +489,12 @@ func refresh_inspector() -> void:
 		input.max_value = 500 if sensor == Program.Sensor.DISTANCE else 100
 		input.value = slot.threshold if i == 0 else slot.threshold2
 		input.set_block_signals(false)
+	poll.select(poll.get_item_index(slot.poll_ms))
 	cooldown.set_value_no_signal(slot.cooldown * .1)
 	priority_input.set_value_no_signal(slot.priority)
 	reserve_energy.set_value_no_signal(slot.energy)
 	rule_preview.text = Program.describe(slot) + "  →  " + Program.ACTIONS[slot.action]
-	rule_stats.text = (
-		"%d МГц   ·   %s" % [program.cost(focused), "Включено" if slot.enabled else "Выключено"]
-	)
+	rule_stats.text = ("до %s   ·   %s" % [estimate(focused), "Вкл." if slot.enabled else "Выкл."])
 	rule_stats.add_theme_color_override("font_color", MINT if slot.enabled else MUTED)
 	enabled_count.text = "Активно   %d / %d" % [program.active_count(), Program.SIZE]
 	for i in pages.size():
@@ -545,7 +569,7 @@ func move_slot(from: int, to: int) -> void:
 
 func refresh_presets() -> void:
 	footer.text = (
-		"При равенстве сработает верхнее правило."
+		"Чаще опрос — быстрее реакция и выше расход."
 		if builder.visible
 		else "Наведите курсор на карточку, чтобы увидеть правила чипа."
 	)
@@ -606,10 +630,10 @@ func refresh() -> void:
 	var extra := roundi(view.delay(clock, rack) * 1000)
 	var color := RED if extra else MINT
 	load_label.text = (
-		"Чип  %d  +  модули  %d    /    %d МГц" % [load_value - rack.cost(), rack.cost(), clock]
+		"Чип до %d + модули %d / %d МГц" % [load_value - rack.cost(), rack.cost(), clock]
 	)
 	speed.text = (
-		"Задержка   +%d мс" % extra if extra else "Свободно   %d МГц" % (clock - load_value)
+		"На старте   +%d мс" % extra if extra else "Свободно   %d МГц" % (clock - load_value)
 	)
 	speed.add_theme_color_override("font_color", color)
 	usage.value = load_value
@@ -660,7 +684,7 @@ func refresh() -> void:
 				)
 		row.sensor.tooltip_text = Program.describe(slot)
 		row.action.tooltip_text = (
-			"%s   ·   правило целиком %d МГц" % [Program.ACTIONS[slot.action], program.cost(i)]
+			"%s   ·   %d мс   ·   до %s" % [Program.ACTIONS[slot.action], slot.poll_ms, estimate(i)]
 		)
 		row.priority.set_value_no_signal(slot.priority)
 		var track := box(tint if slot.enabled else MUTED)
@@ -669,7 +693,7 @@ func refresh() -> void:
 		row.priority.add_theme_stylebox_override("grabber_area_highlight", track)
 		row.value.text = str(slot.priority)
 		row.detail.text = "•••" if slot.link == Program.Link.SINGLE else Program.LINKS[slot.link]
-		row.detail.tooltip_text = Program.describe(slot) + "   ·   %d МГц" % program.cost(i)
+		row.detail.tooltip_text = Program.describe(slot) + "   ·   до " + estimate(i)
 		paint(row.detail, tint if focused == i else INK, INK if focused == i else MINT)
 		row.priority.modulate.a = 1.0 if slot.enabled else 0.4
 	hint.text = "Нажмите номер правила для настройки. Числа можно вводить с клавиатуры. Перетащите номер для смены порядка."
@@ -711,7 +735,7 @@ func refresh() -> void:
 	if custom_id not in selected_profile.pack():
 		hint.text = "Нажмите «На старт» или добавьте схему в запас на вкладке «Комплект»."
 	if extra > 0:
-		hint.text = "ЦПУ перегружен. Добавьте паузу после выбора или отключите менее важные правила."
+		hint.text = "Риск перегрузки ЦПУ. Увеличьте интервал опроса у менее важных правил. Проверьте очередь в тренировке."
 	if (
 		slot.enabled
 		and slot.link == Program.Link.UNLESS

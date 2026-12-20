@@ -289,6 +289,14 @@ const KNOCKDOWN_POINTS := 10
 # Reference clock for the two quick builds, in MHz. Latency in seconds.
 const CPU_CLOCK_MHZ := 100
 const THROTTLE_PER_MHZ := .002
+const CPU_MAX_DELAY := .24
+const CPU_WINDOW := .5
+const CPU_BURST := .1
+const CPU_MIN_RULE_MHZ := 5.
+const CPU_AGE_PER_SECOND := 200.
+const CPU_WARM_LOAD := .80
+const CPU_WORK_HEAT := .8
+const CPU_WORK_CEILING := 99.
 const RULE_COST_SCALE := .60
 const CHIP_FATIGUE := 40.0
 const CHIP_WEAK_HP := 0.40

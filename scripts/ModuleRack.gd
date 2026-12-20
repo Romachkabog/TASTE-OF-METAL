@@ -225,8 +225,12 @@ func cost() -> int:
 	return total
 
 
-func chip_cost(base: int) -> int:
-	return ceili(base * .8) if slots[0] == ECO else base
+func chip_scale() -> float:
+	return .8 if slots[0] == ECO else 1.
+
+
+func chip_cost(base: float) -> int:
+	return ceili(base * chip_scale() - .000001)
 
 
 func capacity() -> int:

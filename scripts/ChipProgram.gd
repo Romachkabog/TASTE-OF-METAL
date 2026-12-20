@@ -315,6 +315,8 @@ const DESCRIPTIONS := [
 	"Отскакивает от атак, меняет угол у канатов и врывается с прямым.",
 	"Удар ногой в прыжке, лоу-кик и прямой удар ногой в корпус."
 ]
+const PERIODS := [1000, 500, 200, 100, 50]
+const DEFAULT_MS := 100
 const PAGE_SIZE := 6
 const SIZE := 48
 const Style = preload("res://scripts/ChipStyle.gd")
@@ -347,7 +349,8 @@ static func rule(
 		"above": false,
 		"above2": false,
 		"energy": 0,
-		"cooldown": cooldown
+		"cooldown": cooldown,
+		"poll_ms": DEFAULT_MS
 	}
 
 
@@ -501,38 +504,43 @@ func active_count() -> int:
 	return total
 
 
-# Sensors sample one input per decision tick, regardless of how many
-# different thresholds compare it. Charge that read to the first enabled row.
+# The fastest subscriber pays for the shared sensor. Break ties by row.
 func sensor_cost(sensor: int, index: int) -> int:
-	for i in index:
-		var prev: Dictionary = slots[i]
-		if (
-			prev.enabled
-			and (prev.sensor == sensor or (prev.link != Link.SINGLE and prev.secondary == sensor))
-		):
+	var period: int = slots[index].poll_ms
+	for i in slots.size():
+		var other: Dictionary = slots[i]
+		if not other.enabled or other.poll_ms > period or (other.poll_ms == period and i >= index):
+			continue
+		if other.sensor == sensor or (other.link != Link.SINGLE and other.secondary == sensor):
 			return 1
 	return SENSOR_MHZ[sensor]
 
 
-func cost(index: int) -> int:
+# Work per sample, expressed at the reference rate of ten checks a second.
+func sample_cost(index: int, matched := true) -> int:
 	var slot: Dictionary = slots[index]
 	var sensors := sensor_cost(slot.sensor, index)
 	if slot.link != Link.SINGLE:
 		sensors += (sensor_cost(slot.secondary, index) if slot.sensor != slot.secondary else 1) + 1
 	var duty := 1. - .4 * minf(slot.cooldown / 30., 1.)
-	return ceili((sensors + ACTION_MHZ[slot.action] * duty) * B.RULE_COST_SCALE)
+	var action := float(ACTION_MHZ[slot.action]) * duty if matched else 0.
+	return ceili((sensors + action) * B.RULE_COST_SCALE)
+
+
+func cost(index: int) -> float:
+	return float(sample_cost(index) * DEFAULT_MS) / slots[index].poll_ms
 
 
 func load_mhz(rack: Rack = null) -> int:
-	var total := style.cost()
+	var total := float(style.cost())
 	for i in slots.size():
 		if slots[i].enabled:
 			total += cost(i)
-	return rack.chip_cost(total) + rack.cost() if rack else total
+	return rack.chip_cost(total) + rack.cost() if rack else ceili(total - .000001)
 
 
 func delay(clock := B.CPU_CLOCK_MHZ, rack: Rack = null) -> float:
-	return maxi(0, load_mhz(rack) - clock) * B.THROTTLE_PER_MHZ
+	return minf(B.CPU_MAX_DELAY, maxi(0, load_mhz(rack) - clock) * B.THROTTLE_PER_MHZ)
 
 
 static func at_ropes(bot: Rig) -> bool:
@@ -634,14 +642,20 @@ func triggered(slot: Dictionary, bot: Rig, foe: Rig, distance: float) -> bool:
 	return first == 1 and second == int(slot.link == Link.ALL)
 
 
-func choose(bot: Rig, foe: Rig, distance: float, can_strike: bool, timers: Array = []) -> int:
+func choose(
+	bot: Rig, foe: Rig, distance: float, can_strike: bool, timers: Array = [], samples: Array = []
+) -> int:
 	var picked := -1
 	var best := -1
 	for i in slots.size():
 		var slot: Dictionary = slots[i]
 		if not slot.enabled or slot.priority <= best or (not timers.is_empty() and timers[i] > 0.):
 			continue
-		if not triggered(slot, bot, foe, distance):
+		# Timed sensor readings do not bypass the live safety checks below.
+		if samples.is_empty():
+			if not triggered(slot, bot, foe, distance):
+				continue
+		elif not samples[i] or bot.stamina < slot.energy:
 			continue
 		if slot.action in BURSTS:
 			if not bot.motion.available(bot):
@@ -802,6 +816,8 @@ static func decode(rows: Variant) -> ChipProgram:
 			or not row.get("above2", false) is bool
 			or not valid_index(row.get("energy", 0), 101)
 			or not valid_index(row.get("cooldown", 0), 101)
+			or not valid_index(row.get("poll_ms", DEFAULT_MS), 1001)
+			or int(row.get("poll_ms", DEFAULT_MS)) not in PERIODS
 		):
 			return null
 		program.slots[i] = rule(
@@ -815,6 +831,7 @@ static func decode(rows: Variant) -> ChipProgram:
 			int(row.get("cooldown", 0))
 		)
 		var slot: Dictionary = program.slots[i]
+		slot.poll_ms = int(row.get("poll_ms", DEFAULT_MS))
 		slot.energy = int(row.get("energy", 0))
 		slot.above = row.get("above", false)
 		slot.above2 = row.get("above2", false)

@@ -575,6 +575,9 @@ func build_controls() -> void:
 		var setup := caption(board, "", 13, Color("#b4c5d5"))
 		var chip_status := caption(board, "", 13, tint)
 		chip_status.mouse_filter = Control.MOUSE_FILTER_PASS
+		var telemetry := caption(board, "", 13, MINT)
+		telemetry.mouse_filter = Control.MOUSE_FILTER_PASS
+		telemetry.hide()
 		var meters := {}
 		var labels := {}
 		for part in ZONES:
@@ -596,6 +599,7 @@ func build_controls() -> void:
 				"drops": drops,
 				"setup": setup,
 				"chip": chip_status,
+				"telemetry": telemetry,
 				"meters": meters,
 				"labels": labels,
 				"state": state,
@@ -764,7 +768,7 @@ func refresh_programs() -> void:
 		if extra > 0:
 			summary += "  +%d мс" % extra
 		panels[i].summary = summary
-		panels[i].chip.tooltip_text = "Задержка ЦПУ   +%d мс" % extra
+		panels[i].chip.tooltip_text = "На старте   +%d мс" % extra
 
 
 func open_editor() -> void:
@@ -998,20 +1002,34 @@ func update_panel(i: int) -> void:
 		"font_color", RED if bot.cpu_heat >= 70. else Color("#b4c5d5")
 	)
 	board.chip.text = board.summary
+	board.telemetry.visible = training and judge.phase == Phase.FIGHT
 	if judge.phase == Phase.FIGHT:
 		var ai := brains[i]
-		if (
-			training
-			and board.chip.get_global_rect().has_point(board.chip.get_global_mouse_position())
-		):
-			board.chip.tooltip_text = (
-				"Задержка ЦПУ   +%d мс\n" % roundi(ai.throttle * 1000) + ai.program.memory_report()
+		if training:
+			var cpu := ai.cpu
+			board.telemetry.text = (
+				"Опрос ЦПУ…"
+				if cpu.now < B.CPU_WINDOW
+				else (
+					"%d/%d МГц   ·   очередь %d"
+					% [roundi(cpu.used_mhz), cpu.clock, cpu.pending.size()]
+				)
 			)
+			board.telemetry.add_theme_color_override("font_color", RED if cpu.delay > 0. else MINT)
+			board.chip.text = Loadout.chip_name(installed[i])
+			if (
+				board.telemetry.get_global_rect().has_point(
+					board.telemetry.get_global_mouse_position()
+				)
+				or board.chip.get_global_rect().has_point(board.chip.get_global_mouse_position())
+			):
+				board.telemetry.tooltip_text = cpu.report()
+				board.chip.tooltip_text = cpu.report() + "\n" + ai.program.memory_report()
 		if ai.active_slot >= 0:
 			var slot: Dictionary = ai.program.slots[ai.active_slot]
 			board.chip.text = "%02d  ·  %s" % [ai.active_slot + 1, Program.ACTIONS[slot.action]]
-			if ai.throttle > 0:
-				board.chip.text += "  +%d мс" % roundi(ai.throttle * 1000)
+		if ai.throttle > 0:
+			board.chip.text += "  +%d мс" % roundi(ai.throttle * 1000)
 	board.drops.text = "Нокдауны   %d" % judge.knockdowns[i]
 	for part in ZONES:
 		board.meters[part].max_value = bot.capacity[part]

@@ -155,9 +155,7 @@ func refresh() -> void:
 	)
 	cost.add_theme_color_override("font_color", RED if total > clock else MINT)
 	if total > clock:
-		cost.text += (
-			"\nЗадержка реакции   +%d мс" % roundi(draft.delay(clock, profile.modules) * 1000)
-		)
+		cost.text += ("\nНа старте   +%d мс" % roundi(draft.delay(clock, profile.modules) * 1000))
 
 
 func ask(key: String, text: String) -> bool:

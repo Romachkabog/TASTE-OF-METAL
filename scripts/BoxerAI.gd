@@ -10,6 +10,8 @@ const AIMS := [Action.ADAPT, Action.HEAD, Action.BODY, Action.LEGS]
 const Punch = Rig.Punch
 
 var program: Program
+const Scheduler = preload("res://scripts/ChipScheduler.gd")
+var cpu: Scheduler
 var throttle := 0.0
 var active_slot := -1
 var displayed_for := 0.0
@@ -68,7 +70,8 @@ func _init(
 		):
 			opening_range = B.RUN_RANGE
 			break
-	throttle = program.delay(clock, modules)
+	cpu = Scheduler.new(program, clock, modules)
+	throttle = cpu.delay
 	reaction = throttle
 	rng.seed = seed_value
 	wait_time = rng.randf_range(0.1, 0.45)
@@ -83,6 +86,7 @@ func opening_hand(fallback: String) -> String:
 
 
 func stop(bot: Rig) -> void:
+	cpu.samples.fill(false)
 	entry = -1
 	defended = false
 	bot.running = false
@@ -291,6 +295,9 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 	)
 	delta.y = 0
 	var distance := delta.length()
+	if bot.upright():
+		cpu.tick(bot, other, distance, dt, timers)
+		throttle = cpu.delay
 	var desired := atan2(-delta.z, delta.x)
 	# Committed punches cannot track a circling opponent indefinitely.
 	var error := absf(angle_difference(bot.pelvis.rotation.y, desired))
@@ -335,7 +342,7 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 			and distance > (1.02 if entry == Action.RAM else 1.15)
 			and reaction <= 0.
 		):
-			interrupt = program.choose(bot, other, distance, false, timers)
+			interrupt = program.choose(bot, other, distance, false, timers, cpu.samples)
 		if interrupt < 0 or program.slots[interrupt].action not in Program.DEFENSE:
 			approach(bot, other, distance, error, dt)
 			return
@@ -450,9 +457,10 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		and bot.planted()
 		and bot.pelvis.basis.y.y > 0.95
 	)
-	var index := program.choose(bot, other, distance, ready, timers)
+	var index := program.choose(bot, other, distance, ready, timers, cpu.samples)
 	if index >= 0:
 		activations[index] += 1
+		cpu.samples[index] = false
 		timers[index] = program.slots[index].cooldown * .1
 		active_slot = index
 		displayed_for = 0.65
