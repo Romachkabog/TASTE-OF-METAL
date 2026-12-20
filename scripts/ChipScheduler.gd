@@ -81,6 +81,7 @@ func activate(index: int) -> void:
 
 
 func tick(bot: Rig, foe: Rig, distance: float, dt: float, timers: Array) -> void:
+	program.readout.observe(bot, foe, distance, dt)
 	credits = minf(capacity, credits + dt * free_mhz)
 	var added := false
 	for i in active:

@@ -58,15 +58,15 @@ func _ready() -> void:
 	selected_label = label("", Rect2(412, 98, 526, 36), 16, GOLD)
 	remove_module = button("Снять", Rect2(948, 98, 98, 34), clear_socket)
 	remove_module.add_theme_font_size_override("font_size", 14)
-	for i in 6:
+	for i in 8:
 		var x := 412 + i % 2 * 323
-		var y := 141 + i / 2 * 142
-		var btn := button("", Rect2(x, y, 311, 134), choose.bind(i))
+		var y := 141 + i / 2 * 108
+		var btn := button("", Rect2(x, y, 311, 101), choose.bind(i))
 		var badge := Badge.new()
-		place(badge, Rect2(x + 10, y + 12, 48, 48))
-		var heading := label("", Rect2(x + 65, y + 8, 237, 29), 17)
-		var cost := label("", Rect2(x + 65, y + 35, 236, 24), 13, MINT)
-		var info := label("", Rect2(x + 16, y + 62, 280, 65), 14, MUTED)
+		place(badge, Rect2(x + 10, y + 5, 43, 43))
+		var heading := label("", Rect2(x + 65, y + 3, 237, 25), 17)
+		var cost := label("", Rect2(x + 65, y + 26, 236, 22), 13, MINT)
+		var info := label("", Rect2(x + 16, y + 49, 280, 48), 13, MUTED)
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		catalogue.append(
@@ -192,6 +192,19 @@ func refresh() -> void:
 	)
 	for i in catalogue.size():
 		var card: Dictionary = catalogue[i]
+		for node in card.values():
+			node.visible = i < allowed.size()
+		if i >= allowed.size():
+			continue
+		var y := 141 + i / 2 * (108 if pick == 0 else 142)
+		card.button.position.y = y
+		card.button.size.y = 101 if pick == 0 else 134
+		card.badge.position.y = y + 5
+		card.heading.position.y = y + 3
+		card.cost.position.y = y + 26
+		card.info.position.y = y + 49
+		card.info.size.y = 51 if pick == 0 else 80
+		card.info.add_theme_font_size_override("font_size", 13 if pick == 0 else 14)
 		var id: int = allowed[i]
 		var active_module: bool = draft.slots[pick] == id
 		var problem := reason(id)

@@ -28,7 +28,9 @@ const COLORS := [
 	"9ebff4",
 	"ffac6e",
 	"ffca65",
-	"7bd6ff"
+	"7bd6ff",
+	"63f3da",
+	"ff9763"
 ]
 const CORE := Color("#101f2b")
 var id := 0
@@ -208,3 +210,22 @@ func _draw() -> void:
 			draw_arc(Vector2(0, 3), 10., PI - .4, TAU + .4, 30, color, 2.8, true)
 			stroke([Vector2(-2, 5), Vector2(6, -6)])
 			draw_circle(Vector2(-2, 5), 3., color)
+
+		Rack.OPTICS:
+			stroke(
+				[
+					Vector2(-12, 0),
+					Vector2(-5, -6),
+					Vector2(5, -6),
+					Vector2(12, 0),
+					Vector2(5, 6),
+					Vector2(-5, 6),
+					Vector2(-12, 0)
+				]
+			)
+			draw_circle(Vector2.ZERO, 3.5, color)
+		Rack.THERMAL:
+			draw_circle(Vector2(-3, 6), 4.5, color)
+			stroke([Vector2(-3, 6), Vector2(-3, -10)])
+			for y in [-9, -4, 1]:
+				stroke([Vector2(3, y), Vector2(8, y)])

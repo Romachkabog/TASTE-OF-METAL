@@ -34,7 +34,7 @@ const WHEN := [
 	"прочность руки врага",
 	"прочность ноги врага",
 	"мой привод отказал",
-	"у врага отказал привод",
+	"замечен отказ у врага",
 	"доля атак в голову",
 	"доля атак вниз",
 	"время в блоке",
@@ -86,7 +86,7 @@ static func clause(sensor: int, value: int, above: bool) -> String:
 	return (
 		"%s %s %d%s"
 		% [
-			WHEN[sensor],
+			("≈ " if sensor in P.ESTIMATES else "") + WHEN[sensor],
 			"≥" if above else "<",
 			value,
 			" см" if sensor == P.Sensor.DISTANCE else "%"

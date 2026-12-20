@@ -274,6 +274,7 @@ func start_brains() -> void:
 		if not history.is_empty():
 			brains[i].program.memory = history[-1][i].program.memory
 			brains[i].program.memory.new_round()
+			brains[i].program.readout.scars = history[-1][i].program.readout.scars.duplicate()
 	history.append(brains)
 	if sounds:
 		sounds.play(RingAudio.Cue.READY, -10)
@@ -1028,7 +1029,7 @@ func update_panel(i: int) -> void:
 				)
 				or board.chip.get_global_rect().has_point(board.chip.get_global_mouse_position())
 			):
-				board.telemetry.tooltip_text = cpu.report()
+				board.telemetry.tooltip_text = cpu.report() + "\n\n" + ai.program.readout.report()
 				board.chip.tooltip_text = (
 					"Состояние   "
 					+ ai.program.state_label(ai.program.current_state)

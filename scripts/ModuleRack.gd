@@ -30,7 +30,9 @@ enum {
 	PIVOT,
 	ANCHOR,
 	RESERVE,
-	TURBO
+	TURBO,
+	OPTICS,
+	THERMAL
 }
 # The four limb pairs still share legacy modules and HP. Only the new
 # specialists bind to an exact model, including the fist or sole.
@@ -88,10 +90,12 @@ const NAMES := [
 	"Поворотная опора",
 	"Якорь",
 	"Дублёр",
-	"Разгон"
+	"Разгон",
+	"Оптический сканер",
+	"Тепловизор"
 ]
 const MHZ := [
-	0, 8, 7, 12, 0, 11, 6, 9, 6, 5, 6, 8, 10, 9, 7, 11, 8, 9, 12, 9, 7, 10, 6, 7, 9, 8, 12
+	0, 8, 7, 12, 0, 11, 6, 9, 6, 5, 6, 8, 10, 9, 7, 11, 8, 9, 12, 9, 7, 10, 6, 7, 9, 8, 12, 9, 11
 ]
 const INFO := [
 	"Снять модуль и освободить частоту.",
@@ -119,8 +123,10 @@ const INFO := [
 	"−20% расхода стамины на уклон корпусом.",
 	"−12% расхода на удары ногой с земли.",
 	"+10% к порогу нокдауна от удара в корпус.",
-	"Раз за раунд отменяет первый отказ привода при нагреве ниже 90%. ЦПУ получает +8 п. п.",
-	"При нагреве ниже 60% решения на 30 мс быстрее. Начало атаки добавляет 2 п. п. нагрева."
+	"При нагреве < 90% отменяет первый отказ за раунд. Нагрев +8 п. п.",
+	"При нагреве < 60% реакция быстрее на 30 мс. Атака греет ЦПУ на 2 п. п.",
+	"Точнее видит повреждения и быстрее замечает отказ привода у соперника.",
+	"Уточняет нагрев ЦПУ и запас стамины соперника по теплу приводов."
 ]
 const REPAIR_SECONDS := 5.
 const REPAIR_HP := 3
@@ -148,7 +154,7 @@ func signature() -> int:
 func options(socket: int) -> Array:
 	var unique := special(socket)
 	if socket == 0:
-		return [unique, signature(), MEMORY, ECO, PATCH, PLATE]
+		return [unique, signature(), MEMORY, ECO, PATCH, PLATE, OPTICS, THERMAL]
 	if socket <= 4:
 		return [unique, PUSH, DAMPER, PATCH, PLATE, FUSE]
 	return [unique, STANCE, SPRING, PATCH, PLATE, FUSE]

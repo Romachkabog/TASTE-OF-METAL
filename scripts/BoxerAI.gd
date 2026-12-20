@@ -130,10 +130,13 @@ func circle(bot: Rig, other: Rig, distance: float, dt: float) -> void:
 	if starting:
 		if near_edge or at.dot(tangent) * direction > .44:
 			direction *= -1
-		elif other.working(&"ArmL") != other.working(&"ArmR"):
+		elif (
+			program.readout.missing.get(&"ArmL", false)
+			!= program.readout.missing.get(&"ArmR", false)
+		):
 			# Circle toward a disabled shoulder, using the opponent's actual facing.
 			var open_side := (
-				other.pelvis.global_basis.z * (1. if not other.working(&"ArmR") else -1.)
+				other.pelvis.global_basis.z * (1. if program.readout.missing.ArmR else -1.)
 			)
 			direction = 1. if open_side.dot(tangent) > 0. else -1.
 		elif bot.outcome == Rig.Outcome.BLOCKED:
@@ -721,9 +724,9 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		high = (
 			not low
 			and (
-				other.hp.Head < other.capacity.Head * B.CHIP_WEAK_HP
+				program.readout.integrity.Head < 100. * B.CHIP_WEAK_HP
 				or (
-					other.hp.Torso > other.capacity.Torso * 0.25
+					program.readout.integrity.Torso > 25
 					and rng.randf() < (0.21 if last_aim_high else 0.72)
 				)
 			)
@@ -739,8 +742,11 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		if other.guarding and not other.high_guard:
 			high = true
 			low = false
-		elif not other.guarding and absf(other.wear(&"Torso") - other.wear(&"Head")) > .20:
-			high = other.wear(&"Head") > other.wear(&"Torso")
+		elif (
+			not other.guarding
+			and absi(program.readout.integrity.Torso - program.readout.integrity.Head) > 20
+		):
+			high = program.readout.integrity.Head < program.readout.integrity.Torso
 			low = false
 	# After missing a moving target, let an adaptive chip find the range
 	# with a compact straight to the larger chest. Keep explicit orders.
@@ -756,13 +762,13 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		high = rush_high(other)
 	if target == Action.COUNTER:
 		counters += 1
-		high = not last_aim_high or other.hp.Head < other.capacity.Head * .4
+		high = not last_aim_high or program.readout.integrity.Head < 40
 	last_aim_high = high
 	var mark: RigidBody3D = other.torso
 	if high:
 		mark = other.get_node("Head")
 	elif low or target == Action.LOW_KICK:
-		mark = other.get_node("ThighR" if other.hp.LegR > 0 else "ThighL")
+		mark = other.get_node("ThighR" if program.readout.integrity.LegR > 0 else "ThighL")
 	var gap := other.pelvis.global_position - bot.pelvis.global_position
 	var distance := gap.slide(Vector3.UP).length()
 	var kind := choose_technique(target, side, distance, high, low)

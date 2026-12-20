@@ -47,7 +47,7 @@ func compatibility() -> void:
 	var total := Rack.NAMES.size()
 	check(
 		(
-			total == 27
+			total == 29
 			and total == Rack.MHZ.size()
 			and total == Rack.INFO.size()
 			and total == Badge.COLORS.size()
@@ -65,7 +65,11 @@ func compatibility() -> void:
 			var chosen := rack.special(socket)
 			specialists[chosen] = true
 			check(
-				rack.options(socket).size() == 6 and rack.put(socket, chosen), "Missing specialist"
+				(
+					rack.options(socket).size() == (8 if socket == 0 else 6)
+					and rack.put(socket, chosen)
+				),
+				"Missing specialist"
 			)
 			for id in range(Rack.COOLER, Rack.TURBO + 1):
 				check(

@@ -743,6 +743,9 @@ func refresh_inspector() -> void:
 	)
 	logic.select(slot.link)
 	extra_sensor.select(slot.secondary)
+	var tip := "Оценка соперника. Оптика уточняет повреждения и отказы, тепловизор — стамину и нагрев."
+	sensor_pick.tooltip_text = tip if slot.sensor in Program.ESTIMATES else ""
+	extra_sensor.tooltip_text = tip if slot.secondary in Program.ESTIMATES else ""
 	for option in [sensor_pick, logic, extra_sensor, action_pick]:
 		paint(option, INK, MINT if option == action_pick else TEXT)
 	extra_sensor.visible = slot.link != Program.Link.SINGLE

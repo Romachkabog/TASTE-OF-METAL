@@ -153,6 +153,16 @@ const HISTORY := {
 	Sensor.HIST_RUN: Memory.RUN
 }
 var memory := Memory.new()
+var readout := preload("res://scripts/OpponentRead.gd").new()
+const ESTIMATES := [
+	Sensor.HEAD,
+	Sensor.TORSO,
+	Sensor.FOE_ARM,
+	Sensor.FOE_LEG,
+	Sensor.FOE_TIRED,
+	Sensor.FOE_HEAT,
+	Sensor.FOE_FAULT
+]
 
 const SENSORS := [
 	"Всегда",
@@ -162,9 +172,9 @@ const SENSORS := [
 	"Враг в блоке",
 	"Враг убирает руку",
 	"Моя стамина",
-	"Голова врага",
-	"Корпус врага",
-	"Стамина врага",
+	"≈ Голова врага",
+	"≈ Корпус врага",
+	"≈ Стамина врага",
 	"Моя рука",
 	"Атака в голову",
 	"Атака ниже головы",
@@ -181,10 +191,10 @@ const SENSORS := [
 	"Враг разгоняется",
 	"Дистанция",
 	"Нагрев ЦПУ",
-	"Нагрев врага",
+	"≈ Нагрев врага",
 	"Моя нога",
-	"Рука врага",
-	"Нога врага",
+	"≈ Рука врага",
+	"≈ Нога врага",
 	"Мой привод отказал",
 	"Отказ у врага",
 	"Память · верх",
@@ -747,6 +757,8 @@ static func at_ropes(bot: Rig) -> bool:
 
 
 func matches(sensor: Sensor, bot: Rig, foe: Rig, distance: float, threshold := 40) -> bool:
+	if sensor in ESTIMATES and not readout.initialized:
+		readout.observe(bot, foe, distance, 0.)
 	if HISTORY.has(sensor):
 		var value := memory.frequency(HISTORY[sensor])
 		return value >= 0 and value < threshold
@@ -775,17 +787,23 @@ func matches(sensor: Sensor, bot: Rig, foe: Rig, distance: float, threshold := 4
 		Sensor.TIRED:
 			return bot.stamina < threshold
 		Sensor.FOE_TIRED:
-			return foe.stamina < threshold
-		Sensor.HEAD, Sensor.TORSO, Sensor.MY_HEAD, Sensor.MY_TORSO:
-			var robot := bot if sensor in [Sensor.MY_HEAD, Sensor.MY_TORSO] else foe
-			var zone := &"Head" if sensor in [Sensor.HEAD, Sensor.MY_HEAD] else &"Torso"
-			return robot.hp[zone] * 100 < robot.capacity[zone] * threshold
-		Sensor.ARM, Sensor.FOE_ARM, Sensor.LEG, Sensor.FOE_LEG:
-			var robot := bot if sensor in [Sensor.ARM, Sensor.LEG] else foe
-			var limb := "Arm" if sensor in [Sensor.ARM, Sensor.FOE_ARM] else "Leg"
+			return readout.energy < threshold
+		Sensor.HEAD:
+			return readout.integrity.Head < threshold
+		Sensor.TORSO:
+			return readout.integrity.Torso < threshold
+		Sensor.FOE_ARM:
+			return mini(readout.integrity.ArmL, readout.integrity.ArmR) < threshold
+		Sensor.FOE_LEG:
+			return mini(readout.integrity.LegL, readout.integrity.LegR) < threshold
+		Sensor.MY_HEAD, Sensor.MY_TORSO:
+			var zone := &"Head" if sensor == Sensor.MY_HEAD else &"Torso"
+			return bot.hp[zone] * 100 < bot.capacity[zone] * threshold
+		Sensor.ARM, Sensor.LEG:
+			var limb := "Arm" if sensor == Sensor.ARM else "Leg"
 			for side in ["L", "R"]:
 				var key := StringName(limb + side)
-				if robot.hp[key] * 100 < robot.capacity[key] * threshold:
+				if bot.hp[key] * 100 < bot.capacity[key] * threshold:
 					return true
 			return false
 		Sensor.DISTANCE:
@@ -793,11 +811,11 @@ func matches(sensor: Sensor, bot: Rig, foe: Rig, distance: float, threshold := 4
 		Sensor.HEAT:
 			return bot.cpu_heat < threshold
 		Sensor.FOE_HEAT:
-			return foe.cpu_heat < threshold
+			return readout.heat < threshold
 		Sensor.FAULT:
 			return not bot.faults.is_empty()
 		Sensor.FOE_FAULT:
-			return not foe.faults.is_empty()
+			return readout.fault
 		Sensor.ROPES:
 			return at_ropes(bot)
 		Sensor.CORNERED:
