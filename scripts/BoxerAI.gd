@@ -5,6 +5,8 @@ const B = preload("res://scripts/BalanceConfig.gd")
 
 const Program = preload("res://scripts/ChipProgram.gd")
 const Action = Program.Action
+const Style = Program.Style
+const AIMS := [Action.ADAPT, Action.HEAD, Action.BODY, Action.LEGS]
 const Punch = Rig.Punch
 
 var program: Program
@@ -71,8 +73,13 @@ func _init(
 	rng.seed = seed_value
 	wait_time = rng.randf_range(0.1, 0.45)
 	next_hand = "R" if rng.randf() < 0.5 else "L"
+	next_hand = opening_hand(next_hand)
 	orbit_delay = rng.randf_range(0.65, 2.0)
 	direction = 1.0 if rng.randf() < 0.5 else -1.0
+
+
+func opening_hand(fallback: String) -> String:
+	return [fallback, "L", "R"][program.style.values[Style.HAND]]
 
 
 func stop(bot: Rig) -> void:
@@ -107,9 +114,13 @@ func circle(bot: Rig, other: Rig, distance: float, dt: float) -> void:
 	var at := bot.pelvis.global_position
 	var tangent := bot.pelvis.global_basis.z.slide(Vector3.UP).normalized()
 	var border := B.RING_HALF_SIZE - Vector2(.33, .31)
+	var starting := orbit_time <= 0 and orbit_delay <= 0 and distance < 1.78
+	var flank: int = program.style.values[Style.FLANK]
+	if starting and flank:
+		direction = -1. if flank == 1 else 1.
 	var next := at + tangent * direction * .57
 	var near_edge := absf(next.x) > border.x or absf(next.z) > border.y
-	if orbit_time <= 0 and orbit_delay <= 0 and distance < 1.78:
+	if starting:
 		if near_edge or at.dot(tangent) * direction > .44:
 			direction *= -1
 		elif other.working(&"ArmL") != other.working(&"ArmR"):
@@ -120,7 +131,7 @@ func circle(bot: Rig, other: Rig, distance: float, dt: float) -> void:
 			direction = 1. if open_side.dot(tangent) > 0. else -1.
 		elif bot.outcome == Rig.Outcome.BLOCKED:
 			direction = -1. if bot.hand == "R" else 1.
-		elif rng.randf() < .4:
+		elif not flank and rng.randf() < .4:
 			direction *= -1
 		orbit_time = rng.randf_range(.86, 1.45)
 		orbit_delay = orbit_time + rng.randf_range(.36, 1.16)
@@ -383,7 +394,7 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 	var lead := next_hand if bot.working("Arm" + next_hand) else ("L" if next_hand == "R" else "R")
 	if bot.stamina < bot.attack_cost(lead):
 		resting = true
-	if bot.stamina >= B.RESUME_STAMINA:
+	if bot.stamina >= program.style.resume_at(B.RESUME_STAMINA):
 		resting = false
 	# Once the outgoing arm has lost its hit window, release the cover. The
 	# response still has to win the chip priority and the physical readiness test.
@@ -639,6 +650,8 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	# Favour a vulnerable target. A high guard leaves the legs exposed.
 	if target in Program.LEGS or target == Action.RAM:
 		side = "R"
+	if target == Action.ADAPT:
+		target = AIMS[program.style.values[Style.AIM]]
 	var low := target == Action.LEGS
 	var high := (
 		target
@@ -737,7 +750,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	strikes += 1
 	combinations += 1
 	exiting = (
-		combinations >= 3
+		combinations >= program.style.series_limit()
 		or bot.stamina < bot.attack_cost(next_hand)
 		or low
 		or Punch.charge(kind)
@@ -748,6 +761,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	if not exiting:
 		exiting = rng.randf() < (.14 if combinations == 1 else .66)
 	if exiting:
+		next_hand = opening_hand(next_hand)
 		combinations = 0
 		exit_time = rng.randf_range(.34, .62)
 		wait_time = rng.randf_range(1.27, 1.61)

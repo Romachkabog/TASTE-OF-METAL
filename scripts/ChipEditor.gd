@@ -3,6 +3,9 @@ extends "res://scripts/TacticsPanel.gd"
 signal applied(pair: Array)
 signal cancelled
 
+var library_path := Loadout.FILE + ".library"
+var workbench := preload("res://scripts/ChipWorkbench.gd").new()
+var bench_button: Button
 var gallery: Control
 var builder: Control
 var gallery_tab: Button
@@ -126,11 +129,12 @@ func _ready() -> void:
 		add_card(i)
 	builder = page()
 	mount = builder
+	label("Чип", Rect2(53, 152, 40, 34), 14, MUTED)
 	for i in 3:
 		personal_tabs.append(
-			button("%d" % (i + 1), Rect2(53 + i * 42, 152, 38, 34), pick_design.bind(i))
+			button("%d" % (i + 1), Rect2(91 + i * 36, 152, 33, 34), pick_design.bind(i))
 		)
-	install_custom = button("На старт", Rect2(185, 152, 121, 34), install)
+	install_custom = button("На старт", Rect2(203, 152, 111, 34), install)
 	copy_from = OptionButton.new()
 	copy_from.fit_to_longest_item = false
 	copy_from.add_theme_font_size_override("font_size", 14)
@@ -139,16 +143,12 @@ func _ready() -> void:
 	copy_from.item_selected.connect(reset_copy)
 	place(copy_from, Rect2(322, 152, 178, 34))
 	copy_button = button("Взять за основу", Rect2(506, 152, 153, 34), clone_preset)
+	label("Стр.", Rect2(53, 194, 40, 31), 14, MUTED)
 	for i in Program.SIZE / Program.PAGE_SIZE:
 		var first := i * Program.PAGE_SIZE
-		pages.append(
-			button(
-				"%02d – %02d" % [first + 1, first + Program.PAGE_SIZE],
-				Rect2(53 + i * 89, 194, 83, 31),
-				focus_slot.bind(first)
-			)
-		)
-	enabled_count = label("", Rect2(334, 192, 189, 34), 14, MINT)
+		pages.append(button(str(i + 1), Rect2(91 + i * 36, 194, 33, 31), focus_slot.bind(first)))
+		pages[i].tooltip_text = "Правила %02d – %02d" % [first + 1, first + Program.PAGE_SIZE]
+	enabled_count = label("", Rect2(388, 192, 136, 34), 14, MINT)
 	label("ПРИОРИТЕТ", Rect2(533, 193, 120, 34), 12, MUTED)
 	for index in Program.SIZE:
 		add_slot(index)
@@ -160,8 +160,29 @@ func _ready() -> void:
 	button("Отмена  [Esc]", Rect2(699, 600, 147, 44), cancelled.emit)
 	apply_button = button("Сохранить", Rect2(856, 600, 188, 44), confirm)
 	paint(apply_button, MINT, INK)
+	bench_button = button("Стиль и библиотека", Rect2(472, 600, 216, 44), open_workbench)
+	paint(bench_button, Color("#254947"), MINT)
 	add_modules(apply_modules)
+	add_child(workbench)
+	workbench.applied.connect(apply_draft)
+	workbench.hidden.connect(close_workbench)
 	hide()
+
+
+func open_workbench() -> void:
+	reset_copy()
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	workbench.open(selected_profile, design, library_path, owner_side >= 0)
+
+
+func close_workbench() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	bench_button.grab_focus()
+
+
+func apply_draft(chip: Program) -> void:
+	selected_profile.designs[design] = chip
+	refresh()
 
 
 func open_modules() -> void:
@@ -265,6 +286,9 @@ func add_card(i: int) -> void:
 func show_page(custom: bool) -> void:
 	gallery.visible = not custom
 	builder.visible = custom
+	bench_button.visible = custom
+	footer.size.x = 408 if custom else 596
+	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	refresh()
 
 
@@ -521,7 +545,7 @@ func move_slot(from: int, to: int) -> void:
 
 func refresh_presets() -> void:
 	footer.text = (
-		"Выше приоритет — раньше действие. При равенстве решает порядок."
+		"При равенстве сработает верхнее правило."
 		if builder.visible
 		else "Наведите курсор на карточку, чтобы увидеть правила чипа."
 	)
@@ -532,12 +556,12 @@ func refresh_presets() -> void:
 	var used := false
 	for pair in last_bout:
 		var ai = pair[selected]
-		if ai.program.slots == viewed.slots:
+		if ai.program.slots == viewed.slots and ai.program.style.values == viewed.style.values:
 			used = true
 			for i in Program.SIZE:
 				totals[i] += ai.activations[i]
 	if used:
-		footer.text = "Выбор слотов за бой  "
+		footer.text = "Выбор слотов за бой" + ("\n" if builder.visible else "  ")
 		var start := (focused / Program.PAGE_SIZE) * Program.PAGE_SIZE if builder.visible else 0
 		for i in range(start, start + Program.PAGE_SIZE):
 			footer.text += "  %02d×%d" % [i + 1, totals[i]]

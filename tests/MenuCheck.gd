@@ -186,6 +186,12 @@ func run() -> void:
 		"Format not saved"
 	)
 	stage.free()
+	var legacy := ConfigFile.new()
+	legacy.set_value("match", "seconds", 60)
+	legacy.save(path + ".match")
+	await start()
+	check(Menu.B.ROUND_LENGTHS[stage.length_index] == 60., "Integer duration lost on import")
+	stage.free()
 	for suffix in ["", ".garage", ".match"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
 	print(

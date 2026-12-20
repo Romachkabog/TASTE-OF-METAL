@@ -769,6 +769,7 @@ func refresh_programs() -> void:
 
 func open_editor() -> void:
 	if may_edit():
+		editor.library_path = save_path + ".library"
 		editor.open(
 			editing_pair(),
 			[] if duel else history,
@@ -849,7 +850,9 @@ func _input(event: InputEvent) -> void:
 			and event.physical_keycode == KEY_ESCAPE
 		):
 			var section = garage if garage.visible else editor
-			if section.module_panel.visible:
+			if editor.visible and editor.workbench.visible:
+				editor.workbench.hide()
+			elif section.module_panel.visible:
 				section.module_panel.hide()
 			elif garage.visible:
 				close_garage()

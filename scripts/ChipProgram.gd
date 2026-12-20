@@ -316,10 +316,12 @@ const DESCRIPTIONS := [
 	"Удар ногой в прыжке, лоу-кик и прямой удар ногой в корпус."
 ]
 const PAGE_SIZE := 6
-const SIZE := 18
+const SIZE := 48
+const Style = preload("res://scripts/ChipStyle.gd")
 const MIN_ACTIVE := 1
 const FILE := "user://deadweight_chips_v1.json"
 
+var style := Style.new()
 var slots: Array = []
 
 
@@ -459,15 +461,33 @@ func _init(preset := 0) -> void:
 	if preset == 2:
 		slots[6] = rule(Sensor.DISTANCE, Action.RIBS, 52, true, Link.SINGLE, Sensor.ALWAYS, 100, 20)
 		slots[6].energy = 35
+	while slots.size() < SIZE:
+		slots.append(rule(Sensor.NEAR, Action.ADAPT, 50, false))
+
+
+func data() -> Dictionary:
+	return {"rules": slots.duplicate(true), "style": style.values.duplicate()}
+
+
+static func from_data(raw: Variant) -> ChipProgram:
+	if not raw is Dictionary or not raw.get("rules") is Array or raw.rules.size() != SIZE:
+		return null
+	var chip := decode(raw.rules)
+	if not chip or not chip.style.restore(raw.get("style")):
+		return null
+	return chip
 
 
 func copy() -> ChipProgram:
 	var other := new()
 	other.slots = slots.duplicate(true)
+	other.style.values = style.values.duplicate()
 	return other
 
 
 func title() -> String:
+	if style.cost() > 0:
+		return "Своя схема"
 	for i in PRESETS.size():
 		if slots == new(i).slots:
 			return PRESETS[i]
@@ -504,7 +524,7 @@ func cost(index: int) -> int:
 
 
 func load_mhz(rack: Rack = null) -> int:
-	var total := 0
+	var total := style.cost()
 	for i in slots.size():
 		if slots[i].enabled:
 			total += cost(i)
@@ -739,7 +759,7 @@ func choose(bot: Rig, foe: Rig, distance: float, can_strike: bool, timers: Array
 				if distance <= B.ATTACK_DISTANCE:
 					continue
 			Action.REST:
-				if bot.stamina >= B.RESUME_STAMINA:
+				if bot.stamina >= style.resume_at(B.RESUME_STAMINA):
 					continue
 		best = slot.priority
 		picked = i

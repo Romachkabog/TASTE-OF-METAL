@@ -444,14 +444,14 @@ func show_rules() -> void:
 
 func restore_format() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(host.save_path + ".match") != OK:
+	if cfg.load(Loadout.save_source(host.save_path, ".match")) != OK:
 		return
 	var rounds = cfg.get_value("match", "rounds", 3)
 	var length = cfg.get_value("match", "seconds", 30)
 	if rounds is int and rounds in range(1, B.MAX_ROUNDS + 1):
 		host.rounds = rounds
-	if (length is float or length is int) and length in B.ROUND_LENGTHS:
-		host.length_index = B.ROUND_LENGTHS.find(length)
+	if (length is float or length is int) and float(length) in B.ROUND_LENGTHS:
+		host.length_index = B.ROUND_LENGTHS.find(float(length))
 	var dock = cfg.get_value("match", "dock", true)
 	if dock is bool and not dock:
 		host.change_venue()

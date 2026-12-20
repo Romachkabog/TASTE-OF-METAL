@@ -4,7 +4,8 @@ extends RefCounted
 const Kit = preload("res://scripts/RobotKit.gd")
 const Program = preload("res://scripts/ChipProgram.gd")
 const Rack = preload("res://scripts/ModuleRack.gd")
-const FILE := "user://deadweight_chips_v4.json"
+const FILE := "user://taste_of_metal_v5.json"
+const V4 := "user://deadweight_chips_v4.json"
 const V3 := "user://deadweight_chips_v3.json"
 const PREVIOUS := "user://deadweight_chips_v2.json"
 const CUSTOM := 6
@@ -74,12 +75,12 @@ func copy() -> ChipLoadout:
 func data() -> Dictionary:
 	return {
 		"choice": choice,
-		"custom": custom.slots,
+		"custom": custom.data(),
 		"kit": kit.data() if kit else null,
 		"reserves": reserves,
 		"modules": modules.slots,
-		"second": designs[1].slots,
-		"third": designs[2].slots
+		"second": designs[1].data(),
+		"third": designs[2].data()
 	}
 
 
@@ -87,19 +88,29 @@ func cpu() -> int:
 	return kit.clock() if kit else Program.B.CPU_CLOCK_MHZ
 
 
+static func read_design(raw: Variant) -> Program:
+	if raw is Array and raw.size() == Program.SIZE:
+		return Program.decode(raw)
+	return Program.from_data(raw)
+
+
 static func decode(entry: Variant) -> ChipLoadout:
 	if not entry is Dictionary or not Program.valid_index(entry.get("choice"), TOTAL):
 		return null
-	var design := Program.decode(entry.get("custom"))
+	# Retire old 6/18-row user code as a unit, preserving the chassis and rack.
+	var raw: Variant = entry.get("custom")
+	var legacy: bool = raw is Array and raw.size() in [6, 18]
+	var design := Program.new() if legacy else read_design(raw)
 	if design == null:
 		return null
 	var profile := new(int(entry.choice), design)
 	profile.kit = Kit.decode(entry.get("kit"))
 	profile.modules = Rack.decode(entry.get("modules"), profile.kit)
-	for i in 2:
-		var extra := Program.decode(entry.get(["second", "third"][i]))
-		if extra:
-			profile.designs[i + 1] = extra
+	if not legacy:
+		for i in 2:
+			var extra := read_design(entry.get(["second", "third"][i]))
+			if extra:
+				profile.designs[i + 1] = extra
 	var picks: Variant = entry.get("reserves")
 	if picks is Array and picks.size() == 2:
 		for i in 2:
@@ -121,7 +132,7 @@ func make_chip(index := -1) -> Program:
 # Read legacy profiles in place. Writes always go to the current user directory.
 static func save_source(path: String, suffix := "") -> String:
 	if path == FILE:
-		var versions := [FILE, V3, PREVIOUS]
+		var versions := [FILE, V4, V3, PREVIOUS]
 		if suffix.is_empty():
 			versions.append(Program.FILE)
 		var old_dir := OS.get_user_data_dir().get_base_dir().path_join("DEADWEIGHT")
@@ -144,7 +155,7 @@ static func load_pair(path := FILE) -> Array:
 	for i in 2:
 		var entry: Variant = data[i]
 		if entry is Array:
-			var design := Program.decode(entry)
+			var design := read_design(entry)
 			if design:
 				var index := Program.PRESETS.find(design.title())
 				pair[i] = new(CUSTOM if index < 0 else index, design)
