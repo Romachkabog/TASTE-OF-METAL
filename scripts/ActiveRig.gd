@@ -34,6 +34,7 @@ enum Phase { STANDING, FALLING, DOWN, RISING, RECOVERED }
 var high_target := false
 var low_target := false
 const Stance = preload("res://scripts/BoxingStance.gd")
+var feint := Stance.NONE
 var boxing := Stance.new()
 var lead_hand := "R"
 var lead_mix := 1.
@@ -719,6 +720,7 @@ func reset(
 	standing_up = 0
 	peak_roll = 0
 	foot_x = 0
+	feint = Stance.NONE
 	boxing = plan.copy() if plan else Stance.new()
 	lead_hand = boxing.preferred()
 	update_lead()
@@ -1356,7 +1358,7 @@ func stabilize() -> void:
 			var lead := hand == lead_hand
 			var pivot := extension + minf(hip_drive, 1. - extension) - .65 * windup
 			turn += (.104 if lead else .158) * pivot * (1 if hand == "R" else -1)
-			if release_time < 0. and stagger <= 0.:
+			if not feint and release_time < 0. and stagger <= 0.:
 				var axis := pelvis.global_basis.x.slide(Vector3.UP).normalized()
 				var pressure := (
 					smoothstep(0., .09, strike_time) * (1. - smoothstep(.68, 1., extension))
@@ -1938,7 +1940,12 @@ func attack_cost(side: String) -> float:
 
 
 func begin_attack(
-	high: bool, low: bool, side := "R", mark: RigidBody3D = null, kind := Punch.STRAIGHT
+	high: bool,
+	low: bool,
+	side := "R",
+	mark: RigidBody3D = null,
+	kind := Punch.STRAIGHT,
+	trick := Stance.NONE
 ) -> void:
 	reset_drive()
 	failure_time = -1.
@@ -1955,6 +1962,7 @@ func begin_attack(
 	if Punch.jumping(kind):
 		if not use_drive(&"LegL") or not motion.start(self, Motion.LEAP):
 			return
+	feint = trick
 	punch_node = mark
 	technique = Punch.STRAIGHT if low else kind
 	committed = false
@@ -1996,12 +2004,16 @@ func begin_attack(
 		cpu_heat += Rack.TURBO_HEAT
 	spend(
 		(
-			leap_cost()
-			if Punch.jumping(technique)
+			attack_cost(side) * .32
+			if feint
 			else (
-				kick_cost()
-				if kicking
-				else (B.HEAD_COST if Punch.charge(technique) else attack_cost(side))
+				leap_cost()
+				if Punch.jumping(technique)
+				else (
+					kick_cost()
+					if kicking
+					else (B.HEAD_COST if Punch.charge(technique) else attack_cost(side))
+				)
 			)
 		)
 	)
@@ -2015,6 +2027,7 @@ func can_hit() -> bool:
 	# Leave a short contact window for the physical arm to catch up with its target.
 	return (
 		attacking
+		and not feint
 		and not connected
 		and (
 			not Punch.jumping(technique)
@@ -2130,6 +2143,8 @@ func attack_motion(dt: float) -> float:
 	var draw_time := Punch.draw(technique, hand == lead_hand) if kit else B.DRAW
 	# A head shot commits early in the wind-up. The neck can move
 	# faster than a fully extending arm can correct its aim.
+	if feint:
+		draw_time = .16
 	var tracking := strike_time <= minf(draw_time, .100) if high_target else extension < .48
 	if kit and is_instance_valid(punch_node) and tracking and release_time < 0:
 		# Commit before contact. Moving off the line can make the punch miss.
@@ -2178,7 +2193,12 @@ func attack_motion(dt: float) -> float:
 			drive = 1.
 		knee_load = frame.y * smoothstep(0., draw_time, strike_time) * drive
 		hip_drive = (frame.z - extension) * drive
-	if t >= duration:
+	if feint:
+		# A visible shoulder load and partial extension followed by real recovery.
+		extension = .32 * smoothstep(0., .09, t)
+		if t >= .09:
+			recoil()
+	elif t >= duration:
 		recoil()
 	if release_time >= 0:
 		var pull := strike_time - release_time
@@ -2224,14 +2244,28 @@ func attack_motion(dt: float) -> float:
 				end_kick()
 			attacking = false
 			reset_drive()
-			if not connected:
+			if not connected and not feint:
 				remember(Outcome.MISSED)
+			feint = Stance.NONE
 	return extension
 
 
 func remember(result: Outcome) -> void:
 	outcome = result
 	memory_time = 2.5
+
+
+func walking_rate() -> float:
+	if running or attacking or relaxed > 0. or not live:
+		return step_rate * (B.RUN_SPEED if running and not short_entry else 1.)
+	match boxing.gait:
+		Stance.PRESS:
+			return step_rate * (1.07 if stride > 0. else .89)
+		Stance.CIRCLE:
+			return step_rate * (1.10 if absf(sidestep) > absf(stride) else .91)
+		Stance.OUT:
+			return step_rate * (1.12 if stride < 0. else .90)
+	return step_rate
 
 
 func _physics_process(dt: float) -> void:
@@ -2355,7 +2389,7 @@ func _physics_process(dt: float) -> void:
 				Vector2(stride, sidestep),
 				turn,
 				pelvis.basis.y.angle_to(Vector3.UP),
-				step_rate * (B.RUN_SPEED if running and not short_entry else 1.),
+				walking_rate(),
 				relaxed,
 				forward_foot.get_contact_count() > 0,
 				rear_foot.get_contact_count() > 0,

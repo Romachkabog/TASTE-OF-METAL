@@ -5,6 +5,10 @@ const B = preload("res://scripts/BalanceConfig.gd")
 
 const Program = preload("res://scripts/ChipProgram.gd")
 const Action = Program.Action
+const Stance = Program.Stance
+var trick_delay := 0.
+var bait_exit := false
+var tricks := 0
 const Style = Program.Style
 const AIMS := [Action.ADAPT, Action.HEAD, Action.BODY, Action.LEGS]
 const Punch = Rig.Punch
@@ -89,6 +93,7 @@ func opening_hand(fallback: String) -> String:
 
 
 func stop(bot: Rig) -> void:
+	bait_exit = false
 	combo.stop("Бой остановлен")
 	cpu.samples.fill(false)
 	if cpu.trace:
@@ -119,7 +124,8 @@ func step_aside(bot: Rig, other: Rig) -> void:
 # A lateral burst is a finite sequence of actual steps. Prefer the side
 # that leaves room for the next step and puts the ropes behind the rival.
 func circle(bot: Rig, other: Rig, distance: float, dt: float) -> void:
-	orbit_delay -= dt
+	var gait := bot.boxing.gait
+	orbit_delay -= dt * (1.70 if gait == Stance.CIRCLE else (.64 if gait == Stance.PRESS else 1.))
 	orbit_time = maxf(orbit_time - dt, 0.)
 	var at := bot.pelvis.global_position
 	var tangent := bot.pelvis.global_basis.z.slide(Vector3.UP).normalized()
@@ -156,6 +162,10 @@ func circle(bot: Rig, other: Rig, distance: float, dt: float) -> void:
 	# On a missed swing step across the line rather than chasing the gloves.
 	if other.outcome == Rig.Outcome.MISSED and other.counter_window > 0.:
 		pace = 1.48
+	if gait == Stance.CIRCLE:
+		pace *= 1.16
+	elif gait == Stance.PRESS:
+		pace *= .65
 	bot.sidestep = direction * pace if orbit_time > 0 else 0.
 	if absf(at.x) > border.x or absf(at.z) > border.y:
 		bot.sidestep = clampf(-at.dot(tangent) * 1.4, -1.2, 1.2)
@@ -296,6 +306,7 @@ func burst(bot: Rig, action: int) -> bool:
 
 
 func decide(bot: Rig, other: Rig, dt: float) -> void:
+	trick_delay = maxf(0., trick_delay - dt)
 	if last_lead != bot.lead_hand:
 		if last_lead != "" or bot.lead_hand != "R":
 			next_hand = opening_hand(bot.lead_hand)
@@ -367,6 +378,11 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		# Commit to the line on entry. Only step off it once the glove is returning.
 		bot.stride = 0.
 		bot.sidestep = 0.
+		if bot.feint:
+			if bot.feint == Stance.BAIT and bot.release_time >= 0. and not Program.at_ropes(bot):
+				bot.stride = -.94
+				bait_exit = true
+			return
 		if bot.technique == Punch.RETREAT:
 			if bot.strike_time < .43 and not Program.at_ropes(bot):
 				bot.stride = -1.08
@@ -454,6 +470,12 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		bot.stride = 0
 		bot.sidestep *= .70
 		return
+	if bait_exit:
+		bait_exit = false
+		if not Program.at_ropes(bot):
+			if burst(bot, Action.BOUNCE):
+				return
+			exit_time = .48
 	if exit_time > 0:
 		exit_time = maxf(0, exit_time - dt)
 		if distance < 1.29 and not other.attacking and not opening:
@@ -498,6 +520,8 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 			combo.stop("Недоступно · " + Program.ACTIONS[move])
 			if index == source:
 				return
+	if ready and index >= 0 and try_trick(bot, other, distance, program.slots[index]):
+		return
 	if cpu.trace:
 		cpu.trace.record(self, bot, other, distance, ready, index)
 	if index >= 0:
@@ -510,7 +534,9 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		perform(bot, other, distance, index, row.action)
 		return
 	# Without a matching module the chassis only manages range and stamina.
-	if distance < .89 or (resting and distance < B.CHIP_REST_RANGE):
+	if bot.boxing.gait == Stance.OUT and distance < 1.08 and not Program.at_ropes(bot):
+		bot.stride = -.83
+	elif distance < .89 or (resting and distance < B.CHIP_REST_RANGE):
 		bot.stride = -0.75
 	elif resting:
 		bot.stride = 0
@@ -520,6 +546,57 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		bot.stride = -0.55
 	else:
 		bot.stride = 0
+
+
+# Re-evaluate the card after recovery. No guaranteed follow-up or forced block.
+func try_trick(bot: Rig, other: Rig, distance: float, row: Dictionary) -> bool:
+	var mode := bot.boxing.trick
+	if (
+		not mode
+		or trick_delay > 0.
+		or row.combo
+		or combo.active
+		or other.attacking
+		or other.running
+	):
+		return false
+	if (
+		distance < .89
+		or distance > B.ATTACK_DISTANCE
+		or bot.stamina < 48.
+		or other.counter_window > 0.
+	):
+		return false
+	if (
+		row.action not in AIMS
+		and (
+			row.action
+			not in [
+				Action.JAB, Action.CROSS, Action.HOOK, Action.UPPERCUT, Action.OVERHAND, Action.RIBS
+			]
+		)
+	):
+		return false
+	if mode == Stance.MIX:
+		mode = 1 + tricks % 3
+	if mode == Stance.BAIT and (not bot.mobile() or Program.at_ropes(bot)):
+		return false
+	var high := mode != Stance.BODY
+	bot.begin_attack(
+		high,
+		false,
+		bot.lead_hand,
+		other.get_node("Head") if high else other.torso,
+		Punch.STRAIGHT,
+		mode
+	)
+	if not bot.attacking:
+		return false
+	tricks += 1
+	trick_delay = 4.
+	bot.stride = 0.
+	bot.sidestep = 0.
+	return true
 
 
 func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> void:
@@ -597,7 +674,15 @@ func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> 
 func advance(bot: Rig, distance: float) -> void:
 	# Account for the remaining travel of the current step before closing.
 	var closing := bot.pelvis.linear_velocity.dot(bot.pelvis.global_basis.x)
-	var gap := distance - .944 - maxf(0., closing) * .23
+	var target := .944
+	match bot.boxing.gait:
+		Stance.PRESS:
+			target = .87
+		Stance.CIRCLE:
+			target = .98
+		Stance.OUT:
+			target = 1.04
+	var gap := distance - target - maxf(0., closing) * .23
 	bot.stride = clampf(gap * 3.4, .45, 1.14) if gap > .042 else 0.
 	if (
 		bot.step_rate > 1.04

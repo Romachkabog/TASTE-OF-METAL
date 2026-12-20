@@ -20,6 +20,8 @@ var host: SubViewportContainer
 var sim: Preview
 var angle := .72
 var block: Button
+var gait: OptionButton
+var trick: OptionButton
 
 
 func _draw() -> void:
@@ -95,7 +97,13 @@ func _ready() -> void:
 	move = dropdown(moves, Rect2(633, 517, 236, 39), show_hand)
 	hand = dropdown(Stance.HANDS, Rect2(877, 517, 167, 39), set_hand)
 	hand.tooltip_text = "Настройка действует на все карточки и серии этого чипа. Если привод не работает, ударит другая рука."
-	label("Джеб — ведущей рукой, кросс — задней.", Rect2(53, 598, 516, 46), 15, MUTED)
+	label("Движение", Rect2(53, 586, 120, 34), 15)
+	gait = dropdown(Stance.GAITS, Rect2(167, 586, 251, 34), func(i): draft.gait = i)
+	gait.tooltip_text = "Прессинг сокращает дистанцию. Обход добавляет боковые шаги. На отходе робот чаще разрывает дистанцию."
+	label("Обман", Rect2(53, 623, 108, 34), 15)
+	trick = dropdown(Stance.TRICKS, Rect2(167, 623, 251, 34), func(i): draft.trick = i)
+	trick.tooltip_text = "Перед одиночным ударом робот может показать замах. Провокация добавляет отход. Расходует время и стамину."
+	label("Джеб — ведущей рукой.\nКросс — задней.", Rect2(438, 590, 199, 62), 14, MUTED)
 	button("Отмена  [Esc]", Rect2(641, 600, 173, 43), hide)
 	paint(button("Применить", Rect2(825, 600, 220, 43), accept), MINT, INK)
 	hidden.connect(stop)
@@ -168,6 +176,8 @@ func refresh() -> void:
 		sliders[i].set_value_no_signal(draft.trim[i])
 		values[i].text = "%+d" % draft.trim[i] if draft.trim[i] else "0"
 	notes.text = Stance.NOTES[draft.kind]
+	gait.select(draft.gait)
+	trick.select(draft.trick)
 	lead.select(int(draft.left))
 	limit.set_value_no_signal(draft.switch_at)
 	swap.text = "HP ≤ %d%%" % draft.switch_at if draft.switch_at else "Только отказ"

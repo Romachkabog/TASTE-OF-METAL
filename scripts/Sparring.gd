@@ -1128,6 +1128,8 @@ func update_panel(i: int) -> void:
 		board.state.text = "Одна опора   %d%%" % bot.stamina
 	elif bot.running:
 		board.state.text = "Сближение   %d%%" % bot.stamina
+	elif bot.attacking and bot.feint:
+		board.state.text = Rig.Stance.TRICKS[bot.feint]
 	elif bot.attacking and not bot.overheated:
 		var title := Rig.Punch.title(bot.technique, bot.hand, bot.low_target, bot.lead_hand)
 		board.state.text = "%s   %d%%" % [title, bot.stamina]

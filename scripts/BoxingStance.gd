@@ -26,6 +26,12 @@ const TURN := [0., .04, .34, .15]
 const DIP := [0., .031, .006, .02]
 const LABELS := ["Высота передней руки", "Высота задней руки", "Сведение рук", "Разворот плеч"]
 const HANDS := ["Авто", "Ведущая", "Задняя", "Левая", "Правая"]
+enum { NORMAL, PRESS, CIRCLE, OUT }
+enum { NONE, HIGH, BODY, BAIT, MIX }
+const GAITS := ["Баланс", "Прессинг", "Обход", "На отходе"]
+const TRICKS := ["Без обмана", "Финт в голову", "Финт в корпус", "Провокация", "Чередовать"]
+var gait := NORMAL
+var trick := NONE
 var kind := CLASSIC
 var left := false
 var switch_at := 30
@@ -35,6 +41,8 @@ var hands := {}
 
 func data() -> Dictionary:
 	return {
+		"gait": gait,
+		"trick": trick,
 		"kind": kind,
 		"left": left,
 		"switch_at": switch_at,
@@ -45,6 +53,8 @@ func data() -> Dictionary:
 
 func copy():
 	var result = get_script().new()
+	result.gait = gait
+	result.trick = trick
 	result.kind = kind
 	result.left = left
 	result.switch_at = switch_at
@@ -65,6 +75,8 @@ static func valid(value: Variant, low: int, high: int) -> bool:
 func restore(raw: Variant, moves: Array) -> bool:
 	if (
 		not raw is Dictionary
+		or not valid(raw.get("gait", 0), 0, OUT)
+		or not valid(raw.get("trick", 0), 0, MIX)
 		or not valid(raw.get("kind"), 0, NAMES.size() - 1)
 		or not raw.get("left") is bool
 		or not valid(raw.get("switch_at"), 0, 60)
@@ -83,6 +95,8 @@ func restore(raw: Variant, moves: Array) -> bool:
 			or not valid(raw.hands[key], 1, 4)
 		):
 			return false
+	gait = int(raw.get("gait", 0))
+	trick = int(raw.get("trick", 0))
 	kind = int(raw.kind)
 	left = raw.left
 	switch_at = int(raw.switch_at)
@@ -159,7 +173,14 @@ func twist() -> float:
 
 func describe(side := "") -> String:
 	var primary := preferred() if side.is_empty() else side
-	return NAMES[kind] + (" · левая ведущая" if primary == "L" else " · правая ведущая")
+	return (
+		NAMES[kind]
+		+ (" · левая ведущая" if primary == "L" else " · правая ведущая")
+		+ "\n"
+		+ GAITS[gait]
+		+ " · "
+		+ TRICKS[trick]
+	)
 
 
 func preferred() -> String:
