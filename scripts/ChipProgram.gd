@@ -846,13 +846,19 @@ func evaluate(sensor: Sensor, bot: Rig, foe: Rig, distance: float, limit: int, a
 	return int(matches(sensor, bot, foe, distance, limit) != (above and numeric(sensor)))
 
 
-func triggered(slot: Dictionary, bot: Rig, foe: Rig, distance: float) -> bool:
+func triggered(
+	slot: Dictionary, bot: Rig, foe: Rig, distance: float, receipt: Variant = null
+) -> bool:
 	if bot.stamina < slot.energy:
 		return false
 	var first := evaluate(slot.sensor, bot, foe, distance, slot.threshold, slot.above)
+	if receipt != null:
+		receipt.first = first
 	if slot.link == Link.SINGLE:
 		return first == 1
 	var second := evaluate(slot.secondary, bot, foe, distance, slot.threshold2, slot.above2)
+	if receipt != null:
+		receipt.second = second
 	if slot.link == Link.ANY:
 		return first == 1 or second == 1
 	return first == 1 and second == int(slot.link == Link.ALL)
@@ -882,9 +888,13 @@ func choose(
 
 # Shared eligibility gate for a single rule and every continuation of a series.
 func can_execute(action: int, bot: Rig, foe: Rig, distance: float, can_strike: bool) -> bool:
+	return blocked_by(action, bot, foe, distance, can_strike).is_empty()
+
+
+func blocked_by(action: int, bot: Rig, foe: Rig, distance: float, can_strike: bool) -> String:
 	if action in BURSTS:
 		if not bot.motion.available(bot):
-			return false
+			return "Рывок пока недоступен. Проверьте опору, стамину и паузу привода."
 		match action:
 			Action.DASH:
 				if (
@@ -893,10 +903,10 @@ func can_execute(action: int, bot: Rig, foe: Rig, distance: float, can_strike: b
 					or distance > 2.08
 					or not Rig.Motion.space(bot, Vector2.RIGHT)
 				):
-					return false
+					return "Для рывка нужны готовность к атаке, 138–208 см до цели и место впереди."
 			Action.BOUNCE:
 				if distance > 1.32 or not Rig.Motion.space(bot, Vector2.LEFT):
-					return false
+					return "Для отскока нужно место за спиной и не более 132 см до цели."
 			Action.CUT:
 				if (
 					distance > 1.66
@@ -905,46 +915,52 @@ func can_execute(action: int, bot: Rig, foe: Rig, distance: float, can_strike: b
 						or Rig.Motion.space(bot, Vector2(-.2, -1.).normalized())
 					)
 				):
-					return false
+					return "Для ухода нужно место сбоку и не более 166 см до цели."
 	if action in ATTACKS:
 		if not can_strike:
-			return false
+			return "Атака ещё не готова."
 		if (
 			action not in LEGS
 			and action != Action.HEADBUTT
 			and not (bot.working(&"ArmL") or bot.working(&"ArmR"))
 		):
-			return false
+			return "Обе руки недоступны."
 		if REACH.has(action):
 			var gap: Vector2 = REACH[action]
 			if distance < gap.x or distance > gap.y:
-				return false
+				return "Дистанция вне диапазона %.0f–%.0f см." % [gap.x * 100, gap.y * 100]
 			if action == Action.CHECK_HOOK and not bot.mobile():
-				return false
+				return "Для чек-хука нужны две рабочие ноги."
 			if action in LEGS and not bot.can_kick():
-				return false
+				return "Нет устойчивой опоры для удара ногой."
 			if (
 				action in JUMPS
 				and (
 					not bot.motion.available(bot, true) or not Rig.Motion.space(bot, Vector2.RIGHT)
 				)
 			):
-				return false
+				return "Для прыжка нужны свободное место и готовность привода."
 			if action == Action.LOW_KICK and bot.stamina < bot.kick_cost() + B.OVERHEAT:
-				return false
+				return "Не хватает стамины на лоу-кик с запасом от перегрева."
 		elif action == Action.KICK:
-			if (
-				distance < B.KICK_MIN
-				or distance > B.KICK_RANGE
-				or bot.stamina < bot.kick_cost() + B.OVERHEAT
-				or not bot.can_kick()
-			):
-				return false
+			if distance < B.KICK_MIN or distance > B.KICK_RANGE:
+				return (
+					"Для удара ногой нужно %.0f–%.0f см." % [B.KICK_MIN * 100, B.KICK_RANGE * 100]
+				)
+			if bot.stamina < bot.kick_cost() + B.OVERHEAT:
+				return (
+					"На удар ногой с запасом нужно %.1f%% стамины." % (bot.kick_cost() + B.OVERHEAT)
+				)
+			if not bot.can_kick():
+				return "Для удара ногой нужны две рабочие ноги и опора на заднюю стопу."
 		elif action in RUNS:
 			if not bot.mobile() or distance < B.RUN_START or distance > B.RUN_RANGE:
-				return false
+				return (
+					"Для разбега нужны рабочие ноги и дистанция %.0f–%.0f см."
+					% [B.RUN_START * 100, B.RUN_RANGE * 100]
+				)
 			if action == Action.RAM and not bot.working(&"ArmR"):
-				return false
+				return "Для тарана нужно рабочее правое плечо."
 			var cost := B.HEAD_COST
 			if action == Action.RUSH:
 				cost = minf(
@@ -952,7 +968,7 @@ func can_execute(action: int, bot: Rig, foe: Rig, distance: float, can_strike: b
 					bot.attack_cost("L") if bot.working(&"ArmL") else INF
 				)
 			if bot.stamina < cost + B.RUN_COST + B.OVERHEAT:
-				return false
+				return "Не хватает стамины на разбег и удар с запасом от перегрева."
 		elif action == Action.HEADBUTT:
 			if (
 				not bot.mobile()
@@ -960,43 +976,50 @@ func can_execute(action: int, bot: Rig, foe: Rig, distance: float, can_strike: b
 				or distance < .55
 				or bot.stamina < B.HEAD_COST + B.OVERHEAT
 			):
-				return false
+				return "Для удара головой нужны рабочие ноги, близкая цель и запас стамины."
 		elif distance > B.ATTACK_DISTANCE or distance < B.RETREAT_DISTANCE:
-			return false
+			return (
+				"Нужна дистанция %.0f–%.0f см."
+				% [B.RETREAT_DISTANCE * 100, B.ATTACK_DISTANCE * 100]
+			)
 		if action == Action.HEADBUTT and bot.hp.Head < bot.capacity.Head * B.MIN_HEAD_RATIO:
-			return false
+			return "Повреждена голова. Удар головой заблокирован."
 		if action == Action.RETREAT and (distance > B.WITHDRAW_RANGE or at_ropes(bot)):
-			return false
+			return "Недостаточно места для прямого на отходе или цель далеко."
 		if action == Action.COUNTER and not matches(Sensor.RETURNING, bot, foe, distance):
-			return false
+			return "Окно контратаки закрыто. Дождитесь возврата руки врага."
 		if action in [Action.JAB, Action.CROSS]:
 			var side := "R" if action == Action.JAB else "L"
-			if not bot.working("Arm" + side) or bot.stamina < bot.attack_cost(side):
-				return false
+			if not bot.working("Arm" + side):
+				return "Правая рука недоступна." if side == "R" else "Левая рука недоступна."
+			if bot.stamina < bot.attack_cost(side):
+				return "На удар нужно %.1f%% стамины." % bot.attack_cost(side)
 	match action:
 		Action.BLOCK, Action.COVER_HIGH, Action.COVER_LOW:
-			if not bot.can_guard() or distance > B.CHIP_THREAT_RANGE:
-				return false
+			if not bot.can_guard():
+				return "Робот не может закрыться. Проверь перегрев, равновесие и приводы рук."
+			if distance > B.CHIP_THREAT_RANGE:
+				return "Блок доступен с дистанции до %.0f см." % (B.CHIP_THREAT_RANGE * 100)
 		Action.SLIP:
 			if (
 				not bot.can_evade()
 				or not matches(Sensor.HIGH, bot, foe, distance)
 				or foe.extension > .64
 			):
-				return false
+				return "Нужен ранний замах в голову и готовность к уклону."
 		Action.LEFT, Action.RIGHT:
 			if distance > B.CHIP_BACKSTEP_RANGE:
-				return false
+				return "Слишком далеко для обхода."
 		Action.BACK:
 			if distance >= B.CHIP_BACKSTEP_RANGE:
-				return false
+				return "Слишком далеко для шага назад."
 		Action.CLOSE:
 			if distance <= B.ATTACK_DISTANCE:
-				return false
+				return "Цель уже в зоне удара."
 		Action.REST:
 			if bot.stamina >= style.resume_at(B.RESUME_STAMINA):
-				return false
-	return true
+				return "Стамина уже восстановилась до порога стиля."
+	return ""
 
 
 static func valid_index(value: Variant, size: int) -> bool:

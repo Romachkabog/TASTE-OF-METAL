@@ -90,6 +90,8 @@ func opening_hand(fallback: String) -> String:
 func stop(bot: Rig) -> void:
 	combo.stop("Бой остановлен")
 	cpu.samples.fill(false)
+	if cpu.trace:
+		cpu.trace.latest.clear()
 	entry = -1
 	defended = false
 	bot.running = false
@@ -480,7 +482,10 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 				if wait_time > 0. or combo.elapsed < 1.25:
 					return
 			if program.can_execute(move, bot, other, distance, ready):
-				perform(bot, other, distance, source, combo.advance())
+				combo.advance()
+				if cpu.trace:
+					cpu.trace.record(self, bot, other, distance, ready, source, true)
+				perform(bot, other, distance, source, move)
 				return
 			if ready and bot.mobile() and combo.may_close(move, distance):
 				advance(bot, distance)
@@ -488,6 +493,8 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 			combo.stop("Недоступно · " + Program.ACTIONS[move])
 			if index == source:
 				return
+	if cpu.trace:
+		cpu.trace.record(self, bot, other, distance, ready, index)
 	if index >= 0:
 		var row: Dictionary = program.slots[index]
 		activations[index] += 1

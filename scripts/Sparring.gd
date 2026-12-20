@@ -68,6 +68,10 @@ var leave_button: Button
 const Broadcast = preload("res://scripts/FightCamera.gd")
 var broadcast := Broadcast.new()
 var match_paused := false
+var mechanic := preload("res://scripts/MechanicPanel.gd").new()
+var mechanic_button: Button
+var resume_after_review := false
+var restore_hidden_hud := false
 var hud: CanvasLayer
 var pause_button: Button
 var camera_button: Button
@@ -271,6 +275,8 @@ func start_brains() -> void:
 				bots[i].modules
 			)
 		)
+		if training:
+			brains[i].cpu.trace = Brain.Scheduler.Log.new()
 		if not history.is_empty():
 			brains[i].program.memory = history[-1][i].program.memory
 			brains[i].program.memory.new_round()
@@ -476,6 +482,8 @@ func _physics_process(dt: float) -> void:
 		stats_button.show()
 	for i in 2:
 		if judge.phase == Phase.FIGHT:
+			if brains[i].cpu.trace:
+				brains[i].cpu.trace.remaining = judge.remaining
 			brains[i].decide(bots[i], bots[1 - i], dt)
 		elif judge.phase in [Phase.COUNT, Phase.RECOVERY]:
 			brains[i].step_aside(bots[i], bots[1 - i])
@@ -664,6 +672,8 @@ func build_controls() -> void:
 	pause_button.custom_minimum_size.x = 173
 	camera_button = action(keys, "", switch_camera)
 	camera_button.custom_minimum_size.x = 218
+	mechanic_button = action(keys, "[M] Механик", review)
+	mechanic_button.hide()
 	leave_button = action(keys, "[R] Прервать бой", leave_bout)
 	for item in [garage_button, editor_button, start_button, leave_button, stats_button]:
 		item.custom_minimum_size.x = 158
@@ -682,6 +692,8 @@ func build_controls() -> void:
 	layer.add_child(garage)
 	garage.cancelled.connect(close_garage)
 	garage.applied.connect(apply_garage)
+	layer.add_child(mechanic)
+	mechanic.closed.connect(close_review)
 	var theater := CanvasLayer.new()
 	theater.layer = 3
 	add_child(theater)
@@ -818,7 +830,32 @@ func toggle_stats() -> void:
 		scorecard.visible = not scorecard.visible
 
 
+func review() -> void:
+	if not training or not can_pause() or judge.phase == Phase.INTRO or mechanic.visible:
+		return
+	resume_after_review = not match_paused
+	restore_hidden_hud = not hud.visible
+	if resume_after_review:
+		toggle_pause()
+	hud.show()
+	mechanic.open(brains, names)
+
+
+func close_review() -> void:
+	mechanic.dismiss()
+	if resume_after_review:
+		toggle_pause()
+	elif restore_hidden_hud:
+		hud.hide()
+
+
 func _input(event: InputEvent) -> void:
+	if mechanic.visible:
+		if event is InputEventKey:
+			if event.pressed and not event.echo:
+				mechanic.handle(event.physical_keycode if event.physical_keycode else event.keycode)
+			get_viewport().set_input_as_handled()
+		return
 	if service.visible:
 		if event is InputEventKey:
 			if event.pressed and not event.echo:
@@ -879,6 +916,9 @@ func _input(event: InputEvent) -> void:
 			leave_bout()
 			if key != KEY_ESCAPE:
 				menu.handle(key, event.shift_pressed)
+			get_viewport().set_input_as_handled()
+		elif key == KEY_M and training and can_pause():
+			review()
 			get_viewport().set_input_as_handled()
 		elif key == KEY_H and match_paused:
 			hud.visible = not hud.visible
@@ -1098,6 +1138,7 @@ func update_board() -> void:
 		% ["ДОК 07" if dock.visible else "ЦЕХ", judge.round_number, judge.round_limit]
 	)
 	pause_button.visible = can_pause()
+	mechanic_button.visible = training and can_pause() and judge.phase != Phase.INTRO
 	pause_button.text = "[Пробел] Продолжить" if match_paused else "[Пробел] Пауза"
 	camera_button.visible = (setup_allowed() and not scorecard.visible) or can_pause()
 	camera_button.text = "[Tab] " + broadcast.title(names)

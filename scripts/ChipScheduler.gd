@@ -4,6 +4,8 @@ const Program = preload("res://scripts/ChipProgram.gd")
 const Rig = Program.Rig
 const B = Program.B
 
+const Log = preload("res://scripts/DecisionLog.gd")
+var trace: Log
 var program: Program
 var clock: int
 var active: Array[int] = []
@@ -67,6 +69,8 @@ func earlier(a: int, b: int) -> bool:
 # their queue positions, CPU credits and all action cooldowns across states.
 func activate(index: int) -> void:
 	samples[index] = false
+	if trace:
+		trace.latest.erase(index)
 	var target: int = program.slots[index].next_state
 	if not target or target == program.current_state:
 		return
@@ -77,6 +81,8 @@ func activate(index: int) -> void:
 				pending.erase(i)
 				queued[i] = 0
 			samples[i] = false
+			if trace:
+				trace.latest.erase(i)
 			due[i] = now
 
 
@@ -108,7 +114,10 @@ func tick(bot: Rig, foe: Rig, distance: float, dt: float, timers: Array) -> void
 		pending.pop_front()
 		queued[i] = 0
 		var slot: Dictionary = program.slots[i]
-		samples[i] = program.triggered(slot, bot, foe, distance)
+		var receipt: Variant = {} if trace else null
+		samples[i] = program.triggered(slot, bot, foe, distance, receipt)
+		if trace:
+			trace.sample(i, program, bot, distance, receipt, now, now - due[i])
 		var work := hit_cost[i] if samples[i] else miss_cost[i]
 		credits -= work
 		spent += work
@@ -116,6 +125,8 @@ func tick(bot: Rig, foe: Rig, distance: float, dt: float, timers: Array) -> void
 		checks[i] += 1
 		wait_sum += now - due[i]
 		due[i] = now + slot.poll_ms * .001
+	if trace:
+		trace.at = now
 	now += dt
 	elapsed += dt
 	if elapsed + .000001 >= B.CPU_WINDOW:
