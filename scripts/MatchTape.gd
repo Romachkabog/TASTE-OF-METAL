@@ -31,6 +31,12 @@ var rotations := PackedVector4Array()
 const ZONES := [&"Head", &"Torso", &"ArmL", &"ArmR", &"LegL", &"LegR"]
 const STRIDE := 9
 var telemetry := PackedFloat32Array()
+# Six peak wear values followed by a drive fault / thermal cutout bit mask.
+# Snapshots share the telemetry clock, including cuts, pauses and the final frame.
+const SURFACE_STRIDE := 7
+const HOT := 1 << 6
+var surfaces := PackedByteArray()
+var dents := {}
 var fighters := []
 var board := PackedVector4Array()
 var counts := PackedInt32Array()
@@ -82,8 +88,16 @@ func capture(judge, final := false) -> void:
 		return
 	ring_frames.append(hardware.snapshot() if hardware else {})
 	for bot in fighters:
-		for zone in ZONES:
+		var flags := HOT if bot.overheated else 0
+		for i in ZONES.size():
+			var zone: StringName = ZONES[i]
 			telemetry.append(bot.hp[zone])
+			if bot.faults.has(zone):
+				flags |= 1 << i
+			var previous := surfaces.size() - 2 * SURFACE_STRIDE
+			var peak := surfaces[previous] if previous >= 0 else 0
+			surfaces.append(maxi(peak, roundi(bot.wear(zone) * 255.)))
+		surfaces.append(flags)
 		telemetry.append(bot.stamina)
 		telemetry.append(bot.cpu_heat)
 		telemetry.append(bot.round_damage)
@@ -124,9 +138,23 @@ func mark(title: String, weight: float) -> void:
 		)
 
 
+# Retain the first damaging contact per physical link in its own coordinates.
+# The same mark follows it after detachment and survives a round rebuild.
+func imprint(link: RigidBody3D, point: Vector3) -> void:
+	if not link:
+		return
+	var index := tracks.find(link)
+	if index >= 0 and not dents.has(index):
+		dents[index] = {"at": board.size(), "local": link.to_local(point)}
+
+
 func impact(hit, title: String, severed: bool) -> void:
 	if not recording:
 		return
+	if hit.damage > 0:
+		imprint(hit.receiver, hit.impact)
+	if hit.recoil_damage > 0:
+		imprint(hit.source, hit.impact)
 	hits.append({"at": board.size(), "power": hit.impulse, "point": hit.impact})
 	var weight := clampf(hit.impulse, 0, 100) + minf(50, hit.damage)
 	mark(title, 220. if severed else (weight * .15 if hit.blocked else weight))

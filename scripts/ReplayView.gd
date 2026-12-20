@@ -18,6 +18,7 @@ var clock: Label
 var decision: Label
 var status: Label
 var points: Array[Label] = []
+var wear_view := preload("res://scripts/WearView.gd").new()
 var last_round := -1
 var opening_shot := Lens.TV
 
@@ -63,6 +64,8 @@ func build(stage, record: Tape) -> void:
 			shell.leg(
 				links["Thigh" + side], links["Shin" + side], links["Foot" + side], sign_z, width
 			)
+	add_child(wear_view)
+	wear_view.bind_links(tape, parts)
 	light = stage.flare.duplicate(0)
 	add_child(light)
 	for original in stage.sparks:
@@ -108,6 +111,7 @@ func banner(rect: Rect2, title: String, px: int, ink: Color) -> Label:
 
 func draw_frame(frame: float, dt: float, cut := false, hold := false) -> void:
 	tape.pose(parts, frame)
+	wear_view.display(int(frame))
 	var info := tape.board[int(frame)]
 	var count := tape.counts[int(frame)]
 	var a := parts[0].position

@@ -14,6 +14,7 @@ const Walk = preload("res://scripts/CornerWalk.gd")
 const Tape = preload("res://scripts/MatchTape.gd")
 const Replay = preload("res://scripts/ReplayPanel.gd")
 var tape := Tape.new()
+var wear_view := preload("res://scripts/WearView.gd").new()
 const Collision = preload("res://scripts/CollisionDamage.gd")
 var collisions := Collision.new()
 var replay := Replay.new()
@@ -126,6 +127,7 @@ func build_ring() -> void:
 	add_child(dock)
 	add_child(ring_physics)
 	add_child(ring_view)
+	add_child(wear_view)
 	for part in original:
 		part.hide()
 
@@ -211,6 +213,7 @@ func prepare() -> void:
 
 
 func reset_ring(plans: Array = []) -> void:
+	wear_view.clear()
 	walk = null
 	collisions = Collision.new()
 	ring_physics.reset()
@@ -244,6 +247,7 @@ func start_bout(bout_seed: int) -> void:
 	prepare()
 	match_seed = bout_seed
 	tape.begin(self)
+	wear_view.bind_links(tape, tape.tracks)
 	start_brains()
 	judge.start()
 
@@ -314,6 +318,7 @@ func advance_round() -> void:
 	judge.next_round()
 	if tape.recording:
 		tape.bind_round(bots)
+		wear_view.bind_links(tape, tape.tracks)
 	start_brains()
 	refresh_programs()
 	keys.show()
@@ -1052,6 +1057,8 @@ func update_board() -> void:
 func _process(dt: float) -> void:
 	if (menu and menu.visible) or service.visible or replay.visible or judge.phase == Phase.CORNER:
 		return
+	if not tape.board.is_empty() and tape.board.size() > tape.rounds[-1]:
+		wear_view.display(tape.board.size() - 1)
 	update_sparks()
 	update_panel(0)
 	update_panel(1)
