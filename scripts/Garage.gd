@@ -288,7 +288,7 @@ func refresh() -> void:
 		"%s кг" % str(kit.kg(Kit.HEAD)),
 		"Рама и таз",
 		"Привод %d%%" % roundi(100 * kit.speed(part)),
-		"Разгон %.2f с" % kit.duration(right),
+		"Разгон %.2f с" % kit.duration(right, int(not pair[selected].make_chip().stance.left)),
 		"Привод %d%%" % roundi(100 * kit.speed(part)),
 		"Опора %d%%" % roundi(100 * pow(kit.boot(right), 2))
 	][Kit.TYPE[part]]

@@ -236,7 +236,12 @@ func reset_ring(plans: Array = []) -> void:
 	for i in 2:
 		var robot := bots[i]
 		robot.position = Vector3((i - 0.5) * B.OPENING_DISTANCE, 0, 0)
-		robot.reset(builds[i], plans[i].health if not plans.is_empty() else {}, profiles[i].kit)
+		robot.reset(
+			builds[i],
+			plans[i].health if not plans.is_empty() else {},
+			profiles[i].kit,
+			profiles[i].make_chip(installed[i]).stance
+		)
 		robot.modules = (plans[i].modules if not plans.is_empty() else profiles[i].modules).copy()
 		if not plans.is_empty():
 			robot.faults = plans[i].faults.duplicate()
@@ -893,7 +898,9 @@ func _input(event: InputEvent) -> void:
 			and event.physical_keycode == KEY_ESCAPE
 		):
 			var section = garage if garage.visible else editor
-			if editor.visible and editor.coach.visible:
+			if editor.visible and editor.stances.visible:
+				editor.stances.hide()
+			elif editor.visible and editor.coach.visible:
 				editor.coach.hide()
 			elif editor.visible and editor.series.visible:
 				editor.series.hide()
@@ -1071,7 +1078,8 @@ func update_panel(i: int) -> void:
 			):
 				board.telemetry.tooltip_text = cpu.report() + "\n\n" + ai.program.readout.report()
 				board.chip.tooltip_text = (
-					"Состояние   "
+					bot.boxing.describe(bot.lead_hand)
+					+ "\nСостояние   "
 					+ ai.program.state_label(ai.program.current_state)
 					+ "\n"
 					+ cpu.report()
@@ -1121,7 +1129,7 @@ func update_panel(i: int) -> void:
 	elif bot.running:
 		board.state.text = "Сближение   %d%%" % bot.stamina
 	elif bot.attacking and not bot.overheated:
-		var title := Rig.Punch.title(bot.technique, bot.hand, bot.low_target)
+		var title := Rig.Punch.title(bot.technique, bot.hand, bot.low_target, bot.lead_hand)
 		board.state.text = "%s   %d%%" % [title, bot.stamina]
 	board.panel.visible = training
 	var final := judge.phase == Phase.FINISHED

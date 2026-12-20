@@ -26,6 +26,7 @@ var resting := false
 var strikes := 0
 var blocks := 0
 var next_hand := "R"
+var last_lead := ""
 var reaction := 0.0
 var clear_time := 0.0
 var exit_time := 0.0
@@ -295,6 +296,10 @@ func burst(bot: Rig, action: int) -> bool:
 
 
 func decide(bot: Rig, other: Rig, dt: float) -> void:
+	if last_lead != bot.lead_hand:
+		if last_lead != "" or bot.lead_hand != "R":
+			next_hand = opening_hand(bot.lead_hand)
+		last_lead = bot.lead_hand
 	combo.update(bot, other, dt, entry >= 0)
 	for i in timers.size():
 		if timers[i] > 0.:
@@ -611,7 +616,9 @@ func advance(bot: Rig, distance: float) -> void:
 
 # Choose the mechanical path independently of the chip's target. Keep a second
 # shot compact at close range and use the lead foot to bridge a long entry.
-func choose_technique(target: int, side: String, distance: float, high: bool, low: bool) -> int:
+func choose_technique(
+	target: int, side: String, distance: float, high: bool, low: bool, front := "R"
+) -> int:
 	match target:
 		Action.LARIAT:
 			return Punch.LARIAT
@@ -634,7 +641,7 @@ func choose_technique(target: int, side: String, distance: float, high: bool, lo
 		Action.RAM:
 			return Punch.RAM
 		Action.COUNTER:
-			return Punch.STEP_JAB if side == "R" and distance > 1.02 else Punch.STRAIGHT
+			return Punch.STEP_JAB if side == front and distance > 1.02 else Punch.STRAIGHT
 		Action.JAB:
 			return Punch.STEP_JAB if distance > 1.025 else Punch.STRAIGHT
 		Action.CROSS:
@@ -651,7 +658,7 @@ func choose_technique(target: int, side: String, distance: float, high: bool, lo
 			return Punch.OVERHAND
 	if low:
 		return Punch.STRAIGHT
-	if side == "R" and distance > 1.025 and previous_technique != Punch.STEP_JAB:
+	if side == front and distance > 1.025 and previous_technique != Punch.STEP_JAB:
 		return Punch.STEP_JAB
 	var roll := rng.randf()
 	if distance < 1.04:
@@ -691,11 +698,12 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		target == Action.RETREAT
 		or (target == Action.COUNTER and (last_aim_high or bot.stamina < 55.))
 	):
-		side = "R" if bot.working(&"ArmR") else "L"
+		side = bot.lead_hand
+	side = program.stance.hand_for(target, bot.lead_hand, side)
 	if target == Action.RUSH and bot.attack_cost(side) > bot.stamina - B.OVERHEAT:
 		side = "R" if side == "L" else "L"
 	if target in [Action.JAB, Action.CROSS]:
-		side = "R" if target == Action.JAB else "L"
+		side = bot.lead_hand if target == Action.JAB else Program.Stance.other(bot.lead_hand)
 		if not bot.working("Arm" + side) or bot.stamina < bot.attack_cost(side):
 			return
 	if not bot.working("Arm" + side):
@@ -743,7 +751,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		if bot.outcome == Rig.Outcome.BLOCKED and not other.guarding:
 			low = false
 			high = not last_aim_high
-			if high and side == "L":
+			if high and side != bot.lead_hand:
 				target = Action.CROSS
 		# Prefer a damaged exposed area over the random change of level.
 		if other.guarding and not other.high_guard:
@@ -778,9 +786,9 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		mark = other.get_node("ThighR" if program.readout.integrity.LegR > 0 else "ThighL")
 	var gap := other.pelvis.global_position - bot.pelvis.global_position
 	var distance := gap.slide(Vector3.UP).length()
-	var kind := choose_technique(target, side, distance, high, low)
+	var kind := choose_technique(target, side, distance, high, low, bot.lead_hand)
 	if range_finder:
-		kind = Punch.STEP_JAB if side == "R" and distance > .98 else Punch.STRAIGHT
+		kind = Punch.STEP_JAB if side == bot.lead_hand and distance > .98 else Punch.STRAIGHT
 	# A high counter in the pocket can finish outside the return line.
 	if (
 		target == Action.COUNTER

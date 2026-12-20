@@ -195,9 +195,9 @@ func strike_cost(right: int) -> float:
 	return 15.0 + kg(ARM_L + right) * 0.45 + kg(FIST_L + right) * 0.95
 
 
-func duration(right: int) -> float:
+func duration(right: int, lead := 1) -> float:
 	var extension: float = (0.157 + kg(FIST_L + right) * 0.009) / speed(ARM_L + right)
-	return extension * (0.84 if right == 1 else 1.03)
+	return extension * (0.84 if right == lead else 1.03)
 
 
 func pace() -> float:

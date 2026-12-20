@@ -43,7 +43,7 @@ static func charge(kind: int) -> bool:
 	return kind in [HEADBUTT, RAM]
 
 
-static func title(kind: int, side: String, low: bool) -> String:
+static func title(kind: int, side: String, low: bool, front := "R") -> String:
 	if low:
 		return "По опорам"
 	match kind:
@@ -77,7 +77,7 @@ static func title(kind: int, side: String, low: bool) -> String:
 			return "Лоу-кик"
 		FLYING_KICK:
 			return "Прыжковый удар"
-	return "Джеб" if side == "R" else "Кросс"
+	return "Джеб" if side == front else "Кросс"
 
 
 static func draw(kind: int, lead: bool) -> float:
@@ -190,12 +190,18 @@ static func pose(
 	load: float,
 	returning: bool,
 	chambered: float,
-	carry: float
+	carry: float,
+	base := Vector3.ZERO,
+	physical_side := 0.
 ) -> Vector4:
-	var side := 1. if lead else -1.
+	var side := physical_side if physical_side else (1. if lead else -1.)
 	var rest := .245 if lead else .06
 	var yaw := side * (-.09 if lead else -.07)
 	var guard := Vector4(rest, (2.46 if lead else 2.56) - rest, yaw, 0)
+	if base != Vector3.ZERO:
+		rest = base.x
+		yaw = base.z
+		guard = Vector4(rest, base.y - rest, yaw, 0)
 	var arc := sin(reach * PI)
 	var lift := PI * .5 + angle
 	if kind == LARIAT:

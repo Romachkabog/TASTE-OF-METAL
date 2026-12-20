@@ -145,7 +145,7 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 
 
 func limb_drive(attacker: Rig) -> float:
-	var factor := B.JAB_DRIVE if attacker.hand == "R" else B.CROSS_DRIVE
+	var factor := B.JAB_DRIVE if attacker.hand == attacker.lead_hand else B.CROSS_DRIVE
 	if (
 		attacker.technique
 		in [

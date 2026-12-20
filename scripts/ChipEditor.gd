@@ -9,6 +9,8 @@ var bench_button: Button
 var series_button: Button
 var series := preload("res://scripts/ComboPanel.gd").new()
 var coach := preload("res://scripts/CoachPanel.gd").new()
+var stances := preload("res://scripts/StancePanel.gd").new()
+var stance_button: Button
 var coach_tab: Button
 var gallery: Control
 var builder: Control
@@ -118,7 +120,10 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	label("ПЛАТА ТАКТИКИ", Rect2(104, 34, 295, 41), 24)
-	count_label = label("", Rect2(353, 38, 361, 34), 15, MINT)
+	count_label = label("", Rect2(335, 38, 228, 34), 14, MINT)
+	count_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	stance_button = button("Стойка", Rect2(572, 34, 146, 42), open_stance)
+	paint(stance_button, Color("#254947"), MINT)
 	tabs.append(button("ЯНТАРЬ", Rect2(728, 34, 155, 42), select_robot.bind(0)))
 	tabs.append(button("РУБИН", Rect2(891, 34, 155, 42), select_robot.bind(1)))
 	gallery_tab = button("Комплект", Rect2(53, 98, 107, 40), show_page.bind(false))
@@ -198,7 +203,24 @@ func _ready() -> void:
 	add_child(coach)
 	coach.applied.connect(apply_coach)
 	coach.hidden.connect(close_coach)
+	add_child(stances)
+	stances.hidden.connect(close_stance)
+	stances.accepted.connect(refresh)
 	hide()
+
+
+func open_stance() -> void:
+	reset_clear()
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	stances.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
+	stances.open(
+		selected_profile, Loadout.CUSTOM + design if builder.visible else selected_profile.choice
+	)
+
+
+func close_stance() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	stance_button.grab_focus()
 
 
 func open_coach() -> void:
@@ -335,7 +357,10 @@ func refresh_pack() -> void:
 			var load_value := selected_profile.make_chip(id).load_mhz(selected_profile.modules)
 			menu.add_item("%s    ·    %d МГц" % [selected_profile.display_chip(id), load_value])
 		menu.select(pack[i])
-		menu.tooltip_text = "Выбор уже взятого чипа поменяет чипы местами."
+		menu.tooltip_text = (
+			selected_profile.make_chip(pack[i]).stance.describe()
+			+ "\nВыбор уже взятого чипа поменяет чипы местами."
+		)
 		paint(menu, Color("#243b48"), tint if i == 0 else MINT)
 	for i in cards.size():
 		var pos := pack.find(i)
@@ -910,6 +935,8 @@ func refresh() -> void:
 		personal_tabs[i].tooltip_text = selected_profile.display_chip(Loadout.CUSTOM + i)
 	refresh_presets()
 	var view := program if builder.visible else selected_profile.make_chip()
+	stance_button.tooltip_text = view.stance.describe()
+	count_label.tooltip_text = count_label.text
 	var rack := selected_profile.modules
 	var load_value := view.load_mhz(rack)
 	var clock := selected_profile.cpu()
@@ -927,7 +954,7 @@ func refresh() -> void:
 	usage.add_theme_stylebox_override("fill", box(color))
 	if gallery.visible:
 		refresh_pack()
-		hint.text = "В бою работает один чип. Между раундами можно переключаться только внутри комплекта."
+		hint.text = "«Стойка» меняет позу стартового чипа. В перерыве доступны только чипы из комплекта."
 		return
 	refresh_inspector()
 	series_button.text = "◆ Комбинации" if program.slots[focused].combo else "Комбинации"

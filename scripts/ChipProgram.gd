@@ -107,6 +107,24 @@ const ATTACKS := [
 	Action.FLYING_KICK,
 	Action.CHECK_HOOK
 ]
+const Stance = preload("res://scripts/BoxingStance.gd")
+const HAND_MOVES := [
+	Action.ADAPT,
+	Action.HEAD,
+	Action.BODY,
+	Action.LEGS,
+	Action.HOOK,
+	Action.CHECK_HOOK,
+	Action.UPPERCUT,
+	Action.OVERHAND,
+	Action.RIBS,
+	Action.COUNTER,
+	Action.RETREAT,
+	Action.RUSH,
+	Action.LARIAT,
+	Action.SUPERMAN
+]
+var stance := Stance.new()
 const JUMPS := [Action.SUPERMAN, Action.KNEE, Action.FLYING_KICK]
 const LEGS := [Action.KICK, Action.LOW_KICK, Action.KNEE, Action.FLYING_KICK]
 const BURSTS := [Action.DASH, Action.BOUNCE, Action.CUT]
@@ -216,8 +234,8 @@ const ACTIONS := [
 	"Хук в голову",
 	"Апперкот в голову",
 	"Оверхенд",
-	"Джеб правой",
-	"Кросс левой",
+	"Джеб ведущей",
+	"Кросс задней",
 	"Апперкот в корпус",
 	"Высокий блок",
 	"Низкий блок",
@@ -594,6 +612,7 @@ func data() -> Dictionary:
 		result.coach = coach.duplicate(true)
 	if combos.any(func(plan): return not plan.is_empty()):
 		result.combos = combos.duplicate(true)
+	result.stance = stance.data()
 	result.states = names.duplicate()
 	result.start_state = start_state
 	result.muted = muted
@@ -645,6 +664,8 @@ static func from_data(raw: Variant) -> ChipProgram:
 	var chip := decode(raw.rules, raw.get("combos", []))
 	if not chip or not chip.style.restore(raw.get("style")):
 		return null
+	if raw.has("stance") and not chip.stance.restore(raw.stance, HAND_MOVES):
+		return null
 	var labels: Variant = raw.get("states", STATES)
 	if (
 		not labels is Array
@@ -673,6 +694,7 @@ func copy() -> ChipProgram:
 	var other := new()
 	other.slots = slots.duplicate(true)
 	other.style.values = style.values.duplicate()
+	other.stance = stance.copy()
 	other.coach = coach.duplicate(true)
 	other.names = names.duplicate()
 	other.start_state = start_state
@@ -989,7 +1011,7 @@ func blocked_by(action: int, bot: Rig, foe: Rig, distance: float, can_strike: bo
 		if action == Action.COUNTER and not matches(Sensor.RETURNING, bot, foe, distance):
 			return "Окно контратаки закрыто. Дождитесь возврата руки врага."
 		if action in [Action.JAB, Action.CROSS]:
-			var side := "R" if action == Action.JAB else "L"
+			var side := bot.lead_hand if action == Action.JAB else Stance.other(bot.lead_hand)
 			if not bot.working("Arm" + side):
 				return "Правая рука недоступна." if side == "R" else "Левая рука недоступна."
 			if bot.stamina < bot.attack_cost(side):

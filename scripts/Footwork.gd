@@ -68,7 +68,8 @@ func tick(
 	right: bool,
 	left: bool,
 	running := false,
-	turn := 0.
+	turn := 0.,
+	split := 1.
 ) -> void:
 	sprint = move_toward(sprint, 1. if running else 0., dt * (5. if running else 4.))
 	compression = 0.
@@ -106,7 +107,7 @@ func tick(
 			return
 		if not (left or right) or lean > .37:
 			return
-		var side := 1 if goal.dot(Vector2(B.BOXING_STANCE, B.HIP_SPAN)) >= 0. else -1
+		var side := 1 if goal.dot(Vector2(B.BOXING_STANCE * split, B.HIP_SPAN)) >= 0. else -1
 		if next != 0 and (relaxed > 0. or not offset.is_zero_approx() or not moving):
 			side = next
 		if not (left if side == 1 else right):

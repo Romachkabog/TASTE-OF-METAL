@@ -33,6 +33,12 @@ enum Phase { STANDING, FALLING, DOWN, RISING, RECOVERED }
 @export var opponent := false
 var high_target := false
 var low_target := false
+const Stance = preload("res://scripts/BoxingStance.gd")
+var boxing := Stance.new()
+var lead_hand := "R"
+var lead_mix := 1.
+var foot_split := 1.
+var pose_weight := 0.
 var guarding := false
 var high_guard := true
 var shoulders := {}
@@ -286,11 +292,11 @@ func rope_tuck(side: String) -> float:
 func drive_waist(reach: float) -> void:
 	var twist := B.TWIST * reach - 0.105 * windup
 	if kit:
-		twist = Punch.twist(technique, hand == "R", reach, windup)
+		twist = Punch.twist(technique, hand == lead_hand, reach, windup)
 		if power_stroke():
 			# The shoulder winds back during the draw, then comes through
 			# with the hip. Keep the short lead distinct from the rear cross.
-			twist += Punch.transfer(technique, hand == "R", reach, windup, hip_drive)
+			twist += Punch.transfer(technique, hand == lead_hand, reach, windup, hip_drive)
 		if attacking and technique == Punch.LARIAT:
 			twist += .36 * hip_drive + .12 * lariat_carry(reach)
 	elif low_target:
@@ -320,6 +326,9 @@ func drive_waist(reach: float) -> void:
 			roll += recoil_side * recoil_angle()
 	if kit and upright() and not attacking:
 		twist = (feet.twist + .33 * feet.slip) * (1 if hand == "R" else -1)
+	if kit and upright():
+		var roll_in := boxing.twist() * (2. * lead_mix - 1.) * pose_weight
+		twist += roll_in * (1 if hand == "R" else -1)
 	if upright() and shoulder_entry > 0.:
 		# Bring the right shoulder across the centre and keep the visor to its left.
 		twist = lerpf(twist, 1.12 * (1 if hand == "R" else -1), shoulder_entry)
@@ -589,7 +598,26 @@ func build_side(side: String, sign_z: float) -> void:
 		rear_foot = foot
 
 
-func reset(use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null) -> void:
+# Switch only between actions. A healthy arm must clear the threshold by
+# ten points before switching back, so repair pulses cannot cause oscillation.
+func update_lead() -> void:
+	if attacking or running or not upright():
+		return
+	var current := "Arm" + lead_hand
+	var alternate := "Arm" + Stance.other(lead_hand)
+	if not working(alternate):
+		return
+	var limit := boxing.switch_at
+	var current_hp: float = 100. * hp[current] / capacity[current]
+	var alt_hp: float = 100. * hp[alternate] / capacity[alternate]
+	var worn := limit > 0 and current_hp <= limit and alt_hp > limit
+	if not working(current) or worn or (lead_hand != boxing.preferred() and alt_hp >= limit + 10):
+		lead_hand = Stance.other(lead_hand)
+
+
+func reset(
+	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
+) -> void:
 	kit = (design.copy() if design else Kit.new(use_heavy)) if dueling else null
 	if not shell or dueling != (shell is FighterShell):
 		shell = FighterShell.new(opponent) if dueling else Shell.new(opponent)
@@ -691,6 +719,12 @@ func reset(use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null) -> 
 	standing_up = 0
 	peak_roll = 0
 	foot_x = 0
+	boxing = plan.copy() if plan else Stance.new()
+	lead_hand = boxing.preferred()
+	update_lead()
+	lead_mix = 1. if lead_hand == "R" else 0.
+	foot_split = 2. * lead_mix - 1.
+	pose_weight = 0.
 	aim(0)
 	var hip := Vector3(B.HIP_X, B.HIP_HEIGHT + B.ANKLE_Y, 0)
 	var lower := kit.kg(Kit.CORE) * 0.40 if kit else B.PELVIS_MASS
@@ -1319,9 +1353,9 @@ func stabilize() -> void:
 		if power_stroke() and not yielding and mobile() and Motion.supported(self):
 			# Load towards the striking side, then turn the hip ahead of the fist.
 			# Traction ends on contact. The torso can still follow the strike.
-			var lead := hand == "R"
+			var lead := hand == lead_hand
 			var pivot := extension + minf(hip_drive, 1. - extension) - .65 * windup
-			turn += (.104 if lead else -.158) * pivot
+			turn += (.104 if lead else .158) * pivot * (1 if hand == "R" else -1)
 			if release_time < 0. and stagger <= 0.:
 				var axis := pelvis.global_basis.x.slide(Vector3.UP).normalized()
 				var pressure := (
@@ -1372,17 +1406,29 @@ func lariat_carry(reach: float) -> float:
 
 # Aim from the moving shoulder. The plan drives joints, never the glove transform.
 func box_arm(side: String, reach: float) -> void:
-	# The right foot is forward, so the right glove leads.
-	var lead := side == "R"
-	var sign_z := 1.0 if lead else -1.0
-	var upper := 0.245 if lead else 0.06
-	var lower := 2.46 if lead else 2.56
-	var yaw := sign_z * (-0.09 if lead else -0.07)
+	var right := side == "R"
+	var lead := side == lead_hand
+	var sign_z := 1.0 if right else -1.0
+	var weight := lead_mix if right else 1. - lead_mix
+	var span := kit.shoulder_span()
+	var fist := kit.fist_width(int(right))
+	var base := boxing.arm(false, span, fist).lerp(boxing.arm(true, span, fist), weight)
+	base.z *= sign_z
+	var upper := base.x
+	var lower := base.y
+	var yaw := base.z
 	if guarding:
 		# High cover leaves the ribs open. Tucking both elbows exposes the visor.
-		upper = (1.34 if lead else 1.26) if high_guard else (0.09 if lead else -.045)
-		lower = 3.268 if high_guard else 1.95
-		yaw = sign_z * (.65 if high_guard else .585)
+		# Wide shoulders need a tighter elbow line to catch a charging shoulder.
+		# Extend the forearms a little so the gloves stay clear of the visor.
+		var broad := smoothstep(.32, .345, span)
+		upper = (.13 if lead else .07)
+		lower = 1.95
+		yaw = sign_z * .39
+		if high_guard:
+			upper = lerpf(1.46, 1.22, broad) if lead else lerpf(1.41, 1.16, broad)
+			lower = lerpf(3.03, 2.90, broad)
+			yaw = sign_z * lerpf(.337, .48, broad)
 	elif running or (attacking and Punch.charge(technique)) or (entry_guard > 0. and not attacking):
 		# Drive the elbow back opposite the lifted thigh. Keep the hinge in
 		# the sagittal plane instead of twisting the wrist around the chest.
@@ -1390,7 +1436,7 @@ func box_arm(side: String, reach: float) -> void:
 		# The rear elbow passes the ribs while the opposite fist rises to
 		# the cheek. The elbow opens on the backswing and folds on the return.
 		var pose := Punch.Clips.pose(Punch.Clips.ARM_SWING, .5 - .5 * pump)
-		if lead:
+		if right:
 			pose = pose.lerp(Vector3(-1.01, 1.42, .11), shoulder_entry)
 		else:
 			pose = pose.lerp(Vector3(.37, 2.85, -.84), shoulder_entry)
@@ -1403,8 +1449,8 @@ func box_arm(side: String, reach: float) -> void:
 		lower = lerpf(lower, pose.y, guard)
 		yaw = lerpf(yaw, sign_z * pose.z, guard)
 	elif kicking and technique == Punch.KNEE:
-		upper = -.32 if lead else .23
-		lower = 1.22 if lead else 2.74
+		upper = -.32 if right else .23
+		lower = 1.22 if right else 2.74
 		yaw = sign_z * -.25
 	elif kicking:
 		upper = .91
@@ -1427,10 +1473,10 @@ func box_arm(side: String, reach: float) -> void:
 			aim_yaw -= sign_z * .10
 		var angle := atan2(offset.y, horizontal) + pitch_bias
 		if technique == Punch.CHECK_HOOK:
-			aim_yaw += sign_z * maxf(0., kit.fist_width(int(lead)) - .167) * 3.5
+			aim_yaw += sign_z * maxf(0., kit.fist_width(int(right)) - .167) * 3.5
 		if technique == Punch.HOOK:
 			# A wide glove needs an earlier turn inside the outside shoulder.
-			aim_yaw += sign_z * maxf(0., kit.fist_width(int(lead)) - .167) * 7.5
+			aim_yaw += sign_z * maxf(0., kit.fist_width(int(right)) - .167) * 7.5
 		var pose := Punch.pose(
 			technique,
 			lead,
@@ -1442,7 +1488,9 @@ func box_arm(side: String, reach: float) -> void:
 			windup,
 			release_time >= 0.,
 			smoothstep(0., Punch.draw(technique, lead), strike_time),
-			lariat_carry(reach) if technique == Punch.LARIAT else 0.
+			lariat_carry(reach) if technique == Punch.LARIAT else 0.,
+			base,
+			sign_z
 		)
 		if release_time >= 0. and technique in Punch.CHAMBERED:
 			# A block can occur halfway along the arc. Blend from the actual
@@ -1455,7 +1503,7 @@ func box_arm(side: String, reach: float) -> void:
 	elif attacking:
 		var cover := maxf(reach, windup)
 		if technique in Punch.CHAMBERED and release_time < 0.:
-			cover = smoothstep(0., Punch.draw(technique, hand == "R"), strike_time)
+			cover = smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
 		if technique == Punch.RUSH:
 			cover = maxf(cover, 1. - smoothstep(.0, .32, strike_time))
 			upper = lerpf(upper, .53, cover)
@@ -1528,6 +1576,7 @@ func aim(reach: float) -> void:
 	)
 	if kit and upright():
 		targets["Torso"] += .12 * absf(feet.slip) - .058 * shoulder_drive
+		targets["Torso"] -= Stance.DIP[boxing.kind] * pose_weight
 		targets["Torso"] -= (0.078 + 0.065 * reach) * (1. - relaxed)
 		targets["Torso"] -= .032 * walk_load * (1. - feet.sprint)
 		if power_stroke():
@@ -1635,7 +1684,9 @@ func aim(reach: float) -> void:
 			targets["Arm" + side] = lerpf(targets["Arm" + side], .94, fold)
 			targets["Fore" + side] = lerpf(targets["Fore" + side], 2.96, fold)
 		# Unstagger the boxing stance so the boots can pass one another.
-		var stance := B.BOXING_STANCE * (1. - relaxed) if kit and upright() else B.STANCE
+		var stance := (
+			B.BOXING_STANCE * foot_split * (1. - relaxed) if kit and upright() else B.STANCE
+		)
 		var x := stance + advance if front else -stance
 		var height := (
 			B.HIP_HEIGHT
@@ -1666,6 +1717,7 @@ func aim(reach: float) -> void:
 			height -= .142 * step
 			sway[side] = (-.18 if front else .18) * step
 		if dueling and upright():
+			height -= Stance.DIP[boxing.kind] * pose_weight
 			var sign_z := 1 if front else -1
 			x += feet.ankle_x(sign_z, relaxed) - stance * feet.sprint * sign_z
 			x -= .047 * walk_load * (1. - feet.sprint)
@@ -1763,7 +1815,7 @@ func aim(reach: float) -> void:
 		elif attacking and technique == Punch.RUSH:
 			thrust = .094
 		elif power_stroke():
-			thrust = .103 if hand == "R" else .135
+			thrust = .103 if hand == lead_hand else .135
 		var dx := (
 			x
 			- (
@@ -1890,7 +1942,7 @@ func begin_attack(
 ) -> void:
 	reset_drive()
 	failure_time = -1.
-	var draw := Punch.draw(kind, side == "R")
+	var draw := Punch.draw(kind, side == lead_hand)
 	if not mobile() and (Punch.charge(kind) or kind == Punch.RUSH):
 		return
 	if motion.active or (Punch.jumping(kind) and not motion.available(self, true)):
@@ -2075,7 +2127,7 @@ func attack_motion(dt: float) -> float:
 		stride = 0.
 		remember(Outcome.MISSED)
 		return 0.
-	var draw_time := Punch.draw(technique, hand == "R") if kit else B.DRAW
+	var draw_time := Punch.draw(technique, hand == lead_hand) if kit else B.DRAW
 	# A head shot commits early in the wind-up. The neck can move
 	# faster than a fully extending arm can correct its aim.
 	var tracking := strike_time <= minf(draw_time, .100) if high_target else extension < .48
@@ -2101,9 +2153,9 @@ func attack_motion(dt: float) -> float:
 	var t := strike_time - draw_time - (0.24 if low_target else 0.0)
 	var duration := B.HEAVY_EXTENSION if heavy else B.EXTENSION
 	if kit:
-		duration = kit.duration(int(hand == "R"))
+		duration = kit.duration(int(hand == "R"), int(lead_hand == "R"))
 		if not low_target:
-			duration *= Punch.duration_scale(technique, hand == "R")
+			duration *= Punch.duration_scale(technique, hand == lead_hand)
 			# The descending hand has to clear the guard before the elbow
 			# opens. Light drives still need time to rotate around the shoulder.
 			if technique == Punch.OVERHAND:
@@ -2130,7 +2182,7 @@ func attack_motion(dt: float) -> float:
 		recoil()
 	if release_time >= 0:
 		var pull := strike_time - release_time
-		var back := (B.JAB_RETURN if hand == "R" else B.CROSS_RETURN) if kit else B.RETURN
+		var back := (B.JAB_RETURN if hand == lead_hand else B.CROSS_RETURN) if kit else B.RETURN
 		if kit and technique in [Punch.HOOK, Punch.OVERHAND, Punch.UPPERCUT, Punch.CHECK_HOOK]:
 			back = .34
 		if technique == Punch.LARIAT:
@@ -2203,6 +2255,16 @@ func _physics_process(dt: float) -> void:
 			release_contact()
 	brace_time_left = 0. if yielding else maxf(0., brace_time_left - dt)
 	if kit and upright():
+		update_lead()
+		var target_lead := 1. if lead_hand == "R" else 0.
+		lead_mix = move_toward(lead_mix, target_lead, dt * 4.)
+		# Change the split only as a foot is lifted. Keep a planted pair still.
+		if not attacking and feet.swing and feet.lift > .025:
+			foot_split = move_toward(foot_split, 2. * target_lead - 1., dt * 4.)
+		var neutral := not (running or attacking or evading or yielding or motion.active)
+		pose_weight = move_toward(
+			pose_weight, (1. - relaxed) if neutral and not guarding else 0., dt * 7.
+		)
 		if not mobile():
 			running = false
 			if motion.active:
@@ -2298,7 +2360,8 @@ func _physics_process(dt: float) -> void:
 				forward_foot.get_contact_count() > 0,
 				rear_foot.get_contact_count() > 0,
 				running and not short_entry,
-				0. if attacking else angle_difference(pelvis.rotation.y, heading)
+				0. if attacking else angle_difference(pelvis.rotation.y, heading),
+				foot_split
 			)
 		elif support_side() != 0:
 			hop.tick(self, dt, support_side(), turn)

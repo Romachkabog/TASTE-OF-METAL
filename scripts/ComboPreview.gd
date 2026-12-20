@@ -42,9 +42,8 @@ func _exit_tree() -> void:
 	restore_space()
 
 
-func build(profile, chip: P, plan: Dictionary, guard: bool) -> void:
+func build_stage() -> void:
 	start_space()
-	defend = guard
 	var mat := StaticBody3D.new()
 	mat.position.y = -.1
 	var shape := CollisionShape3D.new()
@@ -74,6 +73,11 @@ func build(profile, chip: P, plan: Dictionary, guard: bool) -> void:
 		light.light_energy = 1.6
 		light.light_color = Color("#ffe4c5") if i == 0 else Color("#81dfed")
 		add_child(light)
+
+
+func build(profile, chip: P, plan: Dictionary, guard: bool) -> void:
+	build_stage()
+	defend = guard
 	var move: int = plan.moves[0]
 	var gap := .98
 	if move in P.RUNS or move in [P.Action.DASH, P.Action.CLOSE]:
@@ -92,11 +96,14 @@ func build(profile, chip: P, plan: Dictionary, guard: bool) -> void:
 		bot.sparring = true
 		bot.position.x = gap * (.5 if bot.opponent else -.5)
 		add_child(bot)
-		bot.reset(false, {}, null if bot.opponent else profile.kit)
+		bot.reset(
+			false, {}, null if bot.opponent else profile.kit, null if bot.opponent else chip.stance
+		)
 	boxer.modules = profile.modules.copy()
 	# Isolate one sequence. The card's trigger and other rules are deliberately absent.
 	var test := P.new()
 	test.style.values = chip.style.values.duplicate()
+	test.stance = chip.stance.copy()
 	for row in test.slots:
 		row.enabled = false
 	test.slots[0] = P.rule(P.Sensor.ALWAYS, move, 100)

@@ -267,10 +267,19 @@ func refresh_chips(i: int) -> void:
 		)
 		chip.set_item_tooltip(
 			chip.item_count - 1,
-			Program.DESCRIPTIONS[id] if id < Loadout.CUSTOM else "%d правил" % option.active_count()
+			(
+				option.stance.describe()
+				+ "\n"
+				+ (
+					Program.DESCRIPTIONS[id]
+					if id < Loadout.CUSTOM
+					else "%d правил" % option.active_count()
+				)
+			)
 		)
 	chip.select(pack.find(plan.choice))
 	var program: Program = profiles[i].make_chip(plan.choice)
+	chip.tooltip_text = program.stance.describe()
 	var total := program.load_mhz(plan.modules)
 	var mhz: int = profiles[i].cpu()
 	var lag := roundi(program.delay(mhz, plan.modules) * 1000)

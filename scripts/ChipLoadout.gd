@@ -12,6 +12,7 @@ const PREVIOUS := "user://deadweight_chips_v2.json"
 const CUSTOM := 6
 
 const TOTAL := CUSTOM + 3
+var preset_stances := []
 var modules := Rack.new()
 var reserves := [2, 4]
 var designs: Array[Program] = []
@@ -30,6 +31,8 @@ var choice: int
 
 func _init(index := 0, design: Program = null) -> void:
 	choice = index
+	for i in CUSTOM:
+		preset_stances.append(Program.Stance.new())
 	designs = [design.copy() if design else Program.new(index), Program.new(1), Program.new(2)]
 	normalize()
 
@@ -67,6 +70,8 @@ func copy() -> ChipLoadout:
 	var profile := new(choice, custom)
 	profile.kit = kit.copy() if kit else null
 	profile.reserves = reserves.duplicate()
+	for i in CUSTOM:
+		profile.preset_stances[i] = preset_stances[i].copy()
 	profile.modules = Rack.decode(modules.slots, profile.kit)
 	for i in [1, 2]:
 		profile.designs[i] = designs[i].copy()
@@ -76,6 +81,7 @@ func copy() -> ChipLoadout:
 func data() -> Dictionary:
 	return {
 		"choice": choice,
+		"stances": preset_stances.map(func(item): return item.data()),
 		"custom": custom.data(),
 		"kit": kit.data() if kit else null,
 		"reserves": reserves,
@@ -106,6 +112,9 @@ static func decode(entry: Variant) -> ChipLoadout:
 		return null
 	var profile := new(int(entry.choice), design)
 	profile.kit = Kit.decode(entry.get("kit"))
+	if entry.get("stances") is Array and entry.stances.size() == CUSTOM:
+		for i in CUSTOM:
+			profile.preset_stances[i].restore(entry.stances[i], Program.HAND_MOVES)
 	profile.modules = Rack.decode(entry.get("modules"), profile.kit)
 	if not legacy:
 		for i in 2:
@@ -135,7 +144,11 @@ func display_chip(index: int) -> String:
 
 func make_chip(index := -1) -> Program:
 	var pick := choice if index < 0 else index
-	return designs[pick - CUSTOM].copy() if pick >= CUSTOM else Program.new(pick)
+	if pick >= CUSTOM:
+		return designs[pick - CUSTOM].copy()
+	var chip := Program.new(pick)
+	chip.stance = preset_stances[pick].copy()
+	return chip
 
 
 # Read legacy profiles in place. Writes always go to the current user directory.
