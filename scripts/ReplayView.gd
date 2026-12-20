@@ -138,6 +138,10 @@ func draw_frame(frame: float, dt: float, cut := false, hold := false) -> void:
 	status.text = "ПОВТОР"
 	if count > 0:
 		status.text = "НОКДАУН   %d / 10" % mini(10, count - 1)
+	elif count == Tape.ENTRY_STATUS:
+		status.text = "ВЫХОД"
+	elif count == Tape.VICTORY_STATUS:
+		status.text = "ПОБЕДА"
 	elif count == Tape.FALL_STATUS:
 		status.text = "ПАДЕНИЕ"
 	elif count == Tape.SAVE_STATUS:

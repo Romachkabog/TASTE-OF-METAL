@@ -47,6 +47,7 @@ func run():
 			await physics_frame
 		s.judge.finish(0, "Test")
 		s.show_decision()
+		s.skip_show()
 		var r = s.replay
 		r.play(false)
 		check(not r.analysis[0].visible, "Not cinematic")

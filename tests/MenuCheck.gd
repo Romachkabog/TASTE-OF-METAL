@@ -143,11 +143,12 @@ func bout() -> void:
 		"Recording setup"
 	)
 	var home_data := FileAccess.get_file_as_string(path)
-	for i in 2700:
+	# Include both introductions, the walk to the corners and the victory shot.
+	for i in 4300:
 		await physics_frame
 		if stage.service.visible:
 			press(KEY_SPACE)
-		if stage.judge.phase == Ref.Phase.FINISHED:
+		if stage.judge.phase == Ref.Phase.FINISHED and not stage.celebration:
 			break
 	check(stage.scorecard.visible and stage.replay.tape != null, "Missing result")
 	press(KEY_F)

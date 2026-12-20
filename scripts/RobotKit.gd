@@ -50,6 +50,8 @@ const RATE := [1.12, 1.18, 1.0, 1.06, 0.87, 0.92]
 const BOOT := [0.90, 0.87, 1.0, 0.98, 1.17, 1.13]
 var models: Array
 var title := ""
+var greeting := 0
+var celebration := 0
 
 
 func _init(top_heavy := false) -> void:
@@ -60,6 +62,8 @@ func copy() -> RobotKit:
 	var result := new()
 	result.models = models.duplicate()
 	result.title = title
+	result.greeting = greeting
+	result.celebration = celebration
 	return result
 
 
@@ -70,6 +74,15 @@ static func decode(data: Variant) -> RobotKit:
 	if not parts is Array or parts.size() != LABELS.size():
 		return null
 	var kit := new()
+	for key in ["greeting", "celebration"]:
+		var move: Variant = data.get(key, 0)
+		if (
+			(move is float or move is int)
+			and move >= 0
+			and move < preload("res://scripts/ShowMove.gd").COUNT
+			and move == floor(move)
+		):
+			kit.set(key, int(move))
 	kit.title = data.title.strip_edges().left(16)
 	for i in parts.size():
 		var id: Variant = parts[i]
@@ -85,7 +98,12 @@ static func decode(data: Variant) -> RobotKit:
 
 
 func data() -> Dictionary:
-	return {"title": title, "models": models.duplicate()}
+	return {
+		"greeting": greeting,
+		"celebration": celebration,
+		"title": title,
+		"models": models.duplicate()
+	}
 
 
 func kg(slot: int) -> float:

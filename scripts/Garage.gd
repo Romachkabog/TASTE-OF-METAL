@@ -24,6 +24,7 @@ var options: Array[Dictionary] = []
 var metrics: Array[Label] = []
 var rates: Array[Label] = []
 const SERIES_TINT := [Color("#f1b862"), Color("#74d0ff")]
+var presentation := preload("res://scripts/ShowPanel.gd").new()
 var preview := Preview.new()
 var callsign := LineEdit.new()
 var library := OptionButton.new()
@@ -92,13 +93,10 @@ func _ready() -> void:
 			else "Риск отказа за действие при полной прочности, слева и справа. С износом риск растёт."
 		)
 		rates.append(number)
-	var help := label(
-		"Вращение мышью    ·    Колесо — масштаб    ·    2× — сброс",
-		Rect2(304, 525, 449, 25),
-		13,
-		MUTED
-	)
+	var help := label("Мышь — поворот   ·   Колесо — масштаб", Rect2(304, 524, 264, 34), 13, MUTED)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var poses := button("Выход и победа", Rect2(573, 524, 178, 34), open_presentation)
+	paint(poses, Color("#1f4945"), MINT)
 	part_title = label("", Rect2(768, 94, 300, 31), 19, MINT)
 	for i in 2:
 		var col := label(["ЦЕХ", "ЛИГА"][i], Rect2(765 + i * 151, 127, 144, 22), 13, SERIES_TINT[i])
@@ -130,7 +128,15 @@ func _ready() -> void:
 	status = label("", Rect2(40, 625, 1014, 28), 14, MUTED)
 	module_button(Rect2(179, 31, 116, 38), open_modules)
 	add_modules(set_modules)
+	add_child(presentation)
+	presentation.hidden.connect(func(): focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED)
 	hide()
+
+
+func open_presentation() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	presentation.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
+	presentation.open(pair[selected], selected, kit.title if kit.title else DEFAULTS[selected])
 
 
 func open_modules() -> void:

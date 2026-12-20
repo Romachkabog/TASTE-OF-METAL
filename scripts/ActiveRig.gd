@@ -85,6 +85,7 @@ var on_back := false
 var stagger := 0.0
 var shock := 0.0
 var recoil_side := 0.
+var gesture := preload("res://scripts/ShowMove.gd").new()
 var relaxed := 0.0
 var hp := {}
 var capacity := {}
@@ -269,6 +270,10 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 	if running and joint != waist and joint != neck:
 		# Limit arm and leg reversals at heel strike, leaving gaze and waist free.
 		command = command.limit_length(14.)
+	if gesture.weight > 0. and joint.has_meta("arm_bind"):
+		# Jolt expects angular velocity in the rotating upper arm joint frame.
+		# Above the head, torso-space feedback would reverse the yaw correction.
+		command = (joint.get_meta("arm_bind") * relative.inverse() * command).limit_length(6.)
 	if kit and phase == Phase.RISING:
 		# Take up slack from the actual landing pose before loading the joints.
 		command = command.limit_length(4.6) * smoothstep(0., .34, phase_time)
@@ -330,6 +335,8 @@ func drive_waist(reach: float) -> void:
 	if kit and upright():
 		var roll_in := boxing.twist() * (2. * lead_mix - 1.) * pose_weight
 		twist += roll_in * (1 if hand == "R" else -1)
+	if gesture.weight > 0.:
+		twist = lerpf(twist, gesture.twist * (1 if hand == "R" else -1), gesture.weight)
 	if upright() and shoulder_entry > 0.:
 		# Bring the right shoulder across the centre and keep the visor to its left.
 		twist = lerpf(twist, 1.12 * (1 if hand == "R" else -1), shoulder_entry)
@@ -532,6 +539,7 @@ func build_arm(side: String, sign_z: float) -> void:
 			Vector3(.94 if kit else .35, 1.48 if kit else 1.3, 2.56 if dueling else 1.45)
 		)
 		shoulders[side] = joint
+		joint.set_meta("arm_bind", arm.basis)
 	else:
 		connect_parts(torso, arm, shoulder, -0.9, 2.4)
 	connect_parts(
@@ -630,6 +638,7 @@ func reset(
 	for part in get_children():
 		part.free()
 	motors.clear()
+	gesture.stop()
 	relaxed = 0.0
 	shoulders.clear()
 	leg_drives.clear()
@@ -1622,6 +1631,9 @@ func aim(reach: float) -> void:
 		targets["Torso"] += kick
 		targets["Head"] += kick * 1.65
 
+	if gesture.weight > 0.:
+		targets.Torso = lerpf(targets.Torso, gesture.chest, gesture.weight)
+		targets.Head = lerpf(targets.Head, gesture.nod, gesture.weight)
 	var progress := clampf(step_clock / B.STEP_TIME, 0, 1)
 	var advance := smoothstep(0, 1, progress) * step_length
 	for side in ["L", "R"]:
@@ -1658,6 +1670,8 @@ func aim(reach: float) -> void:
 			var swing := feet.offset.x * (-1. if front else 1.)
 			targets["Arm" + side] = lerpf(targets["Arm" + side], -0.18 + swing, relaxed)
 			targets["Fore" + side] = lerpf(targets["Fore" + side], 0.72 + swing, relaxed)
+		if gesture.weight > 0.:
+			gesture.arm(self, side)
 		if phase == Phase.RISING:
 			var brace := tuck if kit else tuck * smoothstep(0, 0.42, phase_time)
 			if rolling:
@@ -1719,7 +1733,7 @@ func aim(reach: float) -> void:
 			height -= .142 * step
 			sway[side] = (-.18 if front else .18) * step
 		if dueling and upright():
-			height -= Stance.DIP[boxing.kind] * pose_weight
+			height -= Stance.DIP[boxing.kind] * pose_weight + gesture.sink
 			var sign_z := 1 if front else -1
 			x += feet.ankle_x(sign_z, relaxed) - stance * feet.sprint * sign_z
 			x -= .047 * walk_load * (1. - feet.sprint)
@@ -1728,7 +1742,9 @@ func aim(reach: float) -> void:
 					height - absf(feet.slip) * B.DODGE_DROP,
 					minf(height, pelvis.position.y - B.ANKLE_Y - .032)
 				)
-			var lateral := feet.offset.y * sign_z + feet.transfer - feet.slip * B.DODGE_SHIFT
+			var lateral := (
+				feet.offset.y * sign_z + feet.transfer - feet.slip * B.DODGE_SHIFT + gesture.shift
+			)
 			if shoulder_entry > 0.:
 				# Load both knees under the pad. Keep the rear boot back and
 				# extend it into the drive without raising the head first.

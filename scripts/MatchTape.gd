@@ -18,6 +18,8 @@ const PARTS := [
 	"FootR"
 ]
 const WIDTH := 26
+const ENTRY_STATUS := -12
+const VICTORY_STATUS := -13
 const FALL_STATUS := -10
 const SAVE_STATUS := -11
 const Phase = preload("res://scripts/Referee.gd").Phase
@@ -116,7 +118,10 @@ func capture(judge, final := false) -> void:
 		Phase.COUNT:
 			status = 1 + floori(judge.elapsed)
 		Phase.INTRO:
-			status = -1 - ceili(judge.intro)
+			status = ENTRY_STATUS if judge.intro > 2. else -1 - ceili(judge.intro)
+		Phase.FINISHED:
+			if judge.winner >= 0:
+				status = VICTORY_STATUS
 		Phase.RECOVERY:
 			status = FALL_STATUS
 		Phase.RETURNING:

@@ -8,6 +8,13 @@ var duel: MatchMenu.Duel:
 	get:
 		return menu.duel if menu else null
 var swap_button: Button
+const Show = preload("res://scripts/ShowMove.gd")
+var skip_button: Button
+var celebration := false
+var show_time := 0.
+var subject := -1
+var camera_angle := 0.
+var cancel_shot := false
 
 const Program = preload("res://scripts/ChipProgram.gd")
 const Editor = preload("res://scripts/ChipEditor.gd")
@@ -199,6 +206,9 @@ func prepare() -> void:
 		return
 	if match_paused:
 		toggle_pause()
+	celebration = false
+	subject = -1
+	cancel_shot = false
 	replay.clear()
 	tape = Tape.new()
 	judge = Referee.new()
@@ -265,6 +275,9 @@ func start_bout(bout_seed: int) -> void:
 	wear_view.bind_links(tape, tape.tracks)
 	start_brains()
 	judge.start()
+	if with_menu:
+		judge.intro += 2. * Show.INTRO
+		track_show(0.)
 
 
 func start_brains() -> void:
@@ -301,12 +314,83 @@ func start_walk() -> void:
 
 
 func show_decision() -> void:
+	if sounds:
+		sounds.announce(judge.winner, names)
+	if with_menu and judge.winner >= 0 and bots[judge.winner].upright():
+		celebration = true
+		cancel_shot = false
+		show_time = -.42
+		track_show(0.)
+	else:
+		reveal_result()
+
+
+func reveal_result() -> void:
+	celebration = false
+	subject = -1
+	for bot in bots:
+		bot.gesture.stop()
 	scorecard.display(judge.records, names)
+	scorecard.modulate.a = 0.
+	scorecard.create_tween().tween_property(scorecard, "modulate:a", 1., .25)
+	stats_button.show()
 	if tape.recording:
 		tape.finish(judge)
 		replay.offer(tape)
-	if sounds:
-		sounds.announce(judge.winner, names)
+
+
+func track_show(dt: float) -> void:
+	var next := -1
+	var progress := 0.
+	if celebration:
+		show_time += dt
+		if show_time >= Show.WIN:
+			reveal_result()
+			return
+		next = judge.winner
+		progress = show_time / Show.WIN
+	elif judge.phase == Phase.INTRO and judge.intro > 2.:
+		var elapsed := 2. * Show.INTRO + 2. - judge.intro
+		next = 0 if elapsed < Show.INTRO else 1
+		progress = elapsed / Show.INTRO - next
+	if next != subject and next >= 0:
+		var axis := bots[next].pelvis.global_basis.x
+		camera_angle = atan2(axis.z, axis.x)
+	subject = next
+	for i in 2:
+		var bot := bots[i]
+		if subject == i:
+			var id := Show.COUNT + bot.kit.celebration if celebration else bot.kit.greeting
+			bot.gesture.sample(bot, id, progress)
+		else:
+			bot.gesture.stop()
+
+
+func skip_show() -> void:
+	if match_paused:
+		return
+	if celebration:
+		reveal_result()
+	elif subject >= 0 and judge.phase == Phase.INTRO:
+		judge.intro = 2.
+		track_show(0.)
+
+
+func portrait() -> void:
+	var bot := bots[subject]
+	var t := show_time / Show.WIN if celebration else (2. - judge.intro) / Show.INTRO + 2. - subject
+	# Keep the lens on the clear side of the opponent, with headroom for raised gloves.
+	var angle := camera_angle + (1. if subject == 0 else -1.) * (.92 - .31 * smoothstep(0., 1., t))
+	var focus := (
+		bot.pelvis.global_position.slide(Vector3.UP) + Vector3.UP * (1.20 if celebration else 1.16)
+	)
+	camera.fov = 43.
+	camera.position = (
+		focus
+		+ Vector3(cos(angle), 0, sin(angle)) * 4.39
+		+ Vector3.UP * (.37 - .51 * smoothstep(0., 1., t))
+	)
+	camera.look_at(focus)
 
 
 func finish_walk() -> void:
@@ -317,8 +401,7 @@ func finish_walk() -> void:
 	if judge.phase == Phase.FINISHED:
 		keys.show()
 		show_decision()
-		stats_button.show()
-		panel = scorecard
+		return
 	else:
 		corner.open(bots, installed, profiles, judge, duel.order if duel else [])
 		get_tree().paused = true
@@ -384,6 +467,8 @@ func _physics_process(dt: float) -> void:
 		tape.capture(judge)
 	flash = maxf(0, flash - dt)
 	last_time = maxf(0, last_time - dt)
+	if subject >= 0 or celebration or judge.phase == Phase.INTRO:
+		track_show(dt)
 	if judge.phase in [Phase.READY, Phase.FINISHED]:
 		return
 	if judge.phase == Phase.CORNER:
@@ -448,7 +533,7 @@ func _physics_process(dt: float) -> void:
 		if previous == Phase.INTRO:
 			if judge.phase == Phase.FIGHT:
 				ring_bell()
-			elif ceili(judge.intro) < intro_second:
+			elif intro_second <= 3 and ceili(judge.intro) < intro_second:
 				sounds.play(RingAudio.Cue.READY, -10, 1.12)
 		elif (
 			previous == Phase.COUNT
@@ -484,7 +569,6 @@ func _physics_process(dt: float) -> void:
 				)
 			)
 		show_decision()
-		stats_button.show()
 	for i in 2:
 		if judge.phase == Phase.FIGHT:
 			if brains[i].cpu.trace:
@@ -675,6 +759,8 @@ func build_controls() -> void:
 	swap_button.hide()
 	pause_button = action(keys, "[Пробел] Пауза", toggle_pause, true)
 	pause_button.custom_minimum_size.x = 173
+	skip_button = action(keys, "[Enter] Пропустить", skip_show, true)
+	skip_button.hide()
 	camera_button = action(keys, "", switch_camera)
 	camera_button.custom_minimum_size.x = 218
 	mechanic_button = action(keys, "[M] Механик", review)
@@ -874,6 +960,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if replay.file.visible:
 		return
+	if subject >= 0 and event is InputEventKey and event.pressed and not event.echo:
+		var show_key: Key = event.physical_keycode if event.physical_keycode else event.keycode
+		if show_key in [KEY_ENTER, KEY_KP_ENTER]:
+			skip_show()
+			get_viewport().set_input_as_handled()
+			return
+		if celebration and show_key in [KEY_F, KEY_M, KEY_L, KEY_X, KEY_SPACE, KEY_I]:
+			reveal_result()
 	if judge.phase == Phase.FINISHED and replay.tape and setup_allowed():
 		if event.is_pressed():
 			replay.cancel_auto()
@@ -908,6 +1002,8 @@ func _input(event: InputEvent) -> void:
 				editor.workbench.hide()
 			elif section.module_panel.visible:
 				section.module_panel.hide()
+			elif garage.visible and garage.presentation.visible:
+				garage.presentation.hide()
 			elif garage.visible:
 				close_garage()
 			else:
@@ -973,6 +1069,8 @@ func toggle_pause() -> void:
 func switch_camera(step := 1) -> void:
 	if not can_pause() and not setup_allowed():
 		return
+	if subject >= 0:
+		cancel_shot = true
 	broadcast.cycle(step)
 	camera_button.text = "[Tab] " + broadcast.title(names)
 
@@ -980,6 +1078,7 @@ func switch_camera(step := 1) -> void:
 func setup_allowed() -> bool:
 	return (
 		not replay.visible
+		and not celebration
 		and not garage.visible
 		and not editor.visible
 		and judge.phase in [Phase.READY, Phase.FINISHED]
@@ -1147,6 +1246,11 @@ func update_board() -> void:
 		"%s    /    РАУНД  %d ИЗ %d"
 		% ["ДОК 07" if dock.visible else "ЦЕХ", judge.round_number, judge.round_limit]
 	)
+	var showing := subject >= 0 and not match_paused
+	time_label.get_parent().visible = not showing
+	round_label.visible = not showing
+	callout.add_theme_font_size_override("font_size", 26 if showing else 19)
+	skip_button.visible = subject >= 0 and not match_paused
 	pause_button.visible = can_pause()
 	mechanic_button.visible = training and can_pause() and judge.phase != Phase.INTRO
 	pause_button.text = "[Пробел] Продолжить" if match_paused else "[Пробел] Пауза"
@@ -1176,7 +1280,12 @@ func update_board() -> void:
 			if judge.round_limit > 1:
 				result.text += "  ·  Перерыв %d с" % B.CORNER_SECONDS
 		Phase.INTRO:
-			callout.text = "До гонга   %d" % ceili(judge.intro)
+			if subject >= 0:
+				callout.text = names[subject]
+				callout.add_theme_color_override("font_color", GOLD if subject == 0 else RED)
+				result.text = Show.NAMES[bots[subject].kit.greeting]
+			else:
+				callout.text = "До гонга   %d" % ceili(judge.intro)
 		Phase.FIGHT:
 			callout.text = last_hit if training and last_time > 0 else "Бой"
 			if training and landed[0] + landed[1] > 0:
@@ -1217,6 +1326,13 @@ func update_board() -> void:
 			if judge.winner >= 0:
 				callout.add_theme_color_override("font_color", GOLD if judge.winner == 0 else RED)
 			result.text = judge.verdict + ("  ·  10 / 10" if judge.elapsed >= B.COUNT_LIMIT else "")
+			if celebration:
+				result.text = (
+					judge.verdict
+					+ "    ·    "
+					+ Show.NAMES[Show.COUNT + bots[subject].kit.celebration]
+				)
+				return
 			result.text += "    /    Попадания   %d  /  %d" % landed
 
 
@@ -1240,6 +1356,8 @@ func _process(dt: float) -> void:
 		judge.phase == Phase.COUNT,
 		judge.phase == Phase.RETURNING
 	)
+	if subject >= 0 and not cancel_shot and not match_paused:
+		portrait()
 	ring_view.display(ring_physics.snapshot())
 	show_background()
 	if match_paused:
