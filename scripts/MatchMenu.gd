@@ -13,6 +13,8 @@ var handoff := preload("res://scripts/PassScreen.gd").new()
 var solo := Roster.new()
 var exercises := preload("res://scripts/PracticePanel.gd").new()
 var practice_action: Button
+var compare: Button
+var paired := false
 var sandbox: Roster
 var task: Label
 var tip: Label
@@ -118,6 +120,8 @@ func build(stage) -> void:
 		format_controls.append(control("›", Rect2(x + 289, 504, 42, 40), adjust.bind(i, 1)))
 	back_action = control("‹   Меню    Esc", Rect2(40, 588, 161, 52), open_home)
 	random_action = control("Случайный соперник", Rect2(212, 588, 238, 52), shuffle_rival)
+	compare = control("", Rect2(464, 588, 249, 52), swap_plan)
+	paint(compare, Color("#1c4746"), MINT)
 	swap_action = control("Сменить стороны    X", Rect2(212, 588, 238, 52), swap_sides)
 	guide = label("", Rect2(457, 22, 602, 42), 16, MUTED)
 	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -231,6 +235,9 @@ func begin_practice(id: int, demo: bool) -> void:
 	if not host.training or duel:
 		return
 	var trainee: Loadout = solo.pair(host.loadouts)[0].copy()
+	paired = demo and id == host.drill.CHAIN
+	if paired:
+		trainee.designs[1] = exercises.Practice.reply_series()
 	if demo:
 		trainee.custom = exercises.Practice.example(id)
 		trainee.equip(0, Loadout.CUSTOM)
@@ -241,7 +248,16 @@ func begin_practice(id: int, demo: bool) -> void:
 	refresh()
 
 
+func swap_plan() -> void:
+	if not paired or not sandbox:
+		return
+	var trainee: Loadout = sandbox.guests[0]
+	trainee.equip(0, Loadout.CUSTOM + 1 if trainee.choice == Loadout.CUSTOM else Loadout.CUSTOM)
+	refresh()
+
+
 func end_practice() -> void:
+	paired = false
 	sandbox = null
 	host.drill.lesson = -1
 	exercises.hide()
@@ -322,6 +338,7 @@ func refresh() -> void:
 			% [first.kit.total(), first.cpu(), first.display_chip(first.choice)]
 		)
 		return
+	compare.visible = paired
 	practice_action.visible = host.training and not duel
 	task.visible = sandbox != null
 	tip.visible = task.visible
@@ -362,6 +379,15 @@ func refresh() -> void:
 			mode_title.text = "0%d    /    %s" % [id + 1, host.drill.TITLES[id].to_upper()]
 			task.text = exercises.TASKS[id]
 			tip.text = exercises.TIPS[id]
+			if paired:
+				var active: int = sandbox.guests[0].choice
+				compare.text = (
+					"На чип 2   ·   Ответ    X"
+					if active == Loadout.CUSTOM
+					else "На чип 1   ·   Натиск    X"
+				)
+				if active == Loadout.CUSTOM + 1:
+					tip.text = "Чип 2 ждёт возврата руки перед серией. Защита приоритетнее комбо. В паузах робот пробует джеб."
 			start.text = "СТАРТ    /    15 С    /    Пробел"
 		roster.archive = preload("res://scripts/Garage.gd").read_archive(host.save_path)
 	for i in 2:
@@ -612,7 +638,10 @@ func handle(key: Key, reverse: bool) -> void:
 						1 if key == KEY_RIGHT else -1
 					)
 			KEY_X:
-				swap_sides()
+				if paired:
+					swap_plan()
+				else:
+					swap_sides()
 			KEY_1, KEY_2:
 				if duel and duel.editing < 0:
 					edit_side(duel.order.find(key - KEY_1))

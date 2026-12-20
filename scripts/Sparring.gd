@@ -53,6 +53,8 @@ var scorecard: Card
 var keys: HBoxContainer
 var length_button: Button
 var stats_button: Button
+var analysis_button: Button
+var review_panel := preload("res://scripts/MatchReview.gd").new()
 var round_label: Label
 var length_index := 0
 var rounds := B.ROUNDS
@@ -298,6 +300,8 @@ func start_brains() -> void:
 				bots[i].modules
 			)
 		)
+		bots[i].audit = brains[i].stats
+		bots[i].audit.sample(bots[i])
 		if training:
 			brains[i].cpu.trace = Brain.Scheduler.Log.new()
 		if not history.is_empty():
@@ -561,6 +565,10 @@ func _physics_process(dt: float) -> void:
 			var urgent := judge.elapsed >= 8.0
 			sounds.play(RingAudio.Cue.COUNT, -7 if urgent else -10, 1.25 if urgent else 1.0)
 	for bot in bots:
+		if bot.audit:
+			bot.audit.sample(bot)
+			if judge.phase in [Phase.FINISHED, Phase.RETURNING]:
+				bot.audit = null
 		bot.live = judge.phase == Phase.FIGHT
 	if judge.phase == Phase.RETURNING:
 		start_walk()
@@ -623,6 +631,8 @@ func resolve_impacts(dt := 1. / 120.) -> void:
 		var other := bots[1 - i]
 		var shock_scale := other.shock_resistance(hit.zone)
 		hit.resolve(bots[i], other)
+		if bots[i].audit:
+			bots[i].audit.contact(hit)
 		if drill.active and i == drill.side:
 			drill.impact(hit, brains[i])
 		show_hit(hit)
@@ -772,6 +782,8 @@ func build_controls() -> void:
 	venue_button = action(settings, "[V] Док 07", change_venue)
 	venue_button.custom_minimum_size.x = 140
 	venue_button.tooltip_text = "Сменить арену до начала матча"
+	analysis_button = action(keys, "[B] Разбор", open_analysis)
+	analysis_button.hide()
 	stats_button = action(keys, "[I] Итоги", toggle_stats)
 	stats_button.hide()
 	start_button = action(keys, "[Пробел] Бой", start_pressed, true)
@@ -790,6 +802,7 @@ func build_controls() -> void:
 		item.custom_minimum_size.x = 158
 	scorecard = Card.new()
 	layer.add_child(scorecard)
+	layer.add_child(review_panel)
 	corner = CornerUI.new()
 	layer.add_child(corner)
 	corner.ready_for_round.connect(finish_corner)
@@ -936,6 +949,12 @@ func cycle_duration() -> void:
 		prepare()
 
 
+func open_analysis() -> void:
+	if judge.phase == Phase.FINISHED and setup_allowed() and not replay.file.visible:
+		replay.cancel_auto()
+		review_panel.open(history, names, duel != null)
+
+
 func toggle_stats() -> void:
 	if judge.phase == Phase.FINISHED:
 		scorecard.visible = not scorecard.visible
@@ -961,6 +980,14 @@ func close_review() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if review_panel.visible:
+		if event is InputEventKey:
+			if event.pressed and not event.echo:
+				review_panel.handle(
+					event.physical_keycode if event.physical_keycode else event.keycode
+				)
+			get_viewport().set_input_as_handled()
+		return
 	if mechanic.visible:
 		if event is InputEventKey:
 			if event.pressed and not event.echo:
@@ -986,13 +1013,17 @@ func _input(event: InputEvent) -> void:
 			skip_show()
 			get_viewport().set_input_as_handled()
 			return
-		if celebration and show_key in [KEY_F, KEY_M, KEY_L, KEY_X, KEY_SPACE, KEY_I]:
+		if celebration and show_key in [KEY_B, KEY_F, KEY_M, KEY_L, KEY_X, KEY_SPACE, KEY_I]:
 			reveal_result()
 	if judge.phase == Phase.FINISHED and replay.tape and setup_allowed():
 		if event.is_pressed():
 			replay.cancel_auto()
 		if event is InputEventKey and event.pressed and not event.echo:
 			match event.physical_keycode:
+				KEY_B:
+					open_analysis()
+					get_viewport().set_input_as_handled()
+					return
 				KEY_F, KEY_L:
 					replay.play(event.physical_keycode == KEY_L)
 					get_viewport().set_input_as_handled()
@@ -1098,6 +1129,7 @@ func switch_camera(step := 1) -> void:
 func setup_allowed() -> bool:
 	return (
 		not replay.visible
+		and not review_panel.visible
 		and not celebration
 		and not garage.visible
 		and not editor.visible
@@ -1283,6 +1315,7 @@ func update_board() -> void:
 	settings.visible = not menu and setup_allowed() and not scorecard.visible
 	rounds_label.text = "[N] Раунды   %d" % rounds
 	length_button.text = "[T] Раунд   %d с" % judge.round_seconds
+	analysis_button.visible = judge.phase == Phase.FINISHED and setup_allowed()
 	stats_button.text = "[I] Скрыть" if scorecard.visible else "[I] Итоги"
 	var clock_seconds := ceili(judge.remaining)
 	time_label.text = "%02d:%02d" % [floori(clock_seconds / 60.0), clock_seconds % 60]

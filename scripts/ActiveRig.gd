@@ -25,6 +25,8 @@ const DEBRIS_LAYER := 8
 
 enum Outcome { NONE, LANDED, BLOCKED, MISSED }
 var outcome := Outcome.NONE
+const RoundStats = preload("res://scripts/RoundStats.gd")
+var audit: RoundStats
 var memory_time := 0.
 var counter_window := 0.
 
@@ -639,6 +641,7 @@ func reset(
 		part.free()
 	motors.clear()
 	gesture.stop()
+	audit = null
 	relaxed = 0.0
 	shoulders.clear()
 	leg_drives.clear()
@@ -960,6 +963,8 @@ func use_drive(zone: StringName, windup_time := 0.) -> bool:
 		failure_time = windup_time * lerpf(.18, .94, sample / risk)
 		return true
 	faults[zone] = true
+	if audit:
+		audit.faults += 1
 	if not can_guard():
 		guarding = false
 	return false
@@ -2147,6 +2152,8 @@ func attack_motion(dt: float) -> float:
 	)
 	if live and failure_time >= 0. and strike_time >= failure_time and release_time < 0:
 		faults[StringName(("Leg" if kicking else "Arm") + hand)] = true
+		if audit:
+			audit.faults += 1
 		if kicking:
 			end_kick()
 		attacking = false
@@ -2267,6 +2274,8 @@ func attack_motion(dt: float) -> float:
 
 
 func remember(result: Outcome) -> void:
+	if audit and result == Outcome.MISSED and not feint:
+		audit.misses += 1
 	outcome = result
 	memory_time = 2.5
 

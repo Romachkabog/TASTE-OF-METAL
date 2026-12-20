@@ -166,3 +166,19 @@ func advice(ai) -> String:
 				return "Комбо не началось. Привяжите серию к активному правилу и проверьте его приоритет."
 			return "Проверьте дистанцию второго удара и условия остановки серии при блоке или промахе."
 	return ""
+
+
+# An alternative for the same opponent. Wait for recovery before committing
+# to a series, leaving single jabs available between openings.
+static func reply_series() -> P:
+	var plan := example(CHAIN)
+	plan.stance.kind = P.Stance.PEEK
+	plan.stance.gait = P.Stance.NORMAL
+	plan.slots[0].priority = 98
+	plan.slots[0].poll_ms = 50
+	plan.slots[4] = P.rule(S.RETURNING, A.BODY, 96)
+	plan.slots[4].poll_ms = 50
+	plan.assign_combo(4, 1)
+	plan.slots[5] = P.rule(S.NEAR, A.JAB, 35)
+	plan.slots[5].cooldown = 24
+	return plan

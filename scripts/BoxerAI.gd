@@ -28,6 +28,8 @@ var wait_time := 0.0
 var guard_time := 0.0
 var resting := false
 var strikes := 0
+var stats := Rig.RoundStats.new()
+var source_slot := -1
 var blocks := 0
 var next_hand := "R"
 var last_lead := ""
@@ -600,6 +602,7 @@ func try_trick(bot: Rig, other: Rig, distance: float, row: Dictionary) -> bool:
 
 
 func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> void:
+	source_slot = index
 	active_slot = index
 	active_action = action
 	displayed_for = .65
@@ -905,6 +908,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	previous_technique = kind
 	next_hand = "R" if side == "L" else "L"
 	strikes += 1
+	stats.launch(source_slot, combo.active and combo.step > 0)
 	combinations += 1
 	exiting = (
 		combinations >= program.style.series_limit()
