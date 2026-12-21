@@ -81,7 +81,7 @@ func configure() -> void:
 	)
 	g.rename_robot("Азимут")
 	g.pick_model(3)
-	g.library.select(9)
+	g.select_record(9)
 	g.delete_record()
 	g.delete_record()
 	g.accept_build(true)

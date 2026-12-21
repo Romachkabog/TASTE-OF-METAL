@@ -59,16 +59,21 @@ func sample(bot, id: int, t: float) -> void:
 	stop()
 	if not bot.upright() or bot.attacking or bot.live or bot.motion.active or bot.yielding:
 		return
+	var hand: String = bot.lead_hand
+	if not bot.working("Arm" + hand):
+		hand = "R" if hand == "L" else "L"
+	pose(bot.kit, hand, id, t, bot.mobile())
+
+
+# Both servo targets and the nonphysical menu portrait sample the same curves.
+func pose(kit, hand: String, id: int, t: float, mobile: bool) -> void:
+	stop()
+	primary = hand
+	var right := hand == "R"
 	weight = pulse(t, .015, .24, .76, .99)
 	if weight <= 0.:
 		return
-	primary = bot.lead_hand
-	var right: bool = primary == "R"
-	if not bot.working("Arm" + primary):
-		right = not right
-		primary = "R" if right else "L"
 	var side := 1. if right else -1.
-	var kit = bot.kit
 	var span: float = kit.shoulder_span()
 	var load := pulse(t, .06, .22, .29, .48)
 	var lift := smoothstep(.27, .58, t)
@@ -151,7 +156,7 @@ func sample(bot, id: int, t: float) -> void:
 			twist = .12 * (first - second)
 			sink = .037 * (1. - maxf(first, maxf(second, both)))
 			nod = .15 * both
-	if not bot.mobile():
+	if not mobile:
 		sink = 0.
 		shift = 0.
 		chest *= .42

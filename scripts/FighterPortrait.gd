@@ -15,6 +15,12 @@ var hero := false
 var time := 0.
 var span := .32
 var rest_yaw := -.53
+const Move = preload("res://scripts/ShowMove.gd")
+var gesture := Move.new()
+var costume: Kit
+var lead := "R"
+var playing := -1
+var rest := {}
 var touched := false
 
 
@@ -27,6 +33,9 @@ func _ready() -> void:
 	rim.light_color = Color("#ffc378")
 	rim.light_energy = 2.
 	if hero:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mouse_default_cursor_shape = CURSOR_ARROW
+		viewport.gui_disable_input = true
 		viewport.transparent_bg = false
 		rim.light_cull_mask = 1
 		edge_light = rim
@@ -59,6 +68,8 @@ func frame_section(index: int) -> void:
 	][index]
 	orbit = [.83, -.28, -.35, .14, .56][index]
 	if not animate:
+		if costume:
+			perform(0.)
 		shot = destination
 		pan = orbit
 		view()
@@ -69,7 +80,7 @@ func approach(chip: bool) -> void:
 	orbit = -.44 if chip else .08
 
 
-func pose(kit: Kit, red: bool) -> void:
+func pose(kit: Kit, red: bool, primary := "R") -> void:
 	time = 0.
 	dragging = false
 	touched = false
@@ -77,8 +88,50 @@ func pose(kit: Kit, red: bool) -> void:
 	yaw = rest_yaw
 	span = kit.shoulder_span()
 	build(kit, red, -2)
+	if hero:
+		costume = kit
+		lead = primary
+		rest.clear()
+		for bone in model.get_children():
+			rest[bone.name] = bone.transform
+		gesture.stop()
+		playing = -1
 	guard(0.)
 	view()
+
+
+func perform(at: float) -> void:
+	var start := Move.INTRO + 2.2
+	var cycle := fposmod(at, start + Move.WIN + 3.4)
+	var victory := cycle >= start
+	playing = Move.COUNT + costume.celebration if victory else costume.greeting
+	var progress := (cycle - start) / Move.WIN if victory else (cycle - .55) / Move.INTRO
+	gesture.pose(costume, lead, playing, progress, true)
+	var w := gesture.weight
+	var pivot: Vector3 = rest.Pelvis.origin
+	var offset := Vector3(0, -gesture.sink, gesture.shift)
+	var rotation := Basis(Vector3.UP, gesture.twist * w) * Basis(Vector3.BACK, gesture.chest * w)
+	for key in ["Torso", "Head"]:
+		var bind: Transform3D = rest[key]
+		var position3 := pivot + offset + rotation * (bind.origin - pivot)
+		var orientation := rotation * bind.basis
+		if key == "Head":
+			orientation *= Basis(Vector3.BACK, gesture.nod * w)
+		model.get_node(key).transform = Transform3D(orientation, position3)
+	model.get_node("Pelvis").position = pivot + offset
+	# Split the dip at the knees. Both feet stay on the platform.
+	for side in ["L", "R"]:
+		var knee := Vector3(gesture.sink * .72, offset.y * .5, offset.z * .5)
+		for segment in ["Thigh", "Shin"]:
+			var key: String = segment + side
+			var bind: Transform3D = rest[key]
+			var upper: bool = segment == "Thigh"
+			var bend := gesture.sink * (1.55 if upper else -1.55)
+			var delta := (knee + (offset if upper else Vector3.ZERO)) * .5
+			model.get_node(key).transform = Transform3D(
+				Basis(Vector3.BACK, bend) * bind.basis, bind.origin + delta
+			)
+	guard(sin(at * 2.2))
 
 
 func guard(phase: float) -> void:
@@ -95,6 +148,13 @@ func guard(phase: float) -> void:
 			Basis(Vector3.RIGHT, -.24 * sign_z)
 			* Basis(Vector3.BACK, (2.43 if left else 2.63) + .061 * phase)
 		)
+		if hero and gesture.weight > 0.:
+			var aim := gesture.front if side == gesture.primary else gesture.rear
+			var turn := Basis(Vector3.UP, gesture.twist * gesture.weight)
+			shoulder = chest.position + turn * Vector3(0, .18, sign_z * span)
+			var arm_plane := turn * Basis(Vector3.UP, sign_z * aim.z)
+			upper = upper.slerp(arm_plane * Basis(Vector3.BACK, aim.x), gesture.weight)
+			lower = lower.slerp(arm_plane * Basis(Vector3.BACK, aim.y), gesture.weight)
 		var elbow := shoulder - upper.y * B.UPPER_ARM
 		model.get_node("Arm" + side).transform = Transform3D(
 			upper, shoulder - upper.y * B.UPPER_ARM * .5
@@ -107,8 +167,11 @@ func guard(phase: float) -> void:
 func view() -> void:
 	turntable.rotation.y = yaw - PI / 2
 	if hero:
-		var target := Vector3(shot.x, shot.y, 0)
-		camera.position = target + Vector3(pan, clampf((shot.z - 3.85) * .41, -.14, .42), shot.z)
+		var lift := gesture.weight if playing >= Move.COUNT or playing == Move.SALUTE else 0.
+		var target := Vector3(shot.x, shot.y + lift * .24, 0)
+		camera.position = (
+			target + Vector3(pan, clampf((shot.z - 3.85) * .41, -.14, .42), shot.z + lift * .45)
+		)
 		camera.look_at(target)
 		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		return
@@ -126,13 +189,14 @@ func _process(dt: float) -> void:
 	var blend := 1. - exp(-7.5 * dt)
 	shot = shot.lerp(destination, blend)
 	pan = lerpf(pan, orbit + .061 * sin(.45 * time), blend)
-	if not touched:
-		yaw = rest_yaw + .105 * sin(.56 * time)
-	guard(sin(time * 2.2))
+	yaw = rest_yaw + .105 * sin(.56 * time)
+	perform(time)
 	view()
 
 
 func _gui_input(event: InputEvent) -> void:
+	if hero:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		dragging = event.pressed
 		if event.double_click:

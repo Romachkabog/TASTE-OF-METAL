@@ -1056,7 +1056,7 @@ func _input(event: InputEvent) -> void:
 			elif garage.visible and garage.presentation.visible:
 				garage.presentation.hide()
 			elif garage.visible:
-				close_garage()
+				garage.go_back()
 			else:
 				close_editor()
 			get_viewport().set_input_as_handled()

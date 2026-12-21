@@ -97,7 +97,6 @@ func build(parent, stage) -> void:
 		paint(b, Color("#0c0d0fec"), PAPER if i == 1 else ORANGE)
 		if i == 1:
 			site_label = b
-	hero.tooltip_text = "Перетащите мышью, чтобы повернуть робота. Двойной щелчок вернёт исходный ракурс."
 	var shade := GradientTexture2D.new()
 	shade.gradient = Gradient.new()
 	shade.gradient.colors = PackedColorArray([Color("#09060500"), Color("#090605ed")])
@@ -190,7 +189,7 @@ func change_site(direction: int) -> void:
 
 
 func refresh(first: Loadout) -> void:
-	hero.pose(first.kit, false)
+	hero.pose(first.kit, false, first.make_chip().stance.preferred())
 	nameplate.text = Roster.title(first, 0).to_upper()
 	stats.text = (
 		"%.1f кг    /    %d МГц    /    %s"

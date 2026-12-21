@@ -1,12 +1,10 @@
-extends "res://scripts/TacticsPanel.gd"
+extends "res://scripts/GarageStyle.gd"
 
 signal applied(pair: Array, edit_chip: bool)
 signal cancelled
 
 const Kit = preload("res://scripts/RobotKit.gd")
 const Preview = preload("res://scripts/KitPreview.gd")
-const BASE := Color("#192e3d")
-const EDGE := Color("#35505f")
 const DEFAULTS := ["Янтарь", "Рубин"]
 var pair: Array
 var selected := 0
@@ -27,7 +25,7 @@ const SERIES_TINT := [Color("#f1b862"), Color("#74d0ff")]
 var presentation := preload("res://scripts/ShowPanel.gd").new()
 var preview := Preview.new()
 var callsign := LineEdit.new()
-var library := OptionButton.new()
+var selected_record := 0
 var part_title: Label
 var status: Label
 var chip: Button
@@ -38,106 +36,191 @@ var kit: Kit:
 	get:
 		return pair[selected].kit
 
-
-func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1100, 680), Color("#09111b"))
-	draw_style_box(box(Color("#101e29"), EDGE, 12), Rect2(18, 16, 1064, 648))
-	for y in [84, 564]:
-		draw_line(Vector2(38, y), Vector2(1062, y), EDGE, 1)
-	for i in 3:
-		draw_line(Vector2(43 + i * 10, 66), Vector2(55 + i * 10, 36), GOLD, 6)
-	draw_style_box(box(INK, EDGE, 8), Rect2(306, 99, 445, 355))
-	draw_style_box(box(BASE, EDGE, 8), Rect2(765, 369, 296, 178))
+var assembly: Control
+var records: Control
+var sections: Array[Button] = []
+var record_buttons: Array[Button] = []
+var location_id := 0
+var record_title: Label
+var record_details: Label
+var record_preview: Label
+var detail_page: Control
+var model_page: Control
+var diagnostics: Button
+var modules: Button
+var back: Button
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	label("ГАРАЖ", Rect2(89, 28, 155, 44), 25)
-	label("ИМЯ", Rect2(306, 34, 58, 34), 13, MUTED)
-	callsign.max_length = 16
-	callsign.add_theme_stylebox_override("normal", box(INK, EDGE))
-	callsign.text_changed.connect(rename_robot)
-	place(callsign, Rect2(360, 30, 273, 40))
-	label("УГОЛ", Rect2(701, 32, 63, 38), 13, MUTED)
+	prepare_style()
+	heading("ГАРАЖ", Rect2(62, 12, 164, 54), 29)
+	for i in 3:
+		var b := action(
+			["СБОРКА", "БИБЛИОТЕКА", "АНИМАЦИИ"][i],
+			Rect2(229 + i * 165, 15, 158, 48),
+			switch_section.bind(i)
+		)
+		b.add_theme_font_override("font", heading_font)
+		sections.append(b)
 	for i in 2:
 		tabs.append(
-			button(DEFAULTS[i].to_upper(), Rect2(765 + 152 * i, 30, 144, 40), show_profile.bind(i))
+			action(DEFAULTS[i].to_upper(), Rect2(795 + 142 * i, 17, 134, 44), show_profile.bind(i))
 		)
-	label("УЗЛЫ", Rect2(41, 95, 98, 28), 13, MUTED)
-	label("МОДЕЛЬ", Rect2(170, 95, 120, 28), 13, MUTED)
-	for i in Kit.LABELS.size():
-		var y := 128 + i * 42
-		var cell := button("", Rect2(39, y, 254, 38), pick_slot.bind(i))
-		var title := label(Kit.LABELS[i], Rect2(49, y, 114, 38), 14)
-		var value := label("", Rect2(170, y, 100, 38), 14, MUTED)
-		var tag := label("", Rect2(268, y, 21, 38), 13)
-		slots.append({"button": cell, "title": title, "value": value, "tag": tag})
-	place(preview, Rect2(308, 101, 441, 351))
+	place(preview, Rect2(292, 98, 474, 437))
 	visibility_changed.connect(release_preview)
-	for i in 3:
-		var x := 306 + i * 150
-		var card := Panel.new()
-		card.add_theme_stylebox_override("panel", box(BASE, EDGE, 7))
-		place(card, Rect2(x, 460, 145, 62))
-		var caption := label(
-			["НАГРЕВ ЗА НОКДАУН", "ОТКАЗ РУК  Л / П", "ОТКАЗ НОГ  Л / П"][i],
-			Rect2(x + 2, 464, 141, 22),
-			11,
-			MUTED
-		)
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var number := label("", Rect2(x + 1, 486, 143, 30), 13 if i else 15, MINT)
-		number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.tooltip_text = (
-			"Нагрев ЦПУ за нокдаун при целой голове. Зависит от головы, корпуса и модулей."
-			if i == 0
-			else "Риск отказа за действие при полной прочности, слева и справа. С износом риск растёт."
-		)
-		rates.append(number)
-	var help := label("Мышь — поворот   ·   Колесо — масштаб", Rect2(304, 524, 264, 34), 13, MUTED)
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var poses := button("Выход и победа", Rect2(573, 524, 178, 34), open_presentation)
-	paint(poses, Color("#1f4945"), MINT)
-	part_title = label("", Rect2(768, 94, 300, 31), 19, MINT)
+	assembly = page()
+	mount = assembly
+	heading("ДЕТАЛИ", Rect2(25, 92, 245, 32), 19)
+	for i in Kit.LABELS.size():
+		var y := 133 + i * 45
+		var cell := action("", Rect2(24, y, 252, 41), pick_slot.bind(i))
+		cell.accessibility_name = Kit.LABELS[i]
+		var title := label(Kit.LABELS[i], Rect2(36, y, 121, 41), 15, PAPER)
+		var value := label("", Rect2(147, y, 116, 41), 14, ASH)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		slots.append({"button": cell, "title": title, "value": value})
+	callsign.max_length = 16
+	callsign.add_theme_stylebox_override("normal", box(TILE, BORDER, 2))
+	callsign.text_changed.connect(rename_robot)
+	label("Имя", Rect2(294, 542, 50, 38), 15, ASH)
+	place(callsign, Rect2(345, 541, 229, 39))
+	callsign.tooltip_text = "Имя робота, до 16 символов"
+	var help := label("Поворот мышью\nМасштаб колесом", Rect2(586, 539, 177, 44), 13, ASH)
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	model_page = Control.new()
+	place(model_page, Rect2(783, 92, 293, 309))
+	mount = model_page
+	part_title = heading("", Rect2(0, 0, 293, 32), 19)
 	for i in 2:
-		var col := label(["ЦЕХ", "ЛИГА"][i], Rect2(765 + i * 151, 127, 144, 22), 13, SERIES_TINT[i])
+		var col := heading(["ЦЕХ", "ЛИГА"][i], Rect2(i * 150, 36, 143, 23), 14, SERIES_TINT[i])
 		col.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for i in 6:
-		var x := 765 + 151 * (i % 2)
-		var y := 154 + 60 * floori(i / 2.0)
-		var cell := button("", Rect2(x, y, 145, 54), pick_model.bind(i))
-		var title := label("", Rect2(x + 10, y + 3, 130, 25), 15)
-		var info := label("", Rect2(x + 10, y + 26, 134, 23), 12, MUTED)
+		var x := 150 * (i % 2)
+		var y := 65 + 65 * floori(i / 2.)
+		var cell := action("", Rect2(x, y, 143, 58), pick_model.bind(i))
+		var title := label("", Rect2(x + 10, y + 3, 130, 27), 16)
+		var info := label("", Rect2(x + 10, y + 29, 131, 24), 12, ASH)
 		options.append({"button": cell, "title": title, "info": info})
-	hint = label("", Rect2(767, 333, 300, 34), 13, MUTED)
-	var captions := ["Масса", "Прочность", "Нагрузка ЦПУ", "Темп шага", "Удар Л / П"]
-	for i in captions.size():
-		label(captions[i], Rect2(780, 377 + i * 25, 130, 24), 14, MUTED)
-		var stat := label("", Rect2(898, 377 + i * 25, 148, 24), 14)
+	hint = label("", Rect2(0, 255, 293, 36), 14, ASH)
+	mount = assembly
+	detail_page = Control.new()
+	place(detail_page, Rect2(783, 92, 293, 309))
+	mount = detail_page
+	heading("ДИАГНОСТИКА", Rect2(0, 0, 291, 32), 19)
+	for i in 3:
+		var y := 39 + i * 59
+		label(
+			[
+				"Нагрев ЦПУ за нокдаун",
+				"Отказ руки за действие  •  Л / П",
+				"Отказ ноги за действие  •  Л / П"
+			][i],
+			Rect2(0, y, 293, 26),
+			14,
+			ASH
+		)
+		rates.append(label("", Rect2(0, y + 25, 293, 32), 18, PAPER))
+	label("Значения при полной прочности", Rect2(0, 272, 293, 34), 14, ASH)
+	mount = assembly
+	for i in 5:
+		var y := (388 + i * 27) if i < 3 else (221 + (i - 3) * 26)
+		if i >= 3:
+			mount = detail_page
+		label(
+			["Масса", "Прочность", "Нагрузка ЦПУ", "Темп шага", "Удар Л / П"][i],
+			Rect2(784 if i < 3 else 0, y, 134, 25),
+			15,
+			ASH
+		)
+		var stat := label("", Rect2(910 if i < 3 else 127, y, 164, 25), 15)
 		stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		metrics.append(stat)
-	chip = button("", Rect2(777, 505, 272, 33), accept_build.bind(true))
-	library.fit_to_longest_item = false
-	library.item_selected.connect(select_record)
-	place(library, Rect2(40, 581, 242, 39))
-	save_button = button("Записать", Rect2(290, 581, 100, 39), store_record)
-	load_button = button("Загрузить", Rect2(398, 581, 104, 39), load_record)
-	remove_button = button("Удалить", Rect2(510, 581, 96, 39), delete_record)
-	button("Отмена  [Esc]", Rect2(728, 581, 132, 39), cancelled.emit)
-	apply_button = button("На ринг", Rect2(868, 581, 193, 39), accept_build.bind(false))
-	paint(apply_button, MINT, INK)
-	status = label("", Rect2(40, 625, 1014, 28), 14, MUTED)
-	module_button(Rect2(179, 31, 116, 38), open_modules)
+	mount = assembly
+	diagnostics = action("", Rect2(783, 477, 293, 43), toggle_stats)
+	modules = action("Модули", Rect2(783, 530, 293, 47), open_modules)
+	mount = null
+	records = page()
+	mount = records
+	heading("СЛОТЫ", Rect2(24, 92, 245, 32), 19)
+	for i in 10:
+		var b := action("", Rect2(24, 133 + i * 45, 252, 41), select_record.bind(i))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		record_buttons.append(b)
+	record_preview = heading("", Rect2(293, 541, 470, 39), 17)
+	record_title = heading("", Rect2(784, 92, 291, 41), 21, ORANGE)
+	record_details = label("", Rect2(784, 143, 291, 235), 16, PAPER)
+	record_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	record_details.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	save_button = action("Записать", Rect2(783, 393, 293, 50), store_record)
+	load_button = action("Загрузить в сборку", Rect2(783, 458, 293, 50), load_record)
+	remove_button = action("Удалить", Rect2(783, 523, 293, 50), delete_record)
+	remove_button.add_theme_color_override("font_color", RED)
+	action("К СБОРКЕ", Rect2(889, 604, 187, 48), switch_section.bind(0), true)
+	label("Библиотека    /    Esc", Rect2(24, 607, 247, 42), 15, ASH)
+	mount = null
+	chip = action("", Rect2(24, 604, 252, 48), accept_build.bind(true))
+	chip.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status = label("", Rect2(293, 594, 417, 78), 14, ASH)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	back = action("Отмена   Esc", Rect2(724, 604, 151, 48), go_back)
+	apply_button = action("СОХРАНИТЬ", Rect2(889, 604, 187, 48), accept_build.bind(false), true)
 	add_modules(set_modules)
 	add_child(presentation)
-	presentation.hidden.connect(func(): focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED)
+	presentation.hidden.connect(close_presentation)
 	hide()
+
+
+func close_presentation() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	if visible:
+		refresh()
+
+
+func toggle_stats() -> void:
+	show_stats(not detail_page.visible)
+
+
+func show_stats(active: bool) -> void:
+	detail_page.visible = active
+	model_page.visible = not active
+	diagnostics.text = "К выбору модели" if active else "Диагностика"
+	back.text = "Назад   Esc" if active else "Отмена   Esc"
+	style_action(diagnostics, active)
+
+
+func switch_section(index: int, rebuild := true) -> void:
+	if index == 2:
+		if records.visible:
+			switch_section(0)
+		open_presentation()
+		return
+	assembly.visible = index == 0
+	records.visible = index == 1
+	for widget in [chip, apply_button, back]:
+		widget.visible = assembly.visible
+	preview.mouse_filter = MOUSE_FILTER_STOP if assembly.visible else MOUSE_FILTER_IGNORE
+	preview.dragging = false
+	if records.visible:
+		preview.zoom = 1.
+		preview.yaw = -.46
+	for i in 3:
+		style_action(sections[i], i == index)
+	show_stats(false)
+	cancel_confirmation()
+	if records.visible:
+		select_record(selected_record)
+	elif rebuild:
+		preview.build(kit, selected == 1, part)
 
 
 func open_presentation() -> void:
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	presentation.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
-	presentation.open(pair[selected], selected, kit.title if kit.title else DEFAULTS[selected])
+	presentation.open(
+		pair[selected], selected, kit.title if kit.title else DEFAULTS[selected], location_id
+	)
 
 
 func open_modules() -> void:
@@ -150,6 +233,15 @@ func set_modules(rack: Loadout.Rack) -> void:
 	refresh()
 
 
+func go_back() -> void:
+	if records.visible:
+		switch_section(0)
+	elif detail_page.visible:
+		show_stats(false)
+	else:
+		cancelled.emit()
+
+
 func release_preview() -> void:
 	if not visible:
 		preview.clear_room()
@@ -159,7 +251,7 @@ func open(profiles: Array, bots: Array, file: String, guests := [false, false], 
 	owner_side = side
 	if side >= 0:
 		part = 0
-	apply_button.text = "Применить" if side >= 0 else "На ринг"
+	apply_button.text = "ПРИМЕНИТЬ" if side >= 0 or guests.has(true) else "СОХРАНИТЬ"
 	save_button.visible = side < 0
 	remove_button.visible = side < 0
 	for i in 2:
@@ -173,13 +265,20 @@ func open(profiles: Array, bots: Array, file: String, guests := [false, false], 
 	archive = read_archive(file)
 	var preferences := ConfigFile.new()
 	preferences.load(file + ".menu")
+	preview.zoom = 1.
+	preview.yaw = -.46
 	preview.smooth_view = preferences.get_value("menu", "motion", true) == true
-	preview.location(Preview.Room.saved_site(preferences))
+	location_id = Preview.Room.saved_site(preferences)
+	preview.location(location_id)
 	if preview.room.sparks:
 		preview.room.sparks.emitting = false
 	show()
+	selected = maxi(0, side)
+	assembly.show()
+	records.hide()
 	refresh_library(0)
-	show_profile(maxi(0, side))
+	show_profile(selected)
+	switch_section(0, false)
 
 
 static func read_archive(file: String) -> Array:
@@ -207,14 +306,18 @@ func show_profile(index: int) -> void:
 	selected = index
 	for i in 2:
 		var tint := GOLD if i == 0 else RED
-		paint(tabs[i], tint if i == index else BASE, INK if i == index else MUTED)
+		style_action(tabs[i], i == index)
+		tabs[i].add_theme_color_override("font_color", tint if i == index else ASH)
 	callsign.placeholder_text = DEFAULTS[selected]
 	callsign.text = kit.title
 	pick_model(kit.models[part])
+	if records.visible:
+		select_record(selected_record)
 
 
 func pick_slot(index: int) -> void:
 	part = index
+	show_stats(false)
 	refresh()
 	preview.highlight(index)
 
@@ -232,12 +335,8 @@ func pick_model(index: int) -> void:
 
 
 func mark(cell: Dictionary, active: bool) -> void:
-	var color := GOLD if selected == 0 else RED
-	paint(cell.button, BASE, TEXT)
-	cell.button.add_theme_stylebox_override(
-		"normal", box(Color("#273c46") if active else BASE, color if active else EDGE)
-	)
-	cell.title.add_theme_color_override("font_color", color if active else TEXT)
+	style_action(cell.button, active)
+	cell.title.add_theme_color_override("font_color", ORANGE if active else PAPER)
 
 
 func preview_stats(index: int) -> String:
@@ -286,8 +385,7 @@ func refresh() -> void:
 	for i in slots.size():
 		mark(slots[i], part == i)
 		slots[i].value.text = kit.label(i)
-		slots[i].tag.text = "Л" if kit.series(i) else "Ц"
-		slots[i].tag.add_theme_color_override("font_color", SERIES_TINT[kit.series(i)])
+		slots[i].value.add_theme_color_override("font_color", SERIES_TINT[kit.series(i)])
 		slots[i].button.tooltip_text = (
 			"%s   /   %s" % [Kit.CLASSES[kit.weight_class(i)], Kit.SERIES[kit.series(i)]]
 		)
@@ -296,6 +394,7 @@ func refresh() -> void:
 		var cell := options[i]
 		var type: int = Kit.TYPE[part]
 		cell.title.text = Kit.MODELS[type][i]
+		cell.button.accessibility_name = cell.title.text
 		cell.info.text = "%s кг   ·   %d HP" % [str(Kit.KG[type][i]), Kit.HP[type][i]]
 		if part == Kit.HEAD:
 			cell.info.text = "%d МГц  ·  %d HP" % [Kit.CLOCK[i], Kit.HP[type][i]]
@@ -347,20 +446,18 @@ func cancel_confirmation() -> void:
 	status.text = (
 		"Это временная сборка. Чтобы оставить её себе, выберите слот и нажмите «Записать»."
 		if temporary[selected]
-		else "«На ринг» применит обе сборки. Запись в библиотеку сохраняется отдельно."
+		else "Изменения обоих углов применятся вместе. Библиотека сохраняется отдельно."
 	)
 
 
 func refresh_library(index: int) -> void:
-	library.clear()
 	for i in archive.size():
 		var title := "Свободно"
 		if archive[i]:
 			title = archive[i].kit.title
 			if title.is_empty():
 				title = "Без имени"
-		library.add_item("%02d   /   %s" % [i + 1, title])
-	library.select(index)
+		record_buttons[i].text = "%02d     %s" % [i + 1, title]
 	select_record(index)
 
 
@@ -368,17 +465,68 @@ func select_record(index: int) -> void:
 	cancel_confirmation()
 	load_button.disabled = archive[index] == null
 	remove_button.disabled = load_button.disabled
+	selected_record = index
+	if not records.visible:
+		return
+	for i in record_buttons.size():
+		style_action(record_buttons[i], index == i)
+	var saved: Loadout = archive[index]
+	var robot: Kit = saved.kit if saved else kit
+	preview.build(robot, selected == 1, -2)
+	record_preview.text = (
+		("СЛОТ %02d    /    " % (index + 1) if saved else "ТЕКУЩАЯ СБОРКА    /    ")
+		+ (robot.title if robot.title else DEFAULTS[selected])
+	)
+	record_title.text = "СЛОТ %02d" % (index + 1) if saved else "СВОБОДНЫЙ СЛОТ"
+	var current_name: String = kit.title if kit.title else DEFAULTS[selected]
+	save_button.text = "Перезаписать" if saved else "Записать"
+	save_button.tooltip_text = "Сохранить «%s» в слот %02d" % [current_name, index + 1]
+	if saved:
+		const Move = preload("res://scripts/ShowMove.gd")
+		record_details.text = (
+			"%.1f кг   /   %d HP   /   %d МГц\n\nЧип    %s\nВыход    %s\nПобеда    %s"
+			% [
+				robot.total(),
+				robot.total(true),
+				robot.clock(),
+				saved.display_chip(saved.choice),
+				Move.NAMES[robot.greeting],
+				Move.NAMES[Move.COUNT + robot.celebration]
+			]
+		)
+	else:
+		record_details.text = (
+			"Выбери заполненный слот для загрузки."
+			if owner_side >= 0
+			else (
+				"Сюда можно записать робота «%s» вместе с чипами, модулями и анимациями."
+				% current_name
+			)
+		)
+	if owner_side < 0:
+		status.text = (
+			"Сейчас в сборке «%s». Загрузка заменит её роботом из слота." % current_name
+			if saved
+			else "Запись в библиотеку сохраняется сразу."
+		)
 
 
 func store_record() -> void:
-	if archive[library.selected] and confirm_action != "save":
+	if owner_side >= 0:
+		return
+	if archive[selected_record] and confirm_action != "save":
 		confirm_action = "save"
-		status.text = "Нажми «Записать» ещё раз, чтобы заменить сборку в выбранном слоте."
+		status.text = (
+			"Заменить слот %02d роботом «%s»? Нажми «Перезаписать» ещё раз."
+			% [selected_record + 1, kit.title if kit.title else DEFAULTS[selected]]
+		)
 		return
 	update_record(pair[selected].copy(), "Сборка и чип записаны в библиотеку.")
 
 
 func delete_record() -> void:
+	if owner_side >= 0 or not archive[selected_record]:
+		return
 	if confirm_action != "delete":
 		confirm_action = "delete"
 		status.text = "Нажми «Удалить» ещё раз, чтобы освободить выбранный слот."
@@ -389,7 +537,7 @@ func delete_record() -> void:
 func update_record(entry: Loadout, message: String) -> void:
 	if owner_side >= 0:
 		return
-	var index := library.selected
+	var index := selected_record
 	var next := archive.duplicate()
 	next[index] = entry
 	var payload := []
@@ -405,8 +553,9 @@ func update_record(entry: Loadout, message: String) -> void:
 
 
 func load_record() -> void:
-	if not archive[library.selected]:
+	if not archive[selected_record]:
 		return
-	pair[selected] = archive[library.selected].copy()
+	pair[selected] = archive[selected_record].copy()
+	switch_section(0, false)
 	show_profile(selected)
 	status.text = "Сборка загружена в выбранный угол. Подтверди изменения, чтобы применить."

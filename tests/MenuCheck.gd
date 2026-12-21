@@ -120,7 +120,7 @@ func garage() -> void:
 	)
 	stage.garage.rename_robot("Молот")
 	stage.garage.pick_model(4)
-	stage.garage.library.select(9)
+	stage.garage.select_record(9)
 	stage.garage.store_record()
 	stage.garage.accept_build(false)
 	check(
