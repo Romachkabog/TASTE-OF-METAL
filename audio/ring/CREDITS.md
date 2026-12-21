@@ -1,0 +1,1 @@
+Impact, guard and footstep layers adapted from rubberduck's [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)). Trimmed, pitched, filtered and mixed with synthesized bass for Taste Of Metal.

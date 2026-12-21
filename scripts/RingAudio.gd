@@ -3,7 +3,10 @@ extends Node
 # Short mono samples, rendered once. Sound must never advance the combat RNG.
 signal played(stream: AudioStreamWAV, db: float, pitch: float)
 
-enum Cue { HIT, STEP, READY, COUNT }
+enum Cue { READY, COUNT, HIT, GUARD, STEP }
+const BANKS := ["hit", "guard", "step"]
+const VARIANTS := 3
+var last := [-1, -1, -1]
 const RATE := 22050
 const CALLS := ["res://audio/left.ogg", "res://audio/right.ogg", "res://audio/draw.ogg"]
 var announcer := AudioStreamPlayer.new()
@@ -18,9 +21,17 @@ func _ready() -> void:
 	rng.seed = 4193
 	announcer.volume_db = -4
 	add_child(announcer)
-	for cue in Cue.size():
+	for cue in Cue.HIT + BANKS.size() * VARIANTS:
 		var player := AudioStreamPlayer.new()
-		player.stream = synth(cue, [0.52, 0.21, 0.15, 0.32][cue])
+		if cue < Cue.HIT:
+			player.stream = synth(cue, 0.15 if cue == Cue.READY else 0.32)
+		else:
+			var index := cue - Cue.HIT
+			var path := "res://audio/ring/%s%d.wav" % [BANKS[index / VARIANTS], index % VARIANTS]
+			# MovieExport reads raw mono PCM. Source checkouts can run before import.
+			player.stream = (
+				AudioStreamWAV.load_from_file(path) if FileAccess.file_exists(path) else load(path)
+			)
 		player.max_polyphony = 3
 		add_child(player)
 		players.append(player)
@@ -33,30 +44,11 @@ func synth(cue: int, duration: float) -> AudioStreamWAV:
 	var samples := PackedByteArray()
 	var frames := roundi(RATE * duration)
 	samples.resize(2 * frames)
-	var filtered := 0.0
 	for i in frames:
 		var t := float(i) / RATE
 		var phase := TAU * t
 		var value := 0.0
 		match cue:
-			Cue.HIT:
-				# Low thump, inharmonic plate resonances and a short rasp of sliding metal.
-				var noise := rng.randf_range(-1, 1)
-				filtered += 0.48 * (noise - filtered)
-				var rasp := (noise - filtered) * (0.65 + 0.35 * sin(phase * 67))
-				value = .85 * sin(phase * (137 - 190 * t)) * exp(-22 * t)
-				value += .72 * sin(phase * 82.) * exp(-13. * t)
-				value += (
-					0.31 * sin(phase * 473) * exp(-11 * t) + 0.23 * sin(phase * 1193) * exp(-14 * t)
-				)
-				value += 0.17 * sin(phase * 2451) * exp(-20 * t) + 0.69 * rasp * exp(-9 * t)
-				value = tanh(value * 1.6)
-			Cue.STEP:
-				filtered += 0.14 * (rng.randf_range(-1, 1) - filtered)
-				value = (0.74 * sin(phase * (104 - 155 * t)) + filtered) * exp(-24 * t)
-				value += 0.24 * sin(phase * 835) * exp(-48 * t)
-				if t > 0.043:
-					value += 0.18 * sin(TAU * 614 * (t - 0.043)) * exp(-50 * (t - 0.043))
 			Cue.READY:
 				value = (0.75 * sin(phase * 876) + 0.16 * sin(phase * 1752)) * exp(-15 * t)
 			Cue.COUNT:
@@ -69,7 +61,15 @@ func synth(cue: int, duration: float) -> AudioStreamWAV:
 
 
 func play(cue: int, db: float, pitch := 1.0) -> void:
-	var player := players[cue]
+	var index := cue
+	if cue >= Cue.HIT:
+		var bank := cue - Cue.HIT
+		var variation := rng.randi_range(0, VARIANTS - 2)
+		if last[bank] >= 0 and variation >= last[bank]:
+			variation += 1
+		last[bank] = variation
+		index = Cue.HIT + bank * VARIANTS + variation
+	var player := players[index]
 	player.volume_db = db
 	player.pitch_scale = pitch
 	played.emit(player.stream, db, pitch)
@@ -115,8 +115,12 @@ func reset() -> void:
 
 func impact(impulse: float, blocked: bool) -> void:
 	var strength := smoothstep(1., 38., impulse)
-	var pitch := lerpf(1.24, .98, strength) if blocked else lerpf(1.05, .72, strength)
-	play(Cue.HIT, lerpf(-11., -3., strength), pitch * rng.randf_range(0.94, 1.06))
+	var pitch := lerpf(1.12, .91, strength) if blocked else lerpf(1.12, .82, strength)
+	play(
+		Cue.GUARD if blocked else Cue.HIT,
+		lerpf(-10., -2., strength) - (2.5 if blocked else 0.),
+		pitch * rng.randf_range(0.96, 1.04)
+	)
 
 
 func footsteps(bots: Array, dt: float) -> void:
