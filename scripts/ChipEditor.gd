@@ -1,4 +1,4 @@
-extends "res://scripts/TacticsPanel.gd"
+extends "res://scripts/ChipScreen.gd"
 
 signal applied(pair: Array)
 signal cancelled
@@ -12,6 +12,11 @@ var coach := preload("res://scripts/CoachPanel.gd").new()
 var stances := preload("res://scripts/StancePanel.gd").new()
 var stance_button: Button
 var coach_tab: Button
+var editor_tab: Button
+var modules_tab: Button
+var pack_stances: Array[Button] = []
+var pack_budget: Array[Label] = []
+var reserve_button: Button
 var gallery: Control
 var builder: Control
 var gallery_tab: Button
@@ -73,7 +78,7 @@ var rule_stats: Label
 var enabled_count: Label
 var earlier: Button
 var later: Button
-var tint := GOLD
+var tint := ORANGE
 var program: Program:
 	get:
 		return selected_profile.designs[design]
@@ -98,66 +103,54 @@ func open(pair: Array, results: Array = [], guests := [false, false], side := -1
 	show()
 
 
-func _draw() -> void:
-	frame()
-	for side in [0, 1]:
-		var x: int = 36 + 1028 * side
-		for index in Program.PAGE_SIZE:
-			var y := 258 + 50 * index
-			draw_line(Vector2(x, y - 11), Vector2(x, y + 11), Color("#417574"), 2)
-			draw_line(Vector2(x, y), Vector2(x + 16 - 32 * side, y), Color("#417574"), 2)
-			draw_circle(Vector2(x, y), 3, MINT.darkened(.4))
-	# Outline and pins of the board's processor.
-	draw_rect(Rect2(57, 42, 27, 27), tint, false, 2)
-	draw_rect(Rect2(64, 49, 13, 13), tint)
-	for i in 4:
-		for edge in [0, 1]:
-			draw_rect(Rect2(52 + 32 * edge, 45 + i * 6, 5, 3), tint)
-			draw_rect(Rect2(60 + i * 6, 37 + 32 * edge, 3, 5), tint)
-
-
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	label("ПЛАТА ТАКТИКИ", Rect2(104, 34, 295, 41), 24)
-	count_label = label("", Rect2(335, 38, 228, 34), 14, MINT)
-	count_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	stance_button = button("Стойка", Rect2(572, 34, 146, 42), open_stance)
-	paint(stance_button, Color("#254947"), MINT)
-	tabs.append(button("ЯНТАРЬ", Rect2(728, 34, 155, 42), select_robot.bind(0)))
-	tabs.append(button("РУБИН", Rect2(891, 34, 155, 42), select_robot.bind(1)))
-	gallery_tab = button("Комплект", Rect2(53, 98, 107, 40), show_page.bind(false))
-	tactic_tab = button("Тактик", Rect2(273, 98, 107, 40), show_page.bind(true))
-	coach_tab = button("Тренер", Rect2(166, 98, 101, 40), open_coach)
-	paint(coach_tab, Color("#253b4b"), TEXT)
-	coach_tab.tooltip_text = "Быстрая настройка чипа. Выберите стиль и двигайте ползунки."
-	engineer_tab = button("Инженер", Rect2(386, 98, 107, 40), show_page.bind(true, true))
-	engineer_tab.tooltip_text = "Состояния, переходы и группы выбранного чипа."
-	module_button(Rect2(499, 98, 116, 40), open_modules)
-	load_label = label("", Rect2(625, 91, 263, 31), 13)
-	speed = label("", Rect2(890, 91, 154, 31), 13, MINT)
+	prepare_style()
+	heading("ЧИПЫ", Rect2(62, 12, 135, 54), 28)
+	gallery_tab = button("КОМПЛЕКТ", Rect2(187, 15, 142, 48), show_page.bind(false))
+	editor_tab = button("РЕДАКТОР", Rect2(337, 15, 142, 48), show_page.bind(true))
+	stance_button = button("СТОЙКА", Rect2(487, 15, 129, 48), open_stance)
+	modules_tab = button("МОДУЛИ", Rect2(624, 15, 133, 48), open_modules)
+	for tab in [gallery_tab, editor_tab, stance_button, modules_tab]:
+		tab.add_theme_font_override("font", heading_font)
+	for i in 2:
+		tabs.append(button("", Rect2(781 + i * 151, 17, 143, 44), select_robot.bind(i)))
+	count_label = heading("", Rect2(25, 84, 640, 40), 19)
+	load_label = label("", Rect2(691, 81, 226, 32), 14, ASH)
+	speed = label("", Rect2(905, 81, 171, 32), 15)
 	speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	usage = ProgressBar.new()
 	usage.show_percentage = false
-	usage.tooltip_text = "Расчётная нагрузка чипа и модулей при полном опросе. В бою расход зависит от сработавших условий и пауз."
-	usage.add_theme_stylebox_override("background", box(Color("#344a58")))
-	place(usage, Rect2(625, 125, 419, 9))
+	usage.tooltip_text = "Расчёт при полном опросе. В бою расход зависит от активных условий и пауз."
+	usage.add_theme_stylebox_override("background", box(BORDER))
+	place(usage, Rect2(692, 116, 383, 7))
+	coach_tab = button("Тренер", Rect2(), open_coach)
+	tactic_tab = button("Тактик", Rect2(), show_page.bind(true))
+	engineer_tab = button("Инженер", Rect2(), show_page.bind(true, true))
+	coach_tab.tooltip_text = "Выберите готовый стиль и настройте его ползунками."
+	tactic_tab.tooltip_text = "Создавайте правила из условий, действий и приоритетов."
+	engineer_tab.tooltip_text = "Настраивайте состояния, переходы и группы текущего чипа."
 	gallery = page()
 	mount = gallery
 	for i in 3:
-		var x := 53 + 335 * i
-		label(["СТАРТ БОЯ", "ЗАПАС", "ПАМЯТЬ   /   ДОП. ЧИП"][i], Rect2(x, 145, 318, 24), 13, MUTED)
+		var x := 24 + 354 * i
+		heading(["СТАРТ", "ЗАПАС", "ПАМЯТЬ"][i], Rect2(x, 129, 145, 27), 15, ASH)
+		var remaining := label("", Rect2(x + 99, 129, 236, 27), 14)
+		remaining.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pack_budget.append(remaining)
 		var menu := OptionButton.new()
 		menu.fit_to_longest_item = false
-		menu.add_theme_font_size_override("font_size", 16)
+		menu.add_theme_font_size_override("font_size", 15)
+		menu.get_popup().add_theme_constant_override("v_separation", 9)
+		menu.get_popup().add_theme_stylebox_override("panel", box(DARK, BORDER))
 		menu.item_selected.connect(equip.bind(i))
-		place(menu, Rect2(x, 171, 322, 38))
+		place(menu, Rect2(x, 158, 240, 40))
 		pack_picks.append(menu)
+		pack_stances.append(button("Стойка", Rect2(x + 247, 158, 96, 40), open_pack_stance.bind(i)))
 	for i in Program.PRESETS.size():
 		add_card(i)
 	builder = page()
 	mount = builder
-	label("Чип", Rect2(53, 152, 40, 34), 14, MUTED)
+	label("Чип", Rect2(53, 152, 40, 34), 14, ASH)
 	for i in 3:
 		personal_tabs.append(
 			button("%d" % (i + 1), Rect2(91 + i * 36, 152, 33, 34), pick_design.bind(i))
@@ -167,13 +160,13 @@ func _ready() -> void:
 	paint(new_card, Color("#254947"), MINT)
 	remove_card = button("Убрать", Rect2(496, 152, 163, 34), clear_card)
 	remove_card.tooltip_text = "Освободить место. Чтобы временно выключить правило, нажмите галочку."
-	label("Стр.", Rect2(53, 194, 40, 31), 14, MUTED)
+	label("Стр.", Rect2(53, 194, 40, 31), 14, ASH)
 	for i in Program.SIZE / Program.PAGE_SIZE:
 		var first := i * Program.PAGE_SIZE
 		pages.append(button(str(i + 1), Rect2(91 + i * 36, 194, 33, 31), focus_slot.bind(first)))
 		pages[i].tooltip_text = "Правила %02d – %02d" % [first + 1, first + Program.PAGE_SIZE]
 	enabled_count = label("", Rect2(388, 192, 136, 34), 14, MINT)
-	label("ПРИОРИТЕТ", Rect2(555, 193, 100, 34), 12, MUTED)
+	label("ПРИОРИТЕТ", Rect2(555, 193, 100, 34), 12, ASH)
 	for index in Program.SIZE:
 		add_slot(index)
 	inspector = subpanel()
@@ -183,17 +176,17 @@ func _ready() -> void:
 	mount = engineer
 	add_engineer()
 	mount = null
-	hint = label("", Rect2(56, 536, 995, 42), 15, MUTED)
+	hint = label("", Rect2(52, 537, 995, 46), 15, ASH)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	footer = label("", Rect2(56, 603, 596, 36), 15)
-	button("Отмена  [Esc]", Rect2(699, 600, 147, 44), cancelled.emit)
-	apply_button = button("Сохранить", Rect2(856, 600, 188, 44), confirm)
-	paint(apply_button, MINT, INK)
-	bench_button = button("Стиль и библиотека", Rect2(472, 600, 216, 44), open_workbench)
-	paint(bench_button, Color("#254947"), MINT)
-	series_button = button("Комбинации", Rect2(304, 600, 158, 44), open_series)
-	paint(series_button, Color("#254947"), MINT)
+	footer = label("", Rect2(25, 597, 642, 62), 15, ASH)
+	button("Отмена   Esc", Rect2(724, 604, 150, 48), cancelled.emit)
+	apply_button = action("Сохранить", Rect2(888, 604, 187, 48), confirm, true)
+	bench_button = button("Стиль и библиотека", Rect2(458, 91, 201, 43), open_workbench)
+	series_button = button("Комбинации", Rect2(311, 91, 141, 43), open_series)
+	reserve_button = button("В запас", Rect2(538, 604, 174, 48), reserve_design)
 	add_modules(apply_modules)
+	module_panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
+	module_panel.hidden.connect(close_modules)
 	add_child(series)
 	series.applied.connect(apply_draft)
 	series.hidden.connect(close_series)
@@ -209,13 +202,23 @@ func _ready() -> void:
 	hide()
 
 
-func open_stance() -> void:
+func reserve_design() -> void:
+	equip(Loadout.CUSTOM + design, 1)
+
+
+func open_pack_stance(slot: int) -> void:
+	var pack := selected_profile.pack()
+	if slot < pack.size():
+		open_stance(pack[slot])
+
+
+func open_stance(chip_id := -1) -> void:
 	reset_clear()
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	stances.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
-	stances.open(
-		selected_profile, Loadout.CUSTOM + design if builder.visible else selected_profile.choice
-	)
+	if chip_id < 0:
+		chip_id = Loadout.CUSTOM + design if builder.visible else selected_profile.choice
+	stances.open(selected_profile, chip_id)
 
 
 func close_stance() -> void:
@@ -248,7 +251,7 @@ func apply_coach(chip: Program, slot: int, equip_start: bool) -> void:
 	if not equip_start:
 		rows[focused].grip.grab_focus()
 	if equip_start:
-		hint.text = (
+		footer.text = (
 			"Чип %d готов к старту. Нажмите «%s», чтобы подтвердить комплект."
 			% [slot + 1, apply_button.text]
 		)
@@ -265,7 +268,7 @@ func close_series() -> void:
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	series_button.grab_focus()
 	if series.applied_draft:
-		hint.text = "Чтобы сохранить серии, подтвердите изменения на плате тактики."
+		hint.text = "Чтобы сохранить серии, подтвердите изменения в редакторе."
 
 
 func open_workbench() -> void:
@@ -285,8 +288,14 @@ func apply_draft(chip: Program) -> void:
 
 
 func open_modules() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	var preview := Loadout.CUSTOM + design if builder.visible else selected_profile.choice
 	module_panel.open(selected_profile, tabs[selected].text, null, 0, preview)
+
+
+func close_modules() -> void:
+	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	modules_tab.grab_focus()
 
 
 func apply_modules(rack: Loadout.Rack) -> void:
@@ -345,40 +354,59 @@ func equip(index: int, slot: int) -> void:
 
 func refresh_pack() -> void:
 	var pack := selected_profile.pack()
+	var costs: Array[int] = []
+	var clock := selected_profile.cpu()
+	for id in Loadout.TOTAL:
+		costs.append(selected_profile.make_chip(id).load_mhz(selected_profile.modules))
 	for i in pack_picks.size():
 		var menu := pack_picks[i]
 		menu.clear()
 		menu.disabled = i >= pack.size()
+		pack_stances[i].disabled = menu.disabled
+		pack_budget[i].text = ""
+		pack_stances[i].tooltip_text = ""
+		style_action(menu)
 		if menu.disabled:
 			menu.add_item("Нужен модуль «Память»")
 			menu.tooltip_text = "Откройте «Модули» и установите «Память» в голову."
 			continue
 		for id in Loadout.TOTAL:
-			var load_value := selected_profile.make_chip(id).load_mhz(selected_profile.modules)
-			menu.add_item("%s    ·    %d МГц" % [selected_profile.display_chip(id), load_value])
+			menu.add_item(
+				(
+					"%s   ·   %d МГц    /    %s"
+					% [
+						selected_profile.display_chip(id),
+						costs[id],
+						balance_text(clock - costs[id])
+					]
+				)
+			)
 		menu.select(pack[i])
+		menu.text = "%s   ·   %d МГц" % [selected_profile.display_chip(pack[i]), costs[pack[i]]]
+		var chosen := selected_profile.make_chip(pack[i])
+		var left := clock - costs[pack[i]]
+		pack_budget[i].text = balance_text(left)
+		pack_budget[i].add_theme_color_override("font_color", budget_color(left))
+		pack_stances[i].tooltip_text = "Изменить стойку • " + chosen.stance.describe()
 		menu.tooltip_text = (
-			selected_profile.make_chip(pack[i]).stance.describe()
-			+ "\nВыбор уже взятого чипа поменяет чипы местами."
+			chosen.stance.describe() + "\nВыбор уже взятого чипа поменяет чипы местами."
 		)
-		paint(menu, Color("#243b48"), tint if i == 0 else MINT)
+		style_action(menu, i == 0)
 	for i in cards.size():
 		var pos := pack.find(i)
 		cards[i].status.text = ["На старте", "Запас", "Память"][pos] if pos >= 0 else "На старт  →"
 		cards[i].status.add_theme_color_override(
-			"font_color", (tint if pos == 0 else MINT) if pos >= 0 else MUTED
+			"font_color", (tint if pos == 0 else MINT) if pos >= 0 else ASH
 		)
-		var board := Program.new(i)
-		cards[i].cost.text = (
-			"%d МГц   ·   %d правил"
-			% [board.load_mhz(selected_profile.modules), board.active_count()]
-		)
+		var free := clock - costs[i]
+		cards[i].cost.text = balance_text(free)
+		cards[i].cost.add_theme_color_override("font_color", budget_color(free))
 
 
 func add_card(i: int) -> void:
-	var x := 53 + (i % 3) * 335
-	var y := 220 + floori(i / 3.) * 161
-	var card := button("", Rect2(x, y, 322, 152), use_preset.bind(i))
+	var x := 24 + (i % 3) * 354
+	var y := 213 + floori(i / 3.) * 150
+	var card := button("", Rect2(x, y, 343, 140), use_preset.bind(i))
 	presets.append(card)
 	var chip := Program.new(i)
 	var summary := PackedStringArray()
@@ -390,15 +418,16 @@ func add_card(i: int) -> void:
 					% [slot.priority, Program.describe(slot), Program.ACTIONS[slot.action]]
 				)
 			)
-	card.tooltip_text = "\n".join(summary)
+	card.tooltip_text = "%d правил   /   %s" % [chip.active_count(), "\n".join(summary)]
+	card.accessibility_name = Program.PRESETS[i]
 	var id_label := label("0%d" % (i + 1), Rect2(x + 16, y + 11, 36, 35), 16, MINT)
-	label(Program.PRESETS[i], Rect2(x + 52, y + 10, 256, 36), 20)
-	var description := label("", Rect2(x + 16, y + 46, 290, 63), 15, MUTED)
+	heading(Program.PRESETS[i], Rect2(x + 52, y + 8, 273, 36), 19)
+	var description := label("", Rect2(x + 16, y + 45, 314, 63), 14, ASH)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	description.text = Program.DESCRIPTIONS[i]
-	var cost := label("", Rect2(x + 16, y + 115, 179, 29), 14, MUTED)
-	var status := label("", Rect2(x + 185, y + 113, 121, 33), 15)
+	var cost := label("", Rect2(x + 16, y + 106, 181, 28), 14, ASH)
+	var status := label("", Rect2(x + 191, y + 105, 136, 29), 15)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cards.append({"number": id_label, "status": status, "cost": cost})
 
@@ -411,7 +440,26 @@ func show_page(custom: bool, advanced := false) -> void:
 	builder.visible = custom
 	bench_button.visible = custom
 	series_button.visible = custom
-	footer.size.x = 239 if custom else 596
+	reserve_button.visible = custom
+	footer.size.x = 505 if custom else 676
+	count_label.visible = not custom
+	hint.visible = custom
+	var modes := [coach_tab, tactic_tab, engineer_tab]
+	for i in modes.size():
+		var tab: Button = modes[i]
+		tab.clip_text = true
+		tab.text = (
+			["Тренер", "Тактик", "Инженер"][i]
+			if custom
+			else [
+				"Тренер    /    Стиль и ползунки",
+				"Тактик    /    Правила и комбо",
+				"Инженер    /    Состояния"
+			][i]
+		)
+		tab.position = Vector2(24 + i * 95, 91) if custom else Vector2(24 + 354 * i, 521)
+		tab.size = Vector2(90, 43) if custom else Vector2(343, 51)
+		tab.add_theme_font_size_override("font_size", 15 if custom else 16)
 	footer.add_theme_font_size_override("font_size", 13 if custom else 15)
 	footer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	refresh()
@@ -424,7 +472,7 @@ func dropdown(values: Array, rect: Rect2, field: String, index: int) -> OptionBu
 	option.add_theme_font_size_override("font_size", 14)
 	option.get_popup().add_theme_font_size_override("font_size", 15)
 	option.get_popup().add_theme_constant_override("v_separation", 4)
-	option.get_popup().add_theme_stylebox_override("panel", box(INK, Color("#527485")))
+	option.get_popup().add_theme_stylebox_override("panel", box(DARK, BORDER))
 	for title in values:
 		option.add_item(title)
 	option.item_selected.connect(edit.bind(index, field))
@@ -470,16 +518,10 @@ func refresh_card(i: int) -> void:
 		return
 	var slot: Dictionary = program.slots[i]
 	var blank := slot == empty_card()
-	var fill := (
-		Color("#233e49")
-		if i == focused
-		else (Color("#192f3e") if slot.enabled else Color("#142530"))
-	)
+	var fill := Color("#422c20") if i == focused else (TILE if slot.enabled else Color("#19191c"))
 	paint(row.grip, fill, MINT)
-	row.grip.add_theme_stylebox_override(
-		"normal", box(fill, tint if i == focused else Color("#2a4552"), 7)
-	)
-	row.order.add_theme_color_override("font_color", tint if i == focused else MUTED)
+	row.grip.add_theme_stylebox_override("normal", box(fill, tint if i == focused else BORDER, 7))
+	row.order.add_theme_color_override("font_color", tint if i == focused else ASH)
 	row.condition.text = "Свободное место" if blank else Tactic.condition(slot)
 	row.response.text = "Нажмите +, чтобы включить" if blank else Tactic.response(slot)
 	if engineering and not blank:
@@ -507,17 +549,13 @@ func refresh_card(i: int) -> void:
 			row.response.text = text
 	if slot.enabled and not program.available(slot):
 		row.response.text = "Группа выкл.   ·   " + row.response.text
-	row.condition.add_theme_color_override("font_color", TEXT if slot.enabled else MUTED)
-	row.response.add_theme_color_override("font_color", MINT if program.available(slot) else MUTED)
+	row.condition.add_theme_color_override("font_color", TEXT if slot.enabled else ASH)
+	row.response.add_theme_color_override("font_color", MINT if program.available(slot) else ASH)
 	row.value.text = "" if blank else str(slot.priority)
-	row.value.add_theme_color_override("font_color", tint if slot.enabled else MUTED)
+	row.value.add_theme_color_override("font_color", tint if slot.enabled else ASH)
 	row.enabled.set_pressed_no_signal(slot.enabled)
 	row.enabled.text = "✓" if slot.enabled else "+"
-	paint(
-		row.enabled,
-		Color("#244844") if slot.enabled else Color("#2a4050"),
-		MINT if slot.enabled else MUTED
-	)
+	paint(row.enabled, Color("#244844") if slot.enabled else BORDER, MINT if slot.enabled else ASH)
 	row.enabled.tooltip_text = "Отключить карточку" if slot.enabled else "Включить карточку"
 	row.grip.tooltip_text = (
 		"%s\n%s\nОпрос %d мс   ·   Пауза %.1f с   ·   до %s"
@@ -534,8 +572,8 @@ func number(rect: Rect2, maximum: float, field: String, step := 1., low := 0.) -
 	n.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var input := n.get_line_edit()
 	input.add_theme_font_size_override("font_size", 16)
-	input.add_theme_stylebox_override("normal", box(INK, Color("#42596b")))
-	input.add_theme_stylebox_override("focus", box(INK, MINT))
+	input.add_theme_stylebox_override("normal", box(DARK, BORDER))
+	input.add_theme_stylebox_override("focus", box(DARK, MINT))
 	input.select_all_on_focus = true
 	n.update_on_text_changed = false
 	# SpinBox defers validation. Commit before a click can switch rules or
@@ -567,7 +605,7 @@ func subpanel() -> Control:
 
 func add_engineer() -> void:
 	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel", box(Color("#182d3b"), Color("#3d626d"), 9))
+	panel.add_theme_stylebox_override("panel", box(TILE, BORDER, 9))
 	place(panel, Rect2(674, 150, 373, 378))
 	route_title = label("", Rect2(689, 155, 201, 32), 16, MINT)
 	button("К действию", Rect2(899, 157, 133, 30), show_page.bind(true))
@@ -579,13 +617,13 @@ func add_engineer() -> void:
 		var pick := OptionButton.new()
 		pick.fit_to_longest_item = false
 		pick.add_theme_font_size_override("font_size", 14)
-		paint(pick, INK, GOLD if i == 3 else TEXT)
+		paint(pick, DARK, ORANGE if i == 3 else TEXT)
 		pick.item_selected.connect(route_changed.bind(i))
 		place(pick, Rect2(818, y, 136 if i == 2 else 214, 34))
 		routing.append(pick)
 	group_switch = button("", Rect2(957, 278, 75, 34), toggle_group)
 	group_switch.tooltip_text = "Включить или отключить все карточки этой группы на чипе."
-	label("СОСТОЯНИЯ ЧИПА", Rect2(689, 358, 342, 28), 13, GOLD)
+	label("СОСТОЯНИЯ ЧИПА", Rect2(689, 358, 342, 28), 13, ORANGE)
 	for i in Program.STATES.size():
 		var x := 689 + i % 2 * 174
 		var y := 390 + i / 2 * 43
@@ -593,7 +631,7 @@ func add_engineer() -> void:
 		var field := LineEdit.new()
 		field.max_length = 14
 		field.add_theme_font_size_override("font_size", 14)
-		field.add_theme_stylebox_override("normal", box(INK, Color("#42596b")))
+		field.add_theme_stylebox_override("normal", box(DARK, BORDER))
 		field.select_all_on_focus = true
 		field.text_changed.connect(rename_state.bind(i))
 		field.focus_exited.connect(refresh)
@@ -642,7 +680,7 @@ func refresh_engineer() -> void:
 	group_switch.disabled = not slot.group
 	var off := bool(program.muted & (1 << slot.group))
 	group_switch.text = "—" if not slot.group else ("Выкл." if off else "Вкл.")
-	paint(group_switch, INK, RED if off else MINT)
+	paint(group_switch, DARK, RED if off else MINT)
 	footer.text = "Действия меняются в «Тактике»."
 	hint.text = "При выборе действия робот сменит состояние. Общие карточки работают в любом состоянии."
 	if off:
@@ -661,14 +699,14 @@ func refresh_engineer() -> void:
 
 func add_inspector() -> void:
 	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel", box(Color("#182d3b"), Color("#3d626d"), 9))
+	panel.add_theme_stylebox_override("panel", box(TILE, BORDER, 9))
 	place(panel, Rect2(674, 150, 373, 378))
 	rule_title = label("", Rect2(689, 157, 250, 32), 16, MINT)
 	earlier = button("↑", Rect2(950, 157, 37, 32), shift_rule.bind(-1))
 	later = button("↓", Rect2(994, 157, 37, 32), shift_rule.bind(1))
 	earlier.tooltip_text = "Переместить вверх"
 	later.tooltip_text = "Переместить вниз"
-	label("ЕСЛИ", Rect2(689, 194, 75, 35), 14, GOLD)
+	label("ЕСЛИ", Rect2(689, 194, 75, 35), 14, ORANGE)
 	sensor_pick = dropdown(Program.SENSORS, Rect2(775, 194, 256, 35), "sensor", -1)
 	logic = dropdown(["Одно", "И", "ИЛИ", "И НЕ"], Rect2(689, 268, 82, 35), "link", -1)
 	logic.tooltip_text = "Добавить второе условие. Выберите «Одно», чтобы вернуться к одному."
@@ -685,7 +723,7 @@ func add_inspector() -> void:
 	priority_input = number(Rect2(785, 386, 87, 35), 100, "priority", 1., 1.)
 	priority_input.tooltip_text = "От 1 до 100. Выше число — важнее правило. При равенстве выигрывает верхняя карточка."
 	details_button = button("", Rect2(880, 386, 151, 35), toggle_details)
-	advice = label("", Rect2(689, 425, 344, 54), 14, MUTED)
+	advice = label("", Rect2(689, 425, 344, 54), 14, ASH)
 	advice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rule_stats = label("", Rect2(689, 483, 342, 33), 14, MINT)
 	details = Control.new()
@@ -694,7 +732,7 @@ func add_inspector() -> void:
 	details.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mount = details
 	for i in 3:
-		label(["Пауза, с", "Запас ≥ %", "Опрос"][i], Rect2(689 + i * 116, 425, 111, 24), 13, MUTED)
+		label(["Пауза, с", "Запас ≥ %", "Опрос"][i], Rect2(689 + i * 116, 425, 111, 24), 13, ASH)
 	cooldown = number(Rect2(689, 447, 108, 34), 10, "cooldown", .1)
 	reserve_energy = number(Rect2(805, 447, 108, 34), 100, "energy")
 	reserve_energy.tooltip_text = "Минимум стамины для выбора действия. 0 снимает ограничение."
@@ -702,7 +740,7 @@ func add_inspector() -> void:
 	poll = OptionButton.new()
 	poll.fit_to_longest_item = false
 	poll.add_theme_font_size_override("font_size", 15)
-	poll.get_popup().add_theme_stylebox_override("panel", box(INK, Color("#527485")))
+	poll.get_popup().add_theme_stylebox_override("panel", box(DARK, BORDER))
 	poll.get_popup().add_theme_font_size_override("font_size", 15)
 	for ms in Program.PERIODS:
 		var period := str(ms * .001).replace(".", ",") + " с"
@@ -711,7 +749,7 @@ func add_inspector() -> void:
 	poll.tooltip_text = "Как часто проверять условия. Частый опрос быстрее замечает угрозу и занимает больше МГц. Пауза действует после выбора действия."
 	poll.item_selected.connect(change_period)
 	place(poll, Rect2(921, 447, 110, 34))
-	paint(poll, INK, MINT)
+	paint(poll, DARK, MINT)
 	details.hide()
 
 
@@ -772,7 +810,7 @@ func refresh_inspector() -> void:
 	sensor_pick.tooltip_text = tip if slot.sensor in Program.ESTIMATES else ""
 	extra_sensor.tooltip_text = tip if slot.secondary in Program.ESTIMATES else ""
 	for option in [sensor_pick, logic, extra_sensor, action_pick]:
-		paint(option, INK, MINT if option == action_pick else TEXT)
+		paint(option, DARK, MINT if option == action_pick else TEXT)
 	extra_sensor.visible = slot.link != Program.Link.SINGLE
 	logic.visible = extra_sensor.visible
 	add_condition.visible = not extra_sensor.visible
@@ -803,11 +841,11 @@ func refresh_inspector() -> void:
 	rule_stats.text = (
 		"До %s   ·   %s" % [estimate(focused), "Включена" if slot.enabled else "Выключена"]
 	)
-	rule_stats.add_theme_color_override("font_color", MINT if slot.enabled else MUTED)
+	rule_stats.add_theme_color_override("font_color", MINT if slot.enabled else ASH)
 	enabled_count.text = "Активно   %d / %d" % [program.active_count(), Program.SIZE]
 	for i in pages.size():
 		var current := i == focused / Program.PAGE_SIZE
-		paint(pages[i], tint if current else INK, INK if current else TEXT)
+		paint(pages[i], tint if current else DARK, DARK if current else TEXT)
 
 
 func select_robot(index: int) -> void:
@@ -855,7 +893,7 @@ func start_drag(_pos: Vector2, index: int) -> Variant:
 		"  %02d    %s   →   %s  "
 		% [index + 1, Program.describe(slot), Program.ACTIONS[slot.action]]
 	)
-	paint(preview, tint, INK)
+	paint(preview, tint, DARK)
 	preview.custom_minimum_size.y = 42
 	set_drag_preview(preview)
 	return {"chip": index}
@@ -880,7 +918,7 @@ func refresh_presets() -> void:
 	footer.text = (
 		"Выберите карточку и задайте ответ справа."
 		if builder.visible
-		else "Наведите курсор на карточку, чтобы увидеть правила чипа."
+		else "Карточка ставит чип на старт. Для своей схемы выберите Тренера, Тактика или Инженера."
 	)
 	var viewed: Program = program if builder.visible else drafts[selected].make_chip()
 	var totals := []
@@ -902,36 +940,31 @@ func refresh_presets() -> void:
 
 func refresh() -> void:
 	reset_clear()
-	tint = GOLD if selected == 0 else RED
-	queue_redraw()
+	tint = ORANGE if selected == 0 else RED
 	for i in 2:
-		paint(tabs[i], tint if i == selected else Color("#233747"), INK if i == selected else MUTED)
-	var choice: int = drafts[selected].choice
-	count_label.text = "Установлен  ·  " + selected_profile.display_chip(choice)
-	count_label.add_theme_color_override("font_color", tint)
-	var selected_tab := (
-		gallery_tab if gallery.visible else (engineer_tab if engineering else tactic_tab)
-	)
-	for tab in [gallery_tab, tactic_tab, engineer_tab]:
-		var current: bool = tab == selected_tab
-		paint(tab, Color("#254947") if current else Color("#223646"), MINT if current else TEXT)
+		style_action(tabs[i], i == selected)
+		tabs[i].add_theme_color_override("font_color", tint if i == selected else ASH)
+		tabs[i].tooltip_text = tabs[i].text
+	var choice := selected_profile.choice
+	count_label.text = "НА СТАРТЕ    /    " + selected_profile.display_chip(choice).to_upper()
+	style_action(gallery_tab, gallery.visible)
+	style_action(editor_tab, builder.visible)
+	style_action(tactic_tab, builder.visible and not engineering)
+	style_action(engineer_tab, engineering)
 	for i in presets.size():
-		var active := i == choice
-		paint(presets[i], Color("#25404a") if active else Color("#1b303e"), tint)
-		var border := tint if active else Color("#395361")
-		presets[i].add_theme_stylebox_override(
-			"normal", box(Color("#233b46") if active else Color("#1b303e"), border, 9)
-		)
+		style_action(presets[i], i == choice)
 		cards[i].number.add_theme_color_override("font_color", tint)
 	var custom_id := Loadout.CUSTOM + design
-	install_custom.text = "На старте" if choice == custom_id else "На старт"
-	paint(
-		install_custom,
-		Color("#254947") if choice == custom_id else tint,
-		MINT if choice == custom_id else INK
+	var in_reserve: bool = selected_profile.pack()[1] == custom_id
+	reserve_button.text = "В запасе" if in_reserve else "В запас"
+	reserve_button.disabled = in_reserve
+	reserve_button.tooltip_text = (
+		"Поставить личный чип %d в запас. Уже взятые чипы меняются местами." % (design + 1)
 	)
+	install_custom.text = "На старте" if choice == custom_id else "На старт"
+	style_action(install_custom, choice == custom_id, choice != custom_id)
 	for i in personal_tabs.size():
-		paint(personal_tabs[i], tint if design == i else INK, INK if design == i else TEXT)
+		style_action(personal_tabs[i], design == i)
 		personal_tabs[i].tooltip_text = selected_profile.display_chip(Loadout.CUSTOM + i)
 	refresh_presets()
 	var view := program if builder.visible else selected_profile.make_chip()
@@ -943,18 +976,20 @@ func refresh() -> void:
 	usage.max_value = clock
 	var extra := roundi(view.delay(clock, rack) * 1000)
 	var color := RED if extra else MINT
-	load_label.text = (
-		"Чип до %d + модули %d / %d МГц" % [load_value - rack.cost(), rack.cost(), clock]
+	load_label.text = "ЦПУ   %d / %d МГц" % [load_value, clock]
+	load_label.tooltip_text = (
+		"Чип %d МГц  +  модули %d МГц" % [load_value - rack.cost(), rack.cost()]
 	)
-	speed.text = (
-		"На старте   +%d мс" % extra if extra else "Свободно   %d МГц" % (clock - load_value)
-	)
+	speed.text = balance_text(clock - load_value)
+	if extra:
+		load_label.text += "   +%d мс" % extra
+	speed.tooltip_text = load_label.tooltip_text
 	speed.add_theme_color_override("font_color", color)
 	usage.value = load_value
 	usage.add_theme_stylebox_override("fill", box(color))
 	if gallery.visible:
 		refresh_pack()
-		hint.text = "«Стойка» меняет позу стартового чипа. В перерыве доступны только чипы из комплекта."
+		stance_button.tooltip_text = "Стойка на старте • " + view.stance.describe()
 		return
 	refresh_inspector()
 	series_button.text = "◆ Комбинации" if program.slots[focused].combo else "Комбинации"
@@ -1002,7 +1037,7 @@ func refresh() -> void:
 	if not slot.enabled:
 		hint.text = "Эта карточка выключена. Нажмите + на самой карточке, чтобы включить её."
 	elif custom_id not in selected_profile.pack():
-		hint.text = "Нажмите «На старт» или добавьте схему в запас на вкладке «Комплект»."
+		hint.text = "Чтобы взять этот чип в бой, нажмите «На старт» или «В запас»."
 	if extra > 0:
 		hint.text = "Риск перегрузки ЦПУ. Увеличьте интервал опроса у менее важных правил. Проверьте очередь в тренировке."
 	if (
@@ -1067,6 +1102,11 @@ func has_strike() -> bool:
 		):
 			return true
 	return false
+
+
+func show_save_error(error: Error) -> void:
+	var message := hint if builder.visible else footer
+	message.text = "Не удалось записать схемы. " + error_string(error)
 
 
 func confirm() -> void:

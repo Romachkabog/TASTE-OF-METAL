@@ -215,14 +215,21 @@ func run() -> void:
 				blocks[i] += stage.history[index][i].blocks
 				totals[i] += round_data.points[i]
 				total_hits[i] += round_data.hits[i]
-		check(
-			stage.scorecard.visible and stage.judge.score == totals and total_hits == stage.landed,
-			"Round totals do not match"
-		)
+		# FINISHED locks the score. The panel follows the winner's gesture.
+		for tick in 600:
+			if not stage.celebration:
+				break
+			await physics_frame
+		check(stage.scorecard.visible, "Missing scorecard after celebration")
+		check(stage.judge.score == totals, "Round point totals do not match")
+		check(total_hits == stage.landed, "Round hit totals do not match")
 		press(KEY_I)
 		check(not stage.scorecard.visible, "Scorecard toggle")
 		press(KEY_C)
-		check(stage.editor.footer.text.contains("Выбор слотов"), "Missing post-match usage")
+		check(
+			stage.editor.visible and stage.editor.footer.text.contains("Выбор слотов"),
+			"Missing post-match usage"
+		)
 		press(KEY_ESCAPE)
 		var final_score: Array = stage.judge.score.duplicate()
 		for tick in 30:

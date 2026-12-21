@@ -1,4 +1,4 @@
-extends "res://scripts/TacticsPanel.gd"
+extends "res://scripts/ChipScreen.gd"
 
 signal applied(chip: Program)
 const Library = preload("res://scripts/ChipLibrary.gd")
@@ -8,7 +8,7 @@ var library: Library
 var draft: Program
 var profile: Loadout
 var picks: Array[OptionButton] = []
-var heading: Label
+var robot_heading: Label
 var cost: Label
 var count: Label
 var info: Label
@@ -23,22 +23,22 @@ var pending := ""
 
 
 func _draw() -> void:
-	frame()
-	draw_line(Vector2(555, 108), Vector2(555, 560), Color("#344955"))
+	super()
+	draw_line(Vector2(555, 108), Vector2(555, 560), BORDER)
 	for i in picks.size():
-		draw_style_box(box(Color("#192f3e")), Rect2(52, 144 + i * 75, 478, 68))
+		draw_style_box(box(TILE), Rect2(52, 144 + i * 75, 478, 68))
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prepare_style()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
-	heading = label("", Rect2(53, 32, 500, 48), 24, GOLD)
+	robot_heading = heading("", Rect2(62, 15, 500, 48), 24, ORANGE)
 	label("ПАССИВНЫЕ НАСТРОЙКИ", Rect2(54, 100, 435, 30), 15, MINT)
 	for i in Style.LABELS.size():
 		var y := 144 + i * 75
 		label(Style.LABELS[i], Rect2(66, y + 5, 180, 34), 16)
-		label(Style.HELP[i], Rect2(66, y + 37, 456, 26), 14, MUTED)
+		label(Style.HELP[i], Rect2(66, y + 37, 456, 26), 14, ASH)
 		var choice := OptionButton.new()
 		choice.fit_to_longest_item = false
 		choice.add_theme_font_size_override("font_size", 15)
@@ -48,13 +48,13 @@ func _ready() -> void:
 			)
 		choice.item_selected.connect(change.bind(i))
 		place(choice, Rect2(263, y + 5, 255, 34))
-		paint(choice, INK, MINT)
+		paint(choice, DARK, MINT)
 		picks.append(choice)
 	cost = label("", Rect2(55, 522, 479, 53), 15, MINT)
-	label("БИБЛИОТЕКА ЧИПОВ", Rect2(581, 32, 340, 48), 22)
-	count = label("", Rect2(930, 32, 114, 48), 18, MINT)
+	heading("БИБЛИОТЕКА ЧИПОВ", Rect2(581, 15, 340, 48), 22)
+	count = label("", Rect2(930, 15, 114, 48), 18, MINT)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	label("Имя копии", Rect2(582, 100, 120, 32), 14, MUTED)
+	label("Имя копии", Rect2(582, 100, 120, 32), 14, ASH)
 	title = LineEdit.new()
 	title.max_length = Library.NAME_LENGTH
 	title.placeholder_text = "Например, «Ближний бой»"
@@ -63,7 +63,7 @@ func _ready() -> void:
 	save_button = button("Записать", Rect2(915, 138, 130, 40), write)
 	paint(save_button, Color("#254947"), MINT)
 	list = ItemList.new()
-	list.add_theme_stylebox_override("panel", box(INK, Color("#395361")))
+	list.add_theme_stylebox_override("panel", box(DARK, BORDER))
 	list.add_theme_constant_override("v_separation", 6)
 	list.add_theme_font_size_override("font_size", 16)
 	list.item_selected.connect(choose)
@@ -71,22 +71,22 @@ func _ready() -> void:
 	list.add_theme_stylebox_override("selected_focus", box(Color("#254947")))
 	list.add_theme_color_override("font_selected_color", MINT)
 	place(list, Rect2(581, 193, 464, 194))
-	info = label("", Rect2(582, 395, 460, 33), 14, MUTED)
+	info = label("", Rect2(582, 395, 460, 33), 14, ASH)
 	load_button = button("Загрузить", Rect2(581, 437, 289, 40), take)
 	delete_button = button("Удалить", Rect2(881, 437, 164, 40), remove)
 	paint(delete_button, Color("#432833"), RED)
 	notice = label("", Rect2(582, 486, 462, 82), 15)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label("Проверьте комплект перед выходом на ринг.", Rect2(54, 600, 570, 44), 15, MUTED)
+	label("Проверьте комплект перед выходом на ринг.", Rect2(54, 600, 570, 44), 15, ASH)
 	button("Отмена  [Esc]", Rect2(640, 600, 155, 44), hide)
-	paint(button("Применить к чипу", Rect2(805, 600, 240, 44), confirm), MINT, INK)
+	paint(button("Применить к чипу", Rect2(805, 600, 240, 44), confirm), ORANGE, DARK)
 	hide()
 
 
 func open(source: Loadout, design: int, file: String, locked: bool) -> void:
 	profile = source
 	draft = source.designs[design].copy()
-	heading.text = "ТАКТИК   /   %02d" % (design + 1)
+	robot_heading.text = "СТИЛЬ   /   ЧИП %02d" % (design + 1)
 	library = Library.new(file, locked)
 	save_button.disabled = locked or library.damaged
 	title.editable = not save_button.disabled
@@ -120,9 +120,10 @@ func choose(index: int) -> void:
 		return
 	title.text = library.entries[index].title
 	var chip := library.fetch(index)
+	var total := chip.load_mhz(profile.modules)
 	info.text = (
-		"%d правил   ·   %d МГц с вашими модулями"
-		% [chip.active_count(), chip.load_mhz(profile.modules)]
+		"%d правил   ·   %d МГц   ·   %s"
+		% [chip.active_count(), total, balance_text(profile.cpu() - total)]
 	)
 
 
@@ -153,9 +154,12 @@ func refresh() -> void:
 	cost.text = (
 		"Настройки   %d МГц     ·     С модулями   %d / %d МГц" % [draft.style.cost(), total, clock]
 	)
+	cost.text += "\n" + balance_text(clock - total)
 	cost.add_theme_color_override("font_color", RED if total > clock else MINT)
 	if total > clock:
-		cost.text += ("\nНа старте   +%d мс" % roundi(draft.delay(clock, profile.modules) * 1000))
+		cost.text += (
+			"   ·   На старте   +%d мс" % roundi(draft.delay(clock, profile.modules) * 1000)
+		)
 
 
 func ask(key: String, text: String) -> bool:

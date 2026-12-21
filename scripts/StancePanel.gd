@@ -1,4 +1,4 @@
-extends "res://scripts/TacticsPanel.gd"
+extends "res://scripts/ChipScreen.gd"
 
 const Stance = Program.Stance
 const Preview = preload("res://scripts/ComboPreview.gd")
@@ -25,10 +25,10 @@ var trick: OptionButton
 
 
 func _draw() -> void:
-	frame()
-	draw_style_box(box(Color("#192e3d"), Color("#365266"), 9), Rect2(51, 105, 391, 458))
-	draw_line(Vector2(471, 262), Vector2(1045, 262), Color("#344955"))
-	draw_line(Vector2(471, 462), Vector2(1045, 462), Color("#344955"))
+	super()
+	draw_style_box(box(TILE, BORDER, 9), Rect2(51, 105, 391, 458))
+	draw_line(Vector2(471, 262), Vector2(1045, 262), BORDER)
+	draw_line(Vector2(471, 462), Vector2(1045, 462), BORDER)
 
 
 func dropdown(items: Array, rect: Rect2, callback: Callable) -> OptionButton:
@@ -53,10 +53,10 @@ func slider(rect: Rect2, low: int, high: int, step: int, callback: Callable) -> 
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prepare_style()
 	mouse_filter = MOUSE_FILTER_STOP
-	label("БОЕВАЯ СТОЙКА", Rect2(52, 30, 300, 45), 23)
-	caption = label("", Rect2(360, 30, 683, 45), 18, MINT)
+	heading("БОЕВАЯ СТОЙКА", Rect2(62, 16, 300, 45), 23)
+	caption = label("", Rect2(360, 16, 683, 45), 18, MINT)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	host = SubViewportContainer.new()
@@ -74,7 +74,7 @@ func _ready() -> void:
 			choose.bind(i)
 		)
 		choices.append(b)
-	notes = label("", Rect2(471, 194, 572, 61), 15, MUTED)
+	notes = label("", Rect2(471, 194, 572, 61), 15, ASH)
 	notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label("Ведущая рука", Rect2(471, 271, 180, 35), 16)
 	lead = dropdown(["Правая", "Левая"], Rect2(657, 271, 131, 35), change_lead)
@@ -86,7 +86,7 @@ func _ready() -> void:
 		values.append(label("", Rect2(1002, y, 44, 34), 16, MINT))
 	label("Смена при износе", Rect2(471, 470, 208, 34), 15)
 	limit = slider(Rect2(692, 477, 232, 22), 0, 60, 5, threshold)
-	swap = label("", Rect2(927, 470, 117, 34), 15, GOLD)
+	swap = label("", Rect2(927, 470, 117, 34), 15, ORANGE)
 	swap.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	swap.tooltip_text = "Перехват при низкой прочности ведущей руки. При отказе или отрыве смена обязательна."
 	limit.tooltip_text = swap.tooltip_text
@@ -103,9 +103,9 @@ func _ready() -> void:
 	label("Обман", Rect2(53, 623, 108, 34), 15)
 	trick = dropdown(Stance.TRICKS, Rect2(167, 623, 251, 34), func(i): draft.trick = i)
 	trick.tooltip_text = "Перед одиночным ударом робот может показать замах. Провокация добавляет отход. Расходует время и стамину."
-	label("Джеб — ведущей рукой.\nКросс — задней.", Rect2(438, 590, 199, 62), 14, MUTED)
+	label("Джеб — ведущей рукой.\nКросс — задней.", Rect2(438, 590, 199, 62), 14, ASH)
 	button("Отмена  [Esc]", Rect2(641, 600, 173, 43), hide)
-	paint(button("Применить", Rect2(825, 600, 220, 43), accept), MINT, INK)
+	paint(button("Применить", Rect2(825, 600, 220, 43), accept), ORANGE, DARK)
 	hidden.connect(stop)
 	hide()
 
@@ -114,7 +114,9 @@ func open(source: Loadout, index: int) -> void:
 	profile = source
 	chip_id = index
 	draft = profile.make_chip(chip_id).stance
-	caption.text = profile.display_chip(chip_id)
+	var left := profile.cpu() - profile.make_chip(chip_id).load_mhz(profile.modules)
+	caption.text = profile.display_chip(chip_id) + "   /   " + balance_text(left)
+	caption.add_theme_color_override("font_color", budget_color(left))
 	angle = -.72 if draft.left else .72
 	move.select(0)
 	show_hand(0)
@@ -168,11 +170,7 @@ func rotate_view(event: InputEvent) -> void:
 
 func refresh() -> void:
 	for i in 4:
-		paint(
-			choices[i],
-			MINT if i == draft.kind else Color("#253b4b"),
-			INK if i == draft.kind else TEXT
-		)
+		paint(choices[i], MINT if i == draft.kind else TILE, DARK if i == draft.kind else TEXT)
 		sliders[i].set_value_no_signal(draft.trim[i])
 		values[i].text = "%+d" % draft.trim[i] if draft.trim[i] else "0"
 	notes.text = Stance.NOTES[draft.kind]

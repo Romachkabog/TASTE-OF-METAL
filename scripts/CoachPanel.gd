@@ -1,16 +1,15 @@
-extends "res://scripts/TacticsPanel.gd"
+extends "res://scripts/ChipScreen.gd"
 
 const Plan = preload("res://scripts/CoachPlan.gd")
 const Badge = preload("res://scripts/CoachBadge.gd")
-const TILE := Color("#192f3e")
-const LINE := Color("#365262")
+const LINE := BORDER
 signal applied(chip: Program, design: int, start: bool)
 
 var profile: Loadout
 var plans: Array[Plan] = []
 var design := 0
 var preview: Program
-var heading: Label
+var robot_heading: Label
 var tabs: Array[Button] = []
 var cards: Array[Button] = []
 var badges: Array[Badge] = []
@@ -32,15 +31,7 @@ var plan: Plan:
 
 
 func _draw() -> void:
-	frame()
-	for i in 3:
-		var x := 52 + i * 10
-		draw_colored_polygon(
-			PackedVector2Array(
-				[Vector2(x, 68), Vector2(x + 10, 40), Vector2(x + 16, 40), Vector2(x + 6, 68)]
-			),
-			GOLD
-		)
+	super()
 	draw_line(Vector2(531, 104), Vector2(531, 498), LINE)
 	draw_line(Vector2(52, 512), Vector2(1045, 512), LINE)
 	draw_style_box(box(Color("#19343d"), Color("#33585e"), 8), Rect2(554, 144, 491, 82))
@@ -51,20 +42,20 @@ func _draw() -> void:
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prepare_style()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
-	label("ТРЕНЕР", Rect2(104, 32, 168, 45), 26, GOLD)
-	heading = label("", Rect2(276, 34, 391, 42), 18)
-	heading.clip_text = true
-	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	heading("ТРЕНЕР", Rect2(62, 16, 168, 45), 26, ORANGE)
+	robot_heading = label("", Rect2(245, 18, 391, 42), 18)
+	robot_heading.clip_text = true
+	robot_heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	for i in 3:
 		tabs.append(
-			button("Чип %d" % (i + 1), Rect2(684 + i * 123, 34, 115, 41), pick_design.bind(i))
+			button("Чип %d" % (i + 1), Rect2(684 + i * 123, 18, 115, 41), pick_design.bind(i))
 		)
-	label("01", Rect2(53, 98, 36, 36), 17, GOLD)
+	label("01", Rect2(53, 98, 36, 36), 17, ORANGE)
 	label("Выберите стиль", Rect2(93, 98, 350, 36), 19)
-	label("02", Rect2(555, 98, 36, 36), 17, GOLD)
+	label("02", Rect2(555, 98, 36, 36), 17, ORANGE)
 	label("Настройте поведение", Rect2(596, 98, 286, 36), 19)
 	restore = button("Сбросить", Rect2(924, 101, 121, 31), reset_style)
 	restore.tooltip_text = "Вернуть исходные значения ползунков выбранного стиля."
@@ -74,20 +65,20 @@ func _ready() -> void:
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for i in Plan.LABELS.size():
 		add_slider(i)
-	usage = label("", Rect2(54, 515, 312, 35), 15, MINT)
+	usage = label("", Rect2(54, 515, 312, 35), 14, MINT)
 	meter = ProgressBar.new()
 	meter.show_percentage = false
 	meter.add_theme_stylebox_override("background", box(LINE))
 	place(meter, Rect2(54, 553, 282, 9))
 	status = label("", Rect2(367, 519, 676, 58), 15)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note = label("", Rect2(53, 590, 472, 62), 14, MUTED)
+	note = label("", Rect2(53, 590, 472, 62), 14, ASH)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button("Отмена  [Esc]", Rect2(540, 600, 148, 44), hide)
 	inspect = button("В «Тактик»", Rect2(698, 600, 148, 44), accept.bind(false))
 	inspect.tooltip_text = "Перенести выбранный чип в «Тактик» и открыть его правила."
 	start = button("На старт  →", Rect2(856, 600, 188, 44), accept.bind(true))
-	paint(start, GOLD, INK)
+	paint(start, ORANGE, DARK)
 	hide()
 
 
@@ -104,7 +95,7 @@ func add_card(i: int) -> void:
 	place(badge, Rect2(x + 10, y + 18, 44, 44))
 	badges.append(badge)
 	names.append(label(Plan.NAMES[i], Rect2(x + 63, y + 12, 155, 32), 17))
-	tags.append(label(Plan.TAGS[i], Rect2(x + 63, y + 42, 155, 24), 13, MUTED))
+	tags.append(label(Plan.TAGS[i], Rect2(x + 63, y + 42, 155, 24), 13, ASH))
 
 
 func add_slider(i: int) -> void:
@@ -136,7 +127,7 @@ func add_slider(i: int) -> void:
 
 func open(source: Loadout, slot: int, robot: String) -> void:
 	profile = source
-	heading.text = robot
+	robot_heading.text = robot
 	plans.clear()
 	for chip in profile.designs:
 		plans.append(Plan.new(chip))
@@ -169,15 +160,15 @@ func adjust(value: float, index: int) -> void:
 
 func refresh() -> void:
 	for i in tabs.size():
-		paint(tabs[i], MINT if i == design else TILE, INK if i == design else MUTED)
+		paint(tabs[i], MINT if i == design else TILE, DARK if i == design else ASH)
 	for i in cards.size():
 		var selected := i == plan.kind
-		var bg := GOLD if selected else TILE
-		paint(cards[i], bg, INK if selected else MINT)
-		cards[i].add_theme_stylebox_override("normal", box(bg, GOLD if selected else LINE, 8))
-		names[i].add_theme_color_override("font_color", INK if selected else TEXT)
-		tags[i].add_theme_color_override("font_color", INK if selected else MUTED)
-		badges[i].ink = INK if selected else MINT
+		var bg := ORANGE if selected else TILE
+		paint(cards[i], bg, DARK if selected else MINT)
+		cards[i].add_theme_stylebox_override("normal", box(bg, ORANGE if selected else LINE, 8))
+		names[i].add_theme_color_override("font_color", DARK if selected else TEXT)
+		tags[i].add_theme_color_override("font_color", DARK if selected else ASH)
+		badges[i].ink = DARK if selected else MINT
 		badges[i].queue_redraw()
 	summary.text = Plan.PLANS[plan.kind]
 	preview = plan.build()
@@ -187,7 +178,7 @@ func refresh() -> void:
 		sliders[i].editable = free and plan.rows.size() == Program.COACH_ROWS
 		sliders[i].modulate.a = 1. if sliders[i].editable else .4
 		levels[i].text = Plan.LEVELS[i][plan.tuning[i]] if free else "Вручную"
-		levels[i].add_theme_color_override("font_color", MINT if free else GOLD)
+		levels[i].add_theme_color_override("font_color", MINT if free else ORANGE)
 	start.disabled = not preview
 	inspect.disabled = not preview
 	restore.disabled = plan.tuning == Plan.DEFAULTS[plan.kind]
@@ -201,7 +192,7 @@ func refresh() -> void:
 	meter.max_value = clock
 	meter.value = cost
 	meter.add_theme_stylebox_override("fill", box(color))
-	usage.text = "ЦПУ   до %d / %d МГц" % [cost, clock]
+	usage.text = "%d / %d МГц   ·   %s" % [cost, clock, balance_text(clock - cost)]
 	usage.add_theme_color_override("font_color", color)
 	status.add_theme_color_override("font_color", color)
 	status.text = "Чип укладывается в бюджет. Попробуйте его в тренировке."

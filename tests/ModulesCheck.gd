@@ -280,7 +280,17 @@ func corner() -> void:
 	board.modules.pressed.emit()
 	var m = c.module_panel
 	m.select(0)
+	var forecast: int = m.projected_free(Rack.ECO)
+	check(plan.choice == 8 and m.draft.slots[0] == Rack.MEMORY, "Forecast changed the corner")
 	m.choose(m.choices().find(Rack.ECO))
+	var profile: Profile = stage.profiles[0]
+	check(
+		(
+			forecast == profile.cpu() - profile.make_chip(profile.choice).load_mhz(m.draft)
+			and m.summary.text.contains(m.balance_text(forecast))
+		),
+		"Memory removal forecast must use the starting chip"
+	)
 	m.select(1)
 	m.choose(m.choices().find(Rack.PLATE))
 	m.select(3)

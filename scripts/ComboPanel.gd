@@ -1,4 +1,4 @@
-extends "res://scripts/TacticsPanel.gd"
+extends "res://scripts/ChipScreen.gd"
 
 signal applied(chip: Program)
 const Preview = preload("res://scripts/ComboPreview.gd")
@@ -19,6 +19,7 @@ var row_buttons: Array[Button] = []
 var steps: Array[Dictionary] = []
 var title: LineEdit
 var caption: Label
+var forecast: Label
 var summary: Label
 var status: Label
 var notice: Label
@@ -39,19 +40,21 @@ var applied_draft := false
 
 
 func _draw() -> void:
-	frame()
+	super()
 	for x in [265, 667]:
-		draw_line(Vector2(x, 108), Vector2(x, 564), Color("#344955"))
-	draw_style_box(box(Color("#172e3b"), Color("#3a5b66"), 8), Rect2(683, 106, 362, 202))
+		draw_line(Vector2(x, 108), Vector2(x, 564), BORDER)
+	draw_style_box(box(TILE, BORDER, 8), Rect2(683, 106, 362, 202))
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	prepare_style()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
-	label("КОМБИНАЦИИ", Rect2(52, 30, 270, 48), 24, GOLD)
-	caption = label("", Rect2(316, 31, 725, 45), 16, MINT)
-	label("СЕРИИ ЧИПА", Rect2(53, 99, 196, 32), 14, MUTED)
+	heading("КОМБИНАЦИИ", Rect2(62, 15, 270, 48), 24, ORANGE)
+	caption = label("", Rect2(316, 16, 382, 45), 16, ASH)
+	forecast = label("", Rect2(700, 16, 345, 45), 16)
+	forecast.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	label("СЕРИИ ЧИПА", Rect2(53, 99, 196, 32), 14, ASH)
 	for i in Program.MAX_COMBOS:
 		var btn := button("", Rect2(53, 136 + i * 36, 196, 32), select_plan.bind(i))
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -67,14 +70,14 @@ func _ready() -> void:
 	place(title, Rect2(282, 105, 237, 36))
 	var examples := MenuButton.new()
 	examples.text = "Примеры  ▾"
-	paint(examples, Color("#253b4b"), TEXT)
+	paint(examples, TILE, TEXT)
 	for name in ["Двойка и отскок", "Из защиты", "Сближение", "Чек-хук"]:
 		examples.get_popup().add_item(name)
 	examples.get_popup().index_pressed.connect(example)
 	place(examples, Rect2(526, 105, 125, 36))
 	for i in Program.MAX_STEPS:
 		var y := 152 + i * 37
-		var number := label("%02d" % (i + 1), Rect2(282, y, 28, 33), 14, MUTED)
+		var number := label("%02d" % (i + 1), Rect2(282, y, 28, 33), 14, ASH)
 		var action := OptionButton.new()
 		action.fit_to_longest_item = false
 		action.add_theme_font_size_override("font_size", 14)
@@ -97,7 +100,7 @@ func _ready() -> void:
 	add_step = button("+ Действие", Rect2(282, 529, 190, 36), append_move)
 	paint(add_step, Color("#254947"), MINT)
 	remove = button("Удалить серию", Rect2(481, 529, 170, 36), delete_plan)
-	status = label("", Rect2(696, 130, 336, 150), 16, MUTED)
+	status = label("", Rect2(696, 130, 336, 150), 16, ASH)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	host = SubViewportContainer.new()
@@ -108,7 +111,7 @@ func _ready() -> void:
 	guard = button("", Rect2(875, 316, 170, 36), toggle_guard)
 	summary = label("", Rect2(684, 354, 360, 45), 14, MINT)
 	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label("ПРЕРВАТЬ СЕРИЮ", Rect2(684, 401, 360, 28), 14, GOLD)
+	label("ПРЕРВАТЬ СЕРИЮ", Rect2(684, 401, 360, 28), 14, ORANGE)
 	block = button("", Rect2(683, 433, 177, 36), toggle.bind("block"))
 	miss = button("", Rect2(868, 433, 177, 36), toggle.bind("miss"))
 	label("Стамина ниже, %", Rect2(685, 476, 223, 35), 15)
@@ -117,13 +120,15 @@ func _ready() -> void:
 	reserve.get_line_edit().focus_exited.connect(reserve.apply)
 	reserve.value_changed.connect(change_reserve)
 	place(reserve, Rect2(920, 476, 125, 35))
-	notice = label("", Rect2(685, 514, 361, 61), 14, MUTED)
+	notice = label("", Rect2(685, 514, 361, 61), 14, ASH)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	button("Отмена  [Esc]", Rect2(53, 600, 154, 44), hide)
 	detach = button("Отвязать", Rect2(215, 600, 138, 44), unlink)
 	detach.tooltip_text = "Оставить на карточке только первый приём."
 	button("Сохранить серии", Rect2(556, 600, 198, 44), accept.bind(false))
-	paint(button("Назначить на карточку", Rect2(764, 600, 281, 44), accept.bind(true)), GOLD, INK)
+	paint(
+		button("Назначить на карточку", Rect2(764, 600, 281, 44), accept.bind(true)), ORANGE, DARK
+	)
 	hidden.connect(stop_preview)
 	hide()
 
@@ -243,6 +248,12 @@ func toggle_guard() -> void:
 
 func refresh() -> void:
 	stop_preview()
+	var projected := draft.copy()
+	projected.put_combo(pick + 1, plan)
+	projected.assign_combo(card, pick + 1)
+	var left := profile.cpu() - projected.load_mhz(profile.modules)
+	forecast.text = "После назначения   ·   " + balance_text(left)
+	forecast.add_theme_color_override("font_color", budget_color(left))
 	confirming = false
 	remove.text = "Удалить серию"
 	remove.disabled = draft.combos[pick].is_empty()
@@ -251,13 +262,13 @@ func refresh() -> void:
 		var item := draft.combos[i]
 		var marker := "◆" if draft.slots[card].combo == i + 1 else "%02d" % (i + 1)
 		var btn := row_buttons[i]
-		btn.add_theme_color_override("font_focus_color", INK if pick == i else TEXT)
+		btn.add_theme_color_override("font_focus_color", DARK if pick == i else TEXT)
 		btn.text = "%s   %s" % [marker, "Свободно" if item.is_empty() else item.title]
 		btn.tooltip_text = btn.text
 		paint(
 			btn,
-			GOLD if pick == i else Color("#1b303e"),
-			INK if pick == i else (MUTED if item.is_empty() else TEXT)
+			ORANGE if pick == i else TILE,
+			DARK if pick == i else (ASH if item.is_empty() else TEXT)
 		)
 	for i in steps.size():
 		var row := steps[i]
@@ -269,15 +280,13 @@ func refresh() -> void:
 		row.up.disabled = i == 0
 		row.down.disabled = i + 1 == plan.moves.size()
 		row.erase.disabled = plan.moves.size() <= 2
-		paint(row.action, INK, TEXT)
+		paint(row.action, DARK, TEXT)
 	add_step.disabled = plan.moves.size() == Program.MAX_STEPS
 	reserve.set_value_no_signal(plan.reserve)
 	for key in ["block", "miss"]:
 		var btn := block if key == "block" else miss
 		btn.text = ("✓  " if plan[key] else "—  ") + ("Удар в блок" if key == "block" else "Промах")
-		paint(
-			btn, Color("#254947") if plan[key] else Color("#253b4b"), MINT if plan[key] else MUTED
-		)
+		paint(btn, Color("#254947") if plan[key] else TILE, MINT if plan[key] else ASH)
 	guard.text = "Цель в блоке" if defending else "Цель открыта"
 	status.text = "Проверьте серию на спарринг-партнёре.\nУсловие карточки в показе пропускается."
 	var links := draft.slots.filter(func(row): return row.combo == pick + 1).size()
@@ -320,7 +329,7 @@ func _process(_dt: float) -> void:
 		for i in plan.moves.size():
 			paint(
 				steps[i].action,
-				Color("#254947") if i == sim.brain.combo.step else INK,
+				Color("#254947") if i == sim.brain.combo.step else DARK,
 				MINT if i == sim.brain.combo.step else TEXT
 			)
 	if sim.done:

@@ -931,7 +931,7 @@ func close_editor() -> void:
 func apply_programs(pair: Array) -> void:
 	var error := store_setup(pair)
 	if error != OK:
-		editor.hint.text = "Не удалось записать схемы. " + error_string(error)
+		editor.show_save_error(error)
 		return
 	close_editor()
 	applied_setup()
