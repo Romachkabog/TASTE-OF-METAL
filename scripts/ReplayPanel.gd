@@ -24,6 +24,7 @@ var angle: Button
 var elapsed: Label
 var note: Label
 var exit_button: Button
+var round_pick: OptionButton
 var speaker: Array[AudioStreamPlayer] = []
 var next_sound := 0
 var cursor := 0.
@@ -49,27 +50,39 @@ func setup(host) -> void:
 	bar = page()
 	mount = bar
 	var rail := Panel.new()
-	rail.add_theme_stylebox_override("panel", box(Color("#091623f5"), Color("#304758"), 10))
+	rail.add_theme_stylebox_override("panel", box(Color("#111214f9"), Color("#4b4c4e"), 10))
 	place(rail, Rect2(20, 572, 1060, 96))
-	note = label("", Rect2(40, 578, 641, 30), 14, MINT)
+	note = label("", Rect2(39, 576, 500, 32), 14, TEXT)
+	round_pick = OptionButton.new()
+	round_pick.fit_to_longest_item = false
+	round_pick.focus_mode = Control.FOCUS_NONE
+	round_pick.add_theme_font_size_override("font_size", 14)
+	round_pick.tooltip_text = "Перейти к началу раунда"
+	round_pick.item_selected.connect(go_round)
+	paint(round_pick, INK, GOLD)
+	place(round_pick, Rect2(543, 576, 139, 32))
 	note.clip_text = true
 	analysis_button = button("[A] Аналитика", Rect2(690, 576, 179, 32), toggle_analysis)
 	analysis_button.focus_mode = Control.FOCUS_NONE
 	for i in 2:
 		var detail := label("", Rect2(20 + i * 830, 86, 230, 197), 15, GOLD if i == 0 else RED)
-		detail.add_theme_stylebox_override("normal", box(Color("#091623eb"), Color("#344a58")))
+		detail.add_theme_stylebox_override("normal", box(Color("#111214f9"), Color("#4b4c4e")))
 		analysis.append(detail)
 	exit_button = button("", Rect2(888, 587, 172, 54), close)
 	paint(exit_button, GOLD, INK)
 	transport = Control.new()
 	place(transport, Rect2(40, 611, 830, 44))
 	mount = transport
-	play_button = button("", Rect2(0, 0, 109, 40), toggle)
-	speed_button = button("", Rect2(119, 0, 78, 40), change_speed)
-	angle = button("", Rect2(207, 0, 186, 40), cycle)
+	play_button = button("", Rect2(0, 0, 130, 40), toggle)
+	speed_button = button("", Rect2(139, 0, 69, 40), change_speed)
+	angle = button("", Rect2(217, 0, 182, 40), cycle)
 	elapsed = label("", Rect2(695, 0, 143, 40), 14)
 	elapsed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	angle.clip_text = true
+	paint(play_button, Color("#55331d"), GOLD)
 	timeline = HSlider.new()
+	timeline.add_theme_stylebox_override("slider", box(Color("#47484a"), Color.TRANSPARENT, 2))
+	timeline.add_theme_stylebox_override("grabber_area", box(GOLD, Color.TRANSPARENT, 2))
 	place(timeline, Rect2(412, 0, 280, 40))
 	timeline.step = 1.
 	timeline.value_changed.connect(seek)
@@ -90,7 +103,7 @@ func setup(host) -> void:
 	var export_btn := button("[M] Сохранить MP4", Rect2(381, 0, 199, 43), pick_file)
 	paint(export_btn, GOLD, INK)
 	notice = label("", Rect2(0, 48, 580, 35), 14)
-	notice.add_theme_stylebox_override("normal", box(Color("#0c1926f5")))
+	notice.add_theme_stylebox_override("normal", box(Color("#111214f9")))
 	notice.clip_text = true
 	folder_button = button("Открыть папку", Rect2(424, 48, 156, 35), open_folder)
 	mount = null
@@ -193,6 +206,11 @@ func play(best: bool) -> void:
 		return
 	cancel_auto()
 	bar.show()
+	round_pick.clear()
+	for i in tape.rounds.size():
+		round_pick.add_item("Раунд %d" % (i + 1))
+	round_pick.visible = movie == null
+	note.size.x = 815 if movie else 500
 	analysis_button.visible = (
 		not movie and tape.telemetry.size() == tape.board.size() * Tape.STRIDE * 2
 	)
@@ -258,10 +276,24 @@ func _exit_tree() -> void:
 		get_viewport().disable_3d = was_disabled
 
 
+func go_round(index: int) -> void:
+	if not visible or movie or index < 0 or index >= tape.rounds.size():
+		return
+	clip = -1
+	exit_button.text = return_label()
+	seek(tape.rounds[index])
+
+
+func return_label() -> String:
+	if from_home:
+		return "[Esc] Повторы"
+	return "[Esc] К разбору" if stage.review_panel.visible else "[Esc] Итоги"
+
+
 func seek(value: float) -> void:
 	if clip >= 0 and (value < tape.clips[clip].start or value > tape.clips[clip].end):
 		clip = -1
-		exit_button.text = "[Esc] Итоги"
+		exit_button.text = return_label()
 	cursor = clampf(value, 0, tape.board.size() - 1)
 	for player in speaker:
 		player.stop()
@@ -317,6 +349,9 @@ func toggle_analysis() -> void:
 
 
 func refresh() -> void:
+	var round_id := int(tape.board[int(cursor)].x)
+	if round_pick.selected != round_id and round_id < round_pick.item_count:
+		round_pick.select(round_id)
 	if analysis[0].visible:
 		for i in 2:
 			var offset := (int(cursor) * 2 + i) * Tape.STRIDE
@@ -342,9 +377,9 @@ func refresh() -> void:
 		if slow() and not stopped:
 			note.text += "      •      ЗАМЕДЛЕНИЕ"
 	elif stopped:
-		note.text = "СТОП-КАДР     •     ПКМ · Вращать     Колесо · Масштаб     ← / → · 5 с"
+		note.text = "Пауза    ПКМ · Вращать    Колесо · Масштаб    ← / → · 5 с"
 	else:
-		note.text = "ВЕСЬ БОЙ     •     Пробел · Пауза     Tab · Камера     ← / → · 5 с     H · Интерфейс"
+		note.text = "Пробел · Пауза    Tab · Камера    ← / → · 5 с    H · Интерфейс"
 
 
 func slow() -> bool:

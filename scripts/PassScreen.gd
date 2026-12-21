@@ -61,12 +61,12 @@ func present(player: int, side: int, emergency: bool) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1100, 680), Color("#09111a"))
+	draw_rect(Rect2(0, 0, 1100, 680), Color("#111214"))
 	for i in 12:
 		var x := 740 + 51 * i
-		draw_line(Vector2(x, 0), Vector2(x - 216, 680), Color("#12212d"), 16)
-	draw_style_box(box(Color("#142432"), Color("#344653"), 12), Rect2(90, 127, 920, 399))
-	draw_line(Vector2(414, 173), Vector2(414, 480), Color("#344653"), 2)
+		draw_line(Vector2(x, 0), Vector2(x - 216, 680), Color("#1a1b1d"), 16)
+	draw_style_box(box(Color("#232528"), Color("#4b4c4e"), 12), Rect2(90, 127, 920, 399))
+	draw_line(Vector2(414, 173), Vector2(414, 480), Color("#4b4c4e"), 2)
 	draw_line(Vector2(127, 128), Vector2(386, 128), tint, 5)
 	for i in 3:
 		draw_line(Vector2(126 + i * 11, 481), Vector2(135 + i * 11, 454), tint, 5, true)

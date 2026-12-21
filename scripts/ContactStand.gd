@@ -244,8 +244,9 @@ func panel_at(layer: CanvasLayer, pos: Vector2, width: float) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	panel.position = pos
 	panel.custom_minimum_size.x = width
-	panel.add_theme_stylebox_override("panel", style(PANEL, 14))
+	panel.add_theme_stylebox_override("panel", style(Color("#121417ee"), 14))
 	layer.add_child(panel)
+	preload("res://scripts/SteelUI.gd").finish(panel)
 	var stack := VBoxContainer.new()
 	panel.add_child(stack)
 	return stack
@@ -257,13 +258,23 @@ func action(row: Control, title: String, callback: Callable, primary := false) -
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size.y = 46
 	button.add_theme_font_size_override("font_size", 15)
-	button.add_theme_stylebox_override("normal", style(GOLD if primary else Color("#253240"), 12))
-	button.add_theme_stylebox_override("hover", style(WHITE if primary else Color("#405268"), 12))
+	button.add_theme_stylebox_override(
+		"normal", style(Color("#e59345") if primary else Color("#26282a"), 12)
+	)
+	button.add_theme_stylebox_override(
+		"hover", style(Color("#ffb35e") if primary else Color("#484542"), 12)
+	)
 	button.add_theme_stylebox_override("disabled", style(Color("#202a36"), 12))
 	button.add_theme_color_override("font_color", INK if primary else WHITE)
 	button.add_theme_color_override("font_hover_color", INK if primary else WHITE)
 	button.pressed.connect(callback)
 	row.add_child(button)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	preload("res://scripts/SteelUI.gd").finish(button)
+	button.add_theme_stylebox_override(
+		"pressed", style(Color("#c97b37") if primary else Color("#292725"), 12)
+	)
+	button.add_theme_color_override("font_pressed_color", INK if primary else WHITE)
 	return button
 
 

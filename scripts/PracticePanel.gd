@@ -34,8 +34,8 @@ var previous := ["", "", "", ""]
 
 func _draw() -> void:
 	frame()
-	draw_style_box(box(Color("#182e3a")), Rect2(376, 109, 669, 213))
-	draw_style_box(box(Color("#102531"), Color("#35525b")), Rect2(376, 343, 669, 158))
+	draw_style_box(box(Color("#26282b")), Rect2(376, 109, 669, 213))
+	draw_style_box(box(Color("#26282b"), Color("#35525b")), Rect2(376, 343, 669, 158))
 	draw_rect(Rect2(376, 351, 4, 142), MINT)
 
 
@@ -87,7 +87,7 @@ func paragraph(value: String, rect: Rect2, px: int, tint: Color) -> Label:
 func select(id: int) -> void:
 	pick = id
 	for i in picks.size():
-		paint(picks[i], GOLD if i == id else Color("#233848"), INK if i == id else TEXT)
+		paint(picks[i], GOLD if i == id else Color("#26282b"), INK if i == id else TEXT)
 	var bot := Practice.opponent(id)
 	rival.pose(bot.kit, true)
 	caption.text = "СОПЕРНИК    /    " + bot.kit.title.to_upper()

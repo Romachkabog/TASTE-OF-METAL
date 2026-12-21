@@ -88,6 +88,19 @@ func run() -> void:
 	check(r.visible and paused and r.clip == 0, "Auto highlights")
 	key(KEY_ESCAPE)
 	check(not paused and not r.visible and s.scorecard.visible, "Skip")
+	key(KEY_B)
+	key(KEY_RIGHT)
+	key(KEY_RIGHT)
+	key(KEY_F)
+	check(
+		r.visible and r.cursor == tape.rounds[1] and r.round_pick.selected == 1,
+		"Watch selected round"
+	)
+	r.round_pick.item_selected.emit(0)
+	check(r.cursor == 0 and r.clip == -1, "Jump to first bell")
+	key(KEY_ESCAPE)
+	check(s.review_panel.visible and s.review_panel.index == 1, "Lost review context")
+	key(KEY_ESCAPE)
 	key(KEY_L)
 	check(r.visible and r.clip == 0, "Replay highlights again")
 	key(KEY_ESCAPE)

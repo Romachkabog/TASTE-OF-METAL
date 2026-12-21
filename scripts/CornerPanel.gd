@@ -13,6 +13,7 @@ const ZONES := {
 }
 var plans: Array[Plan] = []
 var boards: Array[Dictionary] = []
+var time_bar := ProgressBar.new()
 var timer: Label
 var heading: Label
 var next_button: Button
@@ -40,6 +41,10 @@ func _ready() -> void:
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	timer = label("", Rect2(821, 29, 220, 48), 30, MINT)
 	timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	time_bar.show_percentage = false
+	time_bar.add_theme_stylebox_override("background", box(Color("#424040")))
+	time_bar.add_theme_stylebox_override("fill", box(GOLD))
+	place(time_bar, Rect2(53, 84, 992, 4))
 	for i in 2:
 		mount = page()
 		controls.append(mount)
@@ -77,7 +82,7 @@ func _ready() -> void:
 	)
 	next_button = button("Дальше  [Пробел]", Rect2(805, 600, 237, 44), ready_for_round.emit)
 	next_button.focus_mode = FOCUS_NONE
-	paint(next_button, MINT, INK)
+	paint(next_button, GOLD, INK)
 	add_modules(apply_modules)
 	hide()
 
@@ -103,11 +108,18 @@ func build_board(i: int) -> void:
 	var x := 52 + 505 * i
 	var tint := GOLD if i == 0 else RED
 	var base := Panel.new()
-	base.add_theme_stylebox_override("panel", box(Color("#172b38"), Color("#375363"), 9))
+	base.add_theme_stylebox_override("panel", box(Color("#232528"), Color("#4b4c4e"), 9))
 	place(base, Rect2(x, 102, 490, 465))
-	var nameplate := label("", Rect2(x + 18, 113, 192, 34), 20, tint)
+	var seam := ColorRect.new()
+	seam.color = tint
+	place(seam, Rect2(x + 2, 104, 486, 3))
+	var clear_repairs := button("Сброс ремонта", Rect2(x + 336, 114, 135, 32), undo_repairs.bind(i))
+	clear_repairs.add_theme_font_size_override("font_size", 13)
+	clear_repairs.tooltip_text = "Вернуть все очки за ремонт, запуск и охлаждение. Чип и модули сохранятся."
+	clear_repairs.focus_mode = FOCUS_NONE
+	var nameplate := label("", Rect2(x + 18, 113, 156, 34), 19, tint)
 	nameplate.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var points := label("", Rect2(x + 190, 113, 280, 34), 15, TEXT)
+	var points := label("", Rect2(x + 176, 113, 146, 34), 14, TEXT)
 	points.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	label("ЧИП", Rect2(x + 18, 161, 65, 35), 14, MUTED)
 	var chip := OptionButton.new()
@@ -139,7 +151,7 @@ func build_board(i: int) -> void:
 		label(ZONES[zone], Rect2(x + 18, y, 116, 32), 15)
 		var bar := ProgressBar.new()
 		bar.show_percentage = false
-		bar.add_theme_stylebox_override("background", box(Color("#354957")))
+		bar.add_theme_stylebox_override("background", box(Color("#4b4c4e")))
 		bar.add_theme_stylebox_override("fill", box(tint))
 		place(bar, Rect2(x + 133, y + 12, 106, 9))
 		var restart := button("", Rect2(x + 125, y, 116, 32), restart_drive.bind(i, zone))
@@ -159,6 +171,7 @@ func build_board(i: int) -> void:
 	boards.append(
 		{
 			"title": nameplate,
+			"clear_repairs": clear_repairs,
 			"points": points,
 			"chip": chip,
 			"detail": detail,
@@ -209,7 +222,7 @@ func pass_keyboard(judge) -> void:
 		boards[i].chip.get_popup().hide()
 		controls[i].hide()
 	next_button.hide()
-	timer.text = "01:00"
+	update_clock(TURN_SECONDS)
 	timer.add_theme_color_override("font_color", MINT)
 	heading.text = "После раунда %d" % judge.round_number
 	var side := order.find(player)
@@ -237,6 +250,8 @@ func finish_turn(judge) -> bool:
 
 
 func update_clock(seconds: float) -> void:
+	time_bar.max_value = B.CORNER_SECONDS if order.is_empty() else TURN_SECONDS
+	time_bar.value = seconds
 	var ticks := ceili(seconds)
 	timer.text = "%02d:%02d" % [ticks / 60, ticks % 60]
 	module_panel.clock.text = timer.text
@@ -289,7 +304,7 @@ func refresh_chips(i: int) -> void:
 			total - plan.modules.cost(),
 			plan.modules.cost(),
 			mhz,
-			"старт +%d мс" % lag if lag else "старт без задержки"
+			"старт +%d мс" % lag if lag else "свободно %d МГц" % (mhz - total)
 		]
 	)
 	board.detail.add_theme_color_override("font_color", RED if lag else MUTED)
@@ -305,11 +320,22 @@ func adjust(i: int, zone: StringName, delta: int) -> void:
 	refresh(i)
 
 
+func undo_repairs(i: int) -> void:
+	var plan := plans[i]
+	plan.health = plan.initial.duplicate()
+	plan.faults = plan.initial_faults.duplicate()
+	plan.cooling = 0
+	plan.cpu_heat = plan.original_heat
+	plan.remaining = B.REPAIR_POINTS
+	refresh(i)
+
+
 func refresh(i: int) -> void:
 	var board := boards[i]
 	var plan := plans[i]
+	board.clear_repairs.disabled = plan.remaining == B.REPAIR_POINTS
 	board.budget.text = (
-		"Ремонт  %d/%d     Нагрев  %.1f%%" % [plan.remaining, B.REPAIR_POINTS, plan.cpu_heat]
+		"Ремонт  %d/%d     ЦПУ  %.1f%%" % [plan.remaining, B.REPAIR_POINTS, plan.cpu_heat]
 	)
 	var wear: float = 1. - float(plan.health.Head) / plan.capacity.Head
 	var next_heat := plan.modules.heat_gain(wear)
@@ -327,7 +353,7 @@ func refresh(i: int) -> void:
 	board.cpu.disabled = plan.cpu_heat <= 0. or plan.remaining <= 0
 	board.five_cpu.disabled = board.cpu.disabled
 	board.modules.text = (
-		"      Замены %d/%d" % [plan.modules.changes(plan.initial_modules), B.MODULE_SWAPS]
+		"     Модули %d/%d" % [plan.modules.changes(plan.initial_modules), B.MODULE_SWAPS]
 	)
 	board.modules.tooltip_text = "Сменить модули на деталях робота"
 	for zone in ZONES:
@@ -347,6 +373,14 @@ func refresh(i: int) -> void:
 			)
 		row.bar.max_value = limit
 		row.bar.value = hp
+		var repaired: bool = hp > plan.initial[zone]
+		var status := RED if hp <= limit * .3 else (GOLD if hp <= limit * .6 else MINT)
+		row.bar.add_theme_stylebox_override("fill", box(status))
+		row.minus.tooltip_text = (
+			"Вернуть очко ремонта" if repaired else "На эту деталь очки не потрачены"
+		)
+		row.plus.tooltip_text = "Восстановить 1 HP"
+		row.five.tooltip_text = "Восстановить до 5 HP"
 		row.hp.text = "%d / %d" % [hp, limit] if hp > 0 else "Отрыв"
 		row.hp.add_theme_color_override("font_color", MINT if hp > plan.initial[zone] else TEXT)
 		row.minus.disabled = hp <= plan.initial[zone]

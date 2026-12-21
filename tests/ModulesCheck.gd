@@ -76,9 +76,9 @@ func edit_program() -> void:
 	e.show_page(true)
 	e.personal_tabs[2].pressed.emit()
 	e.rows[3].grip.pressed.emit()
-	e.sensor_pick.item_selected.emit(Sensor.DISTANCE)
+	e.sensor_pick.item_selected.emit(e.sensor_pick.get_item_index(Sensor.DISTANCE))
 	e.logic.item_selected.emit(Program.Link.ALL)
-	e.extra_sensor.item_selected.emit(Sensor.HEAT)
+	e.extra_sensor.item_selected.emit(e.extra_sensor.get_item_index(Sensor.HEAT))
 	e.compare[1].pressed.emit()
 	type_number(e.threshold, "135")
 	type_number(e.threshold2, "61")
@@ -264,6 +264,9 @@ func corner() -> void:
 	var other = c.plans[1]
 	var board = c.boards[0]
 	check(board.chip.item_count == 3 and c.boards[1].chip.item_count == 2, "Per-robot packs")
+	board.five_cpu.pressed.emit()
+	board.clear_repairs.pressed.emit()
+	check(plan.remaining == B.REPAIR_POINTS and plan.cpu_heat == 13., "Refund cooling")
 	board.five_cpu.pressed.emit()
 	check(plan.remaining == B.REPAIR_POINTS - 5 and plan.cpu_heat == 0., "Repair capped at zero")
 	board.undo.pressed.emit()

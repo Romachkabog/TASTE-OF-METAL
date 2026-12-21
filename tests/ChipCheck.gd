@@ -206,16 +206,16 @@ func run() -> void:
 	ui.priority_input.value = 52
 	check(ui.program.slots[2].priority < 65, "Card priority did not change")
 	click(ui.rows[0].grip)
-	ui.sensor_pick.item_selected.emit(Sensor.NEAR)
-	ui.action_pick.item_selected.emit(Action.HEAD)
+	ui.sensor_pick.item_selected.emit(ui.sensor_pick.get_item_index(Sensor.NEAR))
+	ui.action_pick.item_selected.emit(ui.action_pick.get_item_index(Action.HEAD))
 	check(
 		ui.program.slots[0].action == Action.HEAD and ui.program.slots[0].sensor == Sensor.NEAR,
 		"Module options not applied"
 	)
-	ui.action_pick.item_selected.emit(Action.KICK)
-	ui.sensor_pick.item_selected.emit(Sensor.INSIDE)
+	ui.action_pick.item_selected.emit(ui.action_pick.get_item_index(Action.KICK))
+	ui.sensor_pick.item_selected.emit(ui.sensor_pick.get_item_index(Sensor.INSIDE))
 	check(ui.hint.text.contains("Вплотную"), "Missing kick distance warning")
-	ui.sensor_pick.item_selected.emit(Sensor.NEAR)
+	ui.sensor_pick.item_selected.emit(ui.sensor_pick.get_item_index(Sensor.NEAR))
 	check(ui.program.slots[0].action == Action.KICK, "Lost kick before save")
 	click(ui.tabs[1])
 	await process_frame

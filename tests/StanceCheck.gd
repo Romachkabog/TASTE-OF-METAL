@@ -31,7 +31,7 @@ func editor_check() -> void:
 	panel.change_lead(1)
 	panel.adjust(2, 0)
 	panel.threshold(45)
-	panel.move.select(P.HAND_MOVES.find(A.HOOK))
+	panel.move.select(panel.move.get_item_index(P.HAND_MOVES.find(A.HOOK)))
 	panel.set_hand(4)
 	panel.cover()
 	check(panel.sim.boxer.guarding, "Preview block")

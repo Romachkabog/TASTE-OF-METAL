@@ -2,9 +2,9 @@ extends "res://scripts/TacticsPanel.gd"
 
 const Roster = preload("res://scripts/FreeFight.gd")
 const Portrait = preload("res://scripts/FighterPortrait.gd")
-const EDGE := Color("#344653")
-const BASE := Color("#162532")
-const DARK := Color("#0a1119")
+const EDGE := Color("#4b4c4e")
+const BASE := Color("#232528")
+const DARK := Color("#111214")
 const MILK := Color("#fff4d9")
 var host
 const Duel = preload("res://scripts/LocalDuel.gd")
@@ -577,10 +577,11 @@ func handle(key: Key, reverse: bool) -> void:
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1100, 680), DARK)
 	if not home.visible:
+		Steel.texture(self, Rect2(0, 0, 1100, 680), .12)
 		for i in 2:
 			var x := 40 + i * 548
 			var tint := GOLD if i == 0 else RED
-			draw_rect(Rect2(x, 86, 471, 374), Color("#101c27"))
+			draw_rect(Rect2(x, 86, 471, 374), Color("#1a1b1d"))
 			draw_rect(Rect2(x, 86, 471, 236), Color("#212829") if i == 0 else Color("#2c2329"))
 			for j in 3:
 				var p := Vector2(x + 157 + 77 * j, 86)

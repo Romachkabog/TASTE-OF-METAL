@@ -1,5 +1,7 @@
 extends "res://scripts/TacticsPanel.gd"
 
+signal watch(index: int)
+var watch_button: Button
 const LIMIT := 6
 var rounds: Array
 var names: Array
@@ -21,11 +23,11 @@ func _draw() -> void:
 	frame()
 	for i in 2:
 		var x := 52 + i * 510
-		draw_style_box(box(Color("#182d3b")), Rect2(x, 103, 486, 151))
+		draw_style_box(box(Color("#232528")), Rect2(x, 103, 486, 151))
 		draw_rect(Rect2(x, 103, 486, 3), GOLD if i == 0 else RED)
 	for i in 6:
 		draw_rect(
-			Rect2(54, 334 + i * 39, 992, 37), Color("#192e3d") if i % 2 == 0 else Color("#142634")
+			Rect2(54, 334 + i * 39, 992, 37), Color("#1a1b1d") if i % 2 == 0 else Color("#1a1b1d")
 		)
 
 
@@ -33,6 +35,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	label("РАЗБОР БОЯ", Rect2(53, 29, 370, 44), 24)
+	watch_button = button("", Rect2(442, 32, 237, 39), watch_current)
+	paint(watch_button, Color("#4c3220"), GOLD)
 	button("‹", Rect2(695, 32, 49, 39), change_round.bind(-1))
 	period = label("", Rect2(746, 32, 246, 39), 16, MINT)
 	period.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -88,9 +92,14 @@ func _ready() -> void:
 		grid.append(line)
 	note = label("", Rect2(54, 590, 803, 62), 14, MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	paint(button("Закрыть   Esc", Rect2(874, 600, 171, 44), hide), MINT, INK)
+	paint(button("К итогам   Esc", Rect2(874, 600, 171, 44), hide), MINT, INK)
 	hidden.connect(clear)
 	hide()
+
+
+func watch_current() -> void:
+	if watch_button.is_visible_in_tree():
+		watch.emit(index)
 
 
 func clear() -> void:
@@ -132,6 +141,8 @@ func turn(step: int) -> void:
 
 func handle(key: Key) -> void:
 	match key:
+		KEY_F:
+			watch_current()
 		KEY_ESCAPE, KEY_B:
 			hide()
 		KEY_LEFT, KEY_RIGHT:
@@ -187,6 +198,9 @@ func summary(i: int, selected: Array) -> void:
 
 func refresh() -> void:
 	var selected := rounds if index < 0 else [rounds[index]]
+	watch_button.text = (
+		"[F]  Смотреть матч" if index < 0 else "[F]  С начала раунда %d" % (index + 1)
+	)
 	period.text = "Весь матч" if index < 0 else "Раунд %d из %d" % [index + 1, rounds.size()]
 	for i in 2:
 		var tint := GOLD if i == 0 else RED

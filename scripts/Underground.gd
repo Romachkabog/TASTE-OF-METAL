@@ -3,8 +3,7 @@ extends "res://scripts/TacticsPanel.gd"
 const Portrait = preload("res://scripts/FighterPortrait.gd")
 const Roster = preload("res://scripts/FreeFight.gd")
 const PAPER := Color("#fff9ed")
-const ORANGE := Color("#ff7019")
-const COAL := Color("#140e09")
+const ORANGE := Color("#de792d")
 enum Page { HOME, FIGHT, REPLAY, SETTINGS, EXIT }
 
 var lobby
@@ -28,6 +27,7 @@ var description: Label
 var display: Font
 var italic := FontVariation.new()
 var items: Array[Button] = []
+var plates: Array[ShaderMaterial] = []
 var selected := 0
 var section := Page.HOME
 var active_count := 0
@@ -83,6 +83,9 @@ func build(parent, stage) -> void:
 	masthead.mouse_filter = MOUSE_FILTER_IGNORE
 	place(masthead, Rect2(0, 0, 450, 230))
 	masthead.draw.connect(draw_title)
+	var chrome := ShaderMaterial.new()
+	chrome.shader = preload("res://ui/wordmark.gdshader")
+	masthead.material = chrome
 	for i in 3:
 		var b := button(
 			["‹", Portrait.Room.NAMES[current_site], "›"][i],
@@ -94,7 +97,13 @@ func build(parent, stage) -> void:
 		b.tooltip_text = "Сменить мастерскую  /  ← →"
 		b.add_theme_font_override("font", display)
 		b.add_theme_font_size_override("font_size", 17 if i == 1 else 29)
-		paint(b, Color("#0c0d0fec"), PAPER if i == 1 else ORANGE)
+		var steel := mount_plate(b, 7 + i)
+		for state in ["normal", "hover", "pressed"]:
+			b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+		b.add_theme_color_override("font_color", PAPER if i == 1 else ORANGE)
+		b.add_theme_color_override("font_hover_color", PAPER)
+		b.add_theme_color_override("font_pressed_color", PAPER)
+		b.draw.connect(update_site_button.bind(b, steel))
 		if i == 1:
 			site_label = b
 	var shade := GradientTexture2D.new()
@@ -126,6 +135,7 @@ func build(parent, stage) -> void:
 		for state in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 		place(b, Rect2(43, 0, 401, 50))
+		plates.append(mount_plate(b, i))
 		items.append(b)
 		b.draw.connect(draw_item.bind(i))
 		b.mouse_entered.connect(focus_item.bind(i))
@@ -244,7 +254,7 @@ func navigate(next: Page, index := 0) -> void:
 			labels = [
 				"НА РИНГ", "ГАРАЖ", "ЧИПЫ И МОДУЛИ", "ТРЕНИРОВКА", "ПОВТОРЫ", "НАСТРОЙКИ", "ВЫХОД"
 			]
-			hints = ["›", "G", "C", "T", "R", "S", ""]
+			hints = ["ПРОБЕЛ", "G", "C", "T", "R", "S", ""]
 		Page.FIGHT:
 			description.text = "Сразись с роботом из гаража или сыграй вдвоём за одним компьютером."
 			labels = ["СВОБОДНЫЙ БОЙ", "ЛОКАЛЬНЫЙ PVP", "НАЗАД"]
@@ -374,28 +384,70 @@ func handle(key: Key) -> void:
 				activate(1 + [KEY_G, KEY_C, KEY_T, KEY_R, KEY_S].find(key))
 
 
+func mount_plate(b: Button, index: int) -> ShaderMaterial:
+	var plate := ColorRect.new()
+	plate.mouse_filter = MOUSE_FILTER_IGNORE
+	plate.show_behind_parent = true
+	var steel := Steel.surface(float(index))
+	steel.set_shader_parameter("plate", true)
+	steel.set_shader_parameter("size", b.size)
+	plate.material = steel
+	b.add_child(plate)
+	plate.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	b.button_down.connect(b.queue_redraw)
+	b.button_up.connect(b.queue_redraw)
+	return steel
+
+
+func update_site_button(b: Button, steel: ShaderMaterial) -> void:
+	steel.set_shader_parameter("selected", b.is_hovered() or b.button_pressed)
+	steel.set_shader_parameter("pressed", b.button_pressed)
+
+
 func draw_item(i: int) -> void:
 	var b := items[i]
 	var active := selected == i
-	if active:
-		b.draw_colored_polygon(
-			PackedVector2Array([Vector2(11, 0), Vector2(401, 0), Vector2(390, 50), Vector2(0, 50)]),
-			ORANGE
+	var steel := plates[i]
+	steel.set_shader_parameter("selected", active)
+	steel.set_shader_parameter("pressed", b.button_pressed)
+	var dy := 4 if b.button_pressed else 0
+	var color := Color("#ffa955") if active else Color("#dddcd6")
+	var pos := Vector2(32, 32 + dy)
+	for x in [15, 386]:
+		var pin := Vector2(x, 22 + dy)
+		b.draw_circle(pin + Vector2.DOWN, 4, Color("#ffffff26"), true, -1, true)
+		b.draw_circle(pin, 4, Color("#151416"), true, -1, true)
+		b.draw_circle(pin, 3, Color("#565455"), true, -1, true)
+		b.draw_arc(pin, 2.4, 3.4, 5.9, 10, Color("#888680"), 1, true)
+		b.draw_line(pin - Vector2(2, 1), pin + Vector2(2, 1), Color("#151619"), 1.4, true)
+	var shadow := Color("#090807")
+	b.draw_string(
+		italic,
+		pos + Vector2.DOWN * 2,
+		b.accessibility_name,
+		HORIZONTAL_ALIGNMENT_LEFT,
+		-1,
+		25,
+		shadow
+	)
+	b.draw_string(italic, pos, b.accessibility_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, color)
+	var hint: String = b.get_meta("hint")
+	if not hint.is_empty():
+		var w := maxi(
+			30, ceili(display.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x) + 12
 		)
-		b.draw_line(Vector2(409, 2), Vector2(399, 48), ORANGE, 4, true)
-	var color := COAL if active else PAPER
-	b.draw_string(
-		italic, Vector2(24, 35), b.accessibility_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, color
-	)
-	b.draw_string(
-		display,
-		Vector2(302, 31),
-		b.get_meta("hint"),
-		HORIZONTAL_ALIGNMENT_RIGHT,
-		70,
-		15,
-		color if active else Color("#bcafa3")
-	)
+		var key := Rect2(367 - w, 10 + dy, w, 25)
+		b.draw_rect(Rect2(key.position + Vector2.DOWN, key.size), Color("#ffffff31"))
+		b.draw_rect(key, Color("#131417dd"))
+		b.draw_string(
+			display,
+			Vector2(key.position.x, 28 + dy),
+			hint,
+			HORIZONTAL_ALIGNMENT_CENTER,
+			w,
+			14,
+			ORANGE if active else PAPER
+		)
 
 
 func wordmark(word: String, y: float, px: int, x: float) -> void:
@@ -403,6 +455,16 @@ func wordmark(word: String, y: float, px: int, x: float) -> void:
 	masthead.draw_set_transform_matrix(
 		Transform2D(Vector2(349. / width, 0), Vector2(-.2, 1), Vector2(x, y))
 	)
+	for i in range(6, 0, -1):
+		masthead.draw_string(
+			display,
+			Vector2(1, i),
+			word,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			-1,
+			px,
+			Color("#23262a") if i > 3 else Color("#555755")
+		)
 	masthead.draw_string(display, Vector2.ZERO, word, HORIZONTAL_ALIGNMENT_LEFT, -1, px, PAPER)
 	masthead.draw_set_transform_matrix(Transform2D.IDENTITY)
 

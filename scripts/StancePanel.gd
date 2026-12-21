@@ -31,13 +31,16 @@ func _draw() -> void:
 	draw_line(Vector2(471, 462), Vector2(1045, 462), BORDER)
 
 
-func dropdown(items: Array, rect: Rect2, callback: Callable) -> OptionButton:
+func dropdown(items: Array, rect: Rect2, callback: Callable, alphabetical := false) -> OptionButton:
 	var field := OptionButton.new()
 	field.fit_to_longest_item = false
 	field.add_theme_font_size_override("font_size", 15)
-	for item in items:
-		field.add_item(item)
-	field.item_selected.connect(callback)
+	if alphabetical:
+		populate_choices(field, items, callback)
+	else:
+		for item in items:
+			field.add_item(item)
+		field.item_selected.connect(callback)
 	place(field, rect)
 	return field
 
@@ -94,7 +97,7 @@ func _ready() -> void:
 	var moves := []
 	for id in Program.HAND_MOVES:
 		moves.append(Program.ACTIONS[id])
-	move = dropdown(moves, Rect2(633, 517, 236, 39), show_hand)
+	move = dropdown(moves, Rect2(633, 517, 236, 39), show_hand, true)
 	hand = dropdown(Stance.HANDS, Rect2(877, 517, 167, 39), set_hand)
 	hand.tooltip_text = "Настройка действует на все карточки и серии этого чипа. Если привод не работает, ударит другая рука."
 	label("Движение", Rect2(53, 586, 120, 34), 15)
@@ -118,7 +121,7 @@ func open(source: Loadout, index: int) -> void:
 	caption.text = profile.display_chip(chip_id) + "   /   " + balance_text(left)
 	caption.add_theme_color_override("font_color", budget_color(left))
 	angle = -.72 if draft.left else .72
-	move.select(0)
+	move.select(move.get_item_index(0))
 	show_hand(0)
 	show()
 	sim = Preview.new()
@@ -217,7 +220,7 @@ func show_hand(index: int) -> void:
 
 
 func set_hand(index: int) -> void:
-	var key := str(Program.HAND_MOVES[move.selected])
+	var key := str(Program.HAND_MOVES[move.get_selected_id()])
 	if index:
 		draft.hands[key] = index
 	else:

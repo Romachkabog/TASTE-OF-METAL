@@ -32,12 +32,12 @@ func _draw() -> void:
 	if handoff.visible:
 		return
 	draw_rect(Rect2(0, 0, 1100, 680), Color("#040912cc"))
-	draw_style_box(box(Color("#101e29"), Color("#466274"), 12), Rect2(125, top, 850, height))
-	draw_rect(Rect2(155, top + 81, 790, 4), Color("#243746"))
+	draw_style_box(box(Color("#111214"), Color("#466274"), 12), Rect2(125, top, 850, height))
+	draw_rect(Rect2(155, top + 81, 790, 4), Color("#26282b"))
 	draw_rect(Rect2(155, top + 81, 790 * seconds / B.EMERGENCY_SECONDS, 4), MINT)
 	for n in rows.size():
 		var y := top + 141 + 82 * n
-		draw_style_box(box(Color("#172938")), Rect2(155, y, 790, 72))
+		draw_style_box(box(Color("#26282b")), Rect2(155, y, 790, 72))
 		draw_rect(Rect2(155, y + 9, 4, 54), GOLD if rows[n].index == 0 else RED)
 
 
@@ -167,7 +167,7 @@ func pick(n: int, side: int) -> void:
 	for i in 2:
 		if row.hp[i] > 0:
 			paint(
-				row.buttons[i], GOLD if i == side else Color("#263e52"), INK if i == side else TEXT
+				row.buttons[i], GOLD if i == side else Color("#26282b"), INK if i == side else TEXT
 			)
 
 

@@ -28,6 +28,8 @@ var engineering := false
 var routing: Array[OptionButton] = []
 var state_fields: Array[LineEdit] = []
 var group_switch: Button
+var state_jumps: Array[Button] = []
+var state_summary: Label
 var route_title: Label
 var apply_button: Button
 var install_custom: Button
@@ -473,9 +475,12 @@ func dropdown(values: Array, rect: Rect2, field: String, index: int) -> OptionBu
 	option.get_popup().add_theme_font_size_override("font_size", 15)
 	option.get_popup().add_theme_constant_override("v_separation", 4)
 	option.get_popup().add_theme_stylebox_override("panel", box(DARK, BORDER))
-	for title in values:
-		option.add_item(title)
-	option.item_selected.connect(edit.bind(index, field))
+	if field == "link":
+		for title in values:
+			option.add_item(title)
+		option.item_selected.connect(edit.bind(index, field))
+	else:
+		populate_choices(option, values, edit.bind(index, field))
 	place(option, rect)
 	return option
 
@@ -604,30 +609,42 @@ func subpanel() -> Control:
 
 
 func add_engineer() -> void:
-	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel", box(TILE, BORDER, 9))
-	place(panel, Rect2(674, 150, 373, 378))
-	route_title = label("", Rect2(689, 155, 201, 32), 16, MINT)
-	button("К действию", Rect2(899, 157, 133, 30), show_page.bind(true))
+	for rect in [Rect2(674, 150, 373, 174), Rect2(674, 332, 373, 196)]:
+		var base := Panel.new()
+		base.add_theme_stylebox_override("panel", box(TILE, BORDER, 3))
+		place(base, rect)
+	route_title = heading("", Rect2(689, 155, 160, 32), 15, ORANGE)
+	button("Условие и действие", Rect2(850, 156, 182, 32), show_page.bind(true))
 	for i in 4:
-		var y := 196 + i * 41
+		var y: int = [194, 236, 278, 340][i]
 		label(
-			["Работает в", "После выбора", "Группа", "Старт раунда"][i], Rect2(689, y, 128, 34), 14
+			["Работает в", "Перейти в", "Группа", "Старт раунда"][i],
+			Rect2(689, y, 123, 36),
+			14,
+			ORANGE if i == 3 else PAPER
 		)
 		var pick := OptionButton.new()
 		pick.fit_to_longest_item = false
 		pick.add_theme_font_size_override("font_size", 14)
-		paint(pick, DARK, ORANGE if i == 3 else TEXT)
+		pick.tooltip_text = [
+			"В каком состоянии робот проверяет это правило.",
+			"Новое состояние после выбора действия.",
+			"Свяжите несколько правил, чтобы отключать их вместе.",
+			"Начальное состояние для всех правил чипа."
+		][i]
+		paint(pick, DARK, MINT if i == 1 else PAPER)
 		pick.item_selected.connect(route_changed.bind(i))
-		place(pick, Rect2(818, y, 136 if i == 2 else 214, 34))
+		place(pick, Rect2(810, y, 131 if i == 2 else 222, 36))
 		routing.append(pick)
-	group_switch = button("", Rect2(957, 278, 75, 34), toggle_group)
-	group_switch.tooltip_text = "Включить или отключить все карточки этой группы на чипе."
-	label("СОСТОЯНИЯ ЧИПА", Rect2(689, 358, 342, 28), 13, ORANGE)
+	group_switch = button("", Rect2(947, 278, 85, 36), toggle_group)
+	group_switch.add_theme_font_size_override("font_size", 13)
+	group_switch.tooltip_text = "Включить или отключить все правила группы на чипе."
+	state_summary = label("", Rect2(689, 379, 345, 25), 13, ASH)
 	for i in Program.STATES.size():
-		var x := 689 + i % 2 * 174
-		var y := 390 + i / 2 * 43
-		label(str(i + 1), Rect2(x, y, 18, 34), 14, MINT)
+		var x := 689 + i % 2 * 175
+		var y := 406 + i / 2 * 39
+		var jump := button(str(i + 1), Rect2(x, y, 33, 33), jump_to_state.bind(i + 1))
+		state_jumps.append(jump)
 		var field := LineEdit.new()
 		field.max_length = 14
 		field.add_theme_font_size_override("font_size", 14)
@@ -636,8 +653,21 @@ func add_engineer() -> void:
 		field.text_changed.connect(rename_state.bind(i))
 		field.focus_exited.connect(refresh)
 		field.text_submitted.connect(func(_value): get_viewport().gui_release_focus())
-		place(field, Rect2(x + 20, y, 149, 34))
+		place(field, Rect2(x + 36, y, 132, 33))
 		state_fields.append(field)
+
+
+func jump_to_state(id: int) -> void:
+	# Follow assignments, including disabled ones, without reordering combat priority.
+	for step in Program.SIZE:
+		var index := (focused + step + 1) % Program.SIZE
+		if program.slots[index].state == id:
+			focus_slot(index)
+			return
+	hint.text = (
+		"Нет отдельных правил для «%s». Выберите карточку и укажите это состояние в поле «Работает в»."
+		% program.state_label(id)
+	)
 
 
 func rename_state(value: String, index: int) -> void:
@@ -665,9 +695,26 @@ func toggle_group() -> void:
 
 func refresh_engineer() -> void:
 	var slot: Dictionary = program.slots[focused]
-	route_title.text = "КАРТОЧКА   %02d" % (focused + 1)
+	route_title.text = "ПРАВИЛО   %02d" % (focused + 1)
 	var titles := []
+	var counts := PackedInt32Array()
+	counts.resize(Program.STATES.size() + 1)
+	var blank := empty_card()
+	var common := 0
+	for row in program.slots:
+		if row != blank:
+			counts[row.state] += 1
+		if not row.state and program.available(row):
+			common += 1
+	state_summary.text = "Общие правила    /    активно %d из %d" % [common, counts[0]]
 	for i in state_fields.size():
+		var id := i + 1
+		style_action(state_jumps[i], slot.state == id, program.start_state == id)
+		state_jumps[i].tooltip_text = (
+			"%s   ·   правил: %d. Нажмите для перехода к следующему."
+			% [program.state_label(id), counts[id]]
+		)
+		state_fields[i].tooltip_text = "Переименовать состояние «%s»" % program.names[i]
 		if not state_fields[i].has_focus():
 			state_fields[i].text = program.names[i]
 		titles.append(program.state_label(i + 1))
@@ -679,10 +726,22 @@ func refresh_engineer() -> void:
 		routing[i].select([slot.state, slot.next_state, slot.group, program.start_state - 1][i])
 	group_switch.disabled = not slot.group
 	var off := bool(program.muted & (1 << slot.group))
-	group_switch.text = "—" if not slot.group else ("Выкл." if off else "Вкл.")
+	group_switch.text = "—" if not slot.group else ("Включить" if off else "Отключить")
 	paint(group_switch, DARK, RED if off else MINT)
-	footer.text = "Действия меняются в «Тактике»."
-	hint.text = "При выборе действия робот сменит состояние. Общие карточки работают в любом состоянии."
+	footer.text = "Номер открывает следующее правило состояния. Названия можно менять в полях рядом."
+	var scope := (
+		"в любом состоянии"
+		if slot.state == 0
+		else "в состоянии «%s»" % program.state_label(slot.state)
+	)
+	var target := (
+		"сохранит состояние"
+		if not slot.next_state
+		else "перейдёт в «%s»" % program.state_label(slot.next_state)
+	)
+	hint.text = (
+		"Правило %02d работает %s. После выбора действия робот %s." % [focused + 1, scope, target]
+	)
 	if off:
 		hint.text = (
 			"Группа «%s» отключена. ЦПУ пропускает все её карточки." % Program.GROUPS[slot.group]
@@ -701,7 +760,9 @@ func add_inspector() -> void:
 	var panel := Panel.new()
 	panel.add_theme_stylebox_override("panel", box(TILE, BORDER, 9))
 	place(panel, Rect2(674, 150, 373, 378))
-	rule_title = label("", Rect2(689, 157, 250, 32), 16, MINT)
+	rule_title = label("", Rect2(689, 157, 140, 32), 15, MINT)
+	var route := button("Переходы", Rect2(831, 157, 110, 32), show_page.bind(true, true))
+	route.tooltip_text = "Открыть это же правило в «Инженере»"
 	earlier = button("↑", Rect2(950, 157, 37, 32), shift_rule.bind(-1))
 	later = button("↓", Rect2(994, 157, 37, 32), shift_rule.bind(1))
 	earlier.tooltip_text = "Переместить вверх"
@@ -797,15 +858,15 @@ func refresh_inspector() -> void:
 			"Пауза %.1f с   ·   Запас ≥ %d%%   ·   Опрос %d мс"
 			% [slot.cooldown * .1, slot.energy, slot.poll_ms]
 		)
-	sensor_pick.select(slot.sensor)
-	action_pick.select(slot.action)
+	sensor_pick.select(sensor_pick.get_item_index(slot.sensor))
+	action_pick.select(action_pick.get_item_index(slot.action))
 	action_pick.tooltip_text = (
 		"Смена действия отвяжет серию. Измените её через «Комбинации»."
 		if slot.combo
 		else "Действие карточки"
 	)
 	logic.select(slot.link)
-	extra_sensor.select(slot.secondary)
+	extra_sensor.select(extra_sensor.get_item_index(slot.secondary))
 	var tip := "Оценка соперника. Оптика уточняет повреждения и отказы, тепловизор — стамину и нагрев."
 	sensor_pick.tooltip_text = tip if slot.sensor in Program.ESTIMATES else ""
 	extra_sensor.tooltip_text = tip if slot.secondary in Program.ESTIMATES else ""

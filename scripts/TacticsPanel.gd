@@ -1,12 +1,13 @@
 extends Control
 
+const Steel = preload("res://scripts/SteelUI.gd")
 const Program = preload("res://scripts/ChipProgram.gd")
 const B = preload("res://scripts/BalanceConfig.gd")
-const INK := Color("#0c151f")
+const INK := Color("#101113")
 const TEXT := Color("#ecf1ee")
-const MUTED := Color("#a2b8c6")
+const MUTED := Color("#b9b9b6")
 const MINT := Color("#6de9cd")
-const GOLD := Color("#ffb541")
+const GOLD := Color("#ff9847")
 const RED := Color("#ff7968")
 
 const Loadout = preload("res://scripts/ChipLoadout.gd")
@@ -32,7 +33,7 @@ func module_button(rect: Rect2, callback: Callable) -> Button:
 func box(fill: Color, rim := Color.TRANSPARENT, radius := 5) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
-	style.set_corner_radius_all(radius)
+	style.set_corner_radius_all(mini(radius, 3))
 	style.border_color = rim
 	style.set_border_width_all(1)
 	style.content_margin_left = 9
@@ -47,6 +48,13 @@ func place(node: Control, rect: Rect2) -> void:
 		add_child(node)
 	node.position = rect.position
 	node.size = rect.size
+	if node is Button or node is Panel:
+		Steel.finish(node)
+	if node is OptionButton:
+		var list: PopupMenu = node.get_popup()
+		list.add_theme_stylebox_override("panel", box(INK, Color("#575759"), 2))
+		list.add_theme_stylebox_override("hover", box(Color("#543420"), GOLD, 2))
+		list.add_theme_constant_override("v_separation", 7)
 
 
 func label(title: String, rect: Rect2, font_size := 15, color := TEXT) -> Label:
@@ -63,7 +71,14 @@ func label(title: String, rect: Rect2, font_size := 15, color := TEXT) -> Label:
 func paint(btn: Button, fill: Color, text_color: Color) -> void:
 	btn.add_theme_stylebox_override("normal", box(fill))
 	btn.add_theme_stylebox_override("hover", box(fill.lightened(.1), text_color.darkened(.4)))
-	btn.add_theme_stylebox_override("pressed", box(fill.lightened(.2)))
+	var pressed := box(fill.lightened(.06), GOLD)
+	pressed.content_margin_top = 2
+	pressed.content_margin_bottom = 0
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, GOLD, 2))
+	btn.add_theme_stylebox_override("disabled", box(Color("#1b1b1e")))
+	btn.add_theme_color_override("font_disabled_color", Color("#878788"))
+	btn.add_theme_color_override("font_focus_color", text_color)
 	btn.add_theme_color_override("font_color", text_color)
 	btn.add_theme_color_override("font_hover_color", text_color)
 	btn.add_theme_color_override("font_pressed_color", text_color)
@@ -73,7 +88,7 @@ func button(title: String, rect: Rect2, callback: Callable) -> Button:
 	var btn := Button.new()
 	btn.text = title
 	btn.add_theme_font_size_override("font_size", 15)
-	paint(btn, Color("#253b4b"), TEXT)
+	paint(btn, Color("#292b2e"), TEXT)
 	if callback.is_valid():
 		btn.pressed.connect(callback)
 	place(btn, rect)
@@ -89,11 +104,10 @@ func page() -> Control:
 
 
 func frame() -> void:
-	draw_rect(Rect2(0, 0, 1100, 680), Color("#040a12ed"))
-	draw_style_box(box(Color("#101e29"), Color("#3b5866"), 12), Rect2(22, 16, 1056, 648))
-	for x in [36, 1064]:
-		for y in [30, 650]:
-			draw_circle(Vector2(x, y), 4, Color("#4b6571"))
-			draw_line(Vector2(x - 2, y + 2), Vector2(x + 2, y - 2), INK, 2)
-	draw_line(Vector2(50, 87), Vector2(1050, 87), Color("#344955"), 1)
-	draw_line(Vector2(50, 584), Vector2(1050, 584), Color("#344955"), 1)
+	draw_rect(Rect2(0, 0, 1100, 680), INK)
+	Steel.texture(self, Rect2(0, 0, 1100, 680), .08)
+	draw_rect(Rect2(0, 0, 1100, 86), Color("#1b1c1e"))
+	Steel.texture(self, Rect2(0, 0, 1100, 86), .24)
+	for y in [86, 584]:
+		draw_line(Vector2(24, y), Vector2(1076, y), Color("#4c4a49"))
+	draw_rect(Rect2(53, 84, 108, 3), GOLD)

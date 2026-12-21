@@ -1,10 +1,10 @@
 extends "res://scripts/TacticsPanel.gd"
 
-const ORANGE := Color("#ff751f")
+const ORANGE := Color("#e89143")
 const PAPER := Color("#fff9ed")
 const ASH := Color("#bcbab8")
 const DARK := Color("#101012")
-const TILE := Color("#252529")
+const TILE := Color("#252729")
 const BORDER := Color("#414044")
 var heading_font := FontVariation.new()
 
@@ -23,6 +23,8 @@ func prepare_style() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1100, 680), DARK)
 	draw_rect(Rect2(0, 0, 1100, 78), Color("#19191c"))
+	Steel.texture(self, Rect2(0, 0, 1100, 78), .22)
+	Steel.texture(self, Rect2(0, 78, 1100, 602), .065)
 	draw_line(Vector2(0, 78), Vector2(1100, 78), BORDER)
 	draw_line(Vector2(25, 590), Vector2(1075, 590), BORDER)
 	for i in 3:
@@ -46,6 +48,8 @@ func style_action(b: Button, active := false, primary := false) -> void:
 			ORANGE if active or state != "normal" else Color.TRANSPARENT,
 			2
 		)
+		if state == "pressed":
+			panel.content_margin_top = 2
 		if active:
 			panel.border_width_left = 4
 		b.add_theme_stylebox_override(state, panel)

@@ -81,9 +81,7 @@ func _ready() -> void:
 		var action := OptionButton.new()
 		action.fit_to_longest_item = false
 		action.add_theme_font_size_override("font_size", 14)
-		for move in Program.ACTIONS:
-			action.add_item(move)
-		action.item_selected.connect(change_move.bind(i))
+		populate_choices(action, Program.ACTIONS, change_move.bind(i))
 		place(action, Rect2(311, y, 223, 33))
 		var up := button("↑", Rect2(539, y, 34, 33), shift.bind(i, -1))
 		var down := button("↓", Rect2(578, y, 34, 33), shift.bind(i, 1))
@@ -276,7 +274,7 @@ func refresh() -> void:
 			node.visible = i < plan.moves.size()
 		if i >= plan.moves.size():
 			continue
-		row.action.select(plan.moves[i])
+		row.action.select(row.action.get_item_index(plan.moves[i]))
 		row.up.disabled = i == 0
 		row.down.disabled = i + 1 == plan.moves.size()
 		row.erase.disabled = plan.moves.size() <= 2

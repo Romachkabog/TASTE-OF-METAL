@@ -222,7 +222,7 @@ func board() -> void:
 	)
 	editor.rows[12].enabled.button_pressed = true
 	editor.logic.item_selected.emit(Link.ALL)
-	editor.extra_sensor.item_selected.emit(Sensor.HEAD)
+	editor.extra_sensor.item_selected.emit(editor.extra_sensor.get_item_index(Sensor.HEAD))
 	editor.threshold2.value = 52
 	editor.cooldown.value = 1.9
 	var slot: Dictionary = editor.program.slots[12]
@@ -243,15 +243,15 @@ func board() -> void:
 	var created: int = editor.focused
 	check(editor.program.active_count() == 7, "Card was not enabled")
 	check(before[created] == editor.empty_card(), "Replaced a disabled rule")
-	editor.sensor_pick.item_selected.emit(Sensor.CHARGING)
-	editor.action_pick.item_selected.emit(Action.CUT)
+	editor.sensor_pick.item_selected.emit(editor.sensor_pick.get_item_index(Sensor.CHARGING))
+	editor.action_pick.item_selected.emit(editor.action_pick.get_item_index(Action.CUT))
 	var card: Dictionary = editor.rows[created]
 	check(
 		card.condition.text == "Если враг разгоняется" and card.response.text.contains("Уйти вбок"),
 		"Card text"
 	)
 	editor.add_condition.pressed.emit()
-	editor.extra_sensor.item_selected.emit(Sensor.DISTANCE)
+	editor.extra_sensor.item_selected.emit(editor.extra_sensor.get_item_index(Sensor.DISTANCE))
 	check(editor.threshold2.visible and card.condition.text.contains("110 см"), "Second condition")
 	editor.logic.item_selected.emit(Link.SINGLE)
 	check(

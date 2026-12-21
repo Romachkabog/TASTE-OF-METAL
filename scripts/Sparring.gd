@@ -51,6 +51,10 @@ var corner: CornerUI
 var service := preload("res://scripts/ServiceBreak.gd").new()
 var scorecard: Card
 var keys: HBoxContainer
+var banner := Panel.new()
+var pause_help := Label.new()
+var result_shade := ColorRect.new()
+const Steel = preload("res://scripts/SteelUI.gd")
 var length_button: Button
 var stats_button: Button
 var analysis_button: Button
@@ -350,6 +354,7 @@ func reveal_result() -> void:
 			replay.cancel_auto()
 			var last: String = menu.exercises.previous[drill.lesson] if menu else ""
 			scorecard.show_exercise(drill, brains[drill.side], last)
+			replay.result_row.position.y = scorecard.practice.get_rect().end.y + 8
 			if menu:
 				menu.exercises.previous[drill.lesson] = (
 					"В прошлый раз    ·    Зачтено %d    ·    Урон нанесён %d    /    получен %d"
@@ -691,6 +696,31 @@ func build_controls() -> void:
 	var layer := CanvasLayer.new()
 	hud = layer
 	add_child(layer)
+	result_shade.color = Color("#07080abf")
+	result_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	result_shade.size = Vector2(1100, 680)
+	result_shade.hide()
+	layer.add_child(result_shade)
+	banner.position = Vector2(261, 8)
+	banner.size = Vector2(578, 65)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var backing := style(Color("#101215f2"), 0)
+	backing.border_color = Color("#595650")
+	backing.set_border_width_all(1)
+	backing.set_corner_radius_all(3)
+	banner.add_theme_stylebox_override("panel", backing)
+	layer.add_child(banner)
+	Steel.finish(banner)
+	pause_help.position = Vector2(218, 556)
+	pause_help.size = Vector2(664, 40)
+	pause_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_help.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	pause_help.add_theme_stylebox_override("normal", backing)
+	pause_help.add_theme_font_size_override("font_size", 15)
+	pause_help.text = "ПКМ   Вращать       Колесо   Масштаб       Shift + Tab   Назад       H   Скрыть интерфейс"
+	pause_help.hide()
+	layer.add_child(pause_help)
 	for i in 2:
 		var tint := GOLD if i == 0 else RED
 		var board := panel_at(layer, Vector2(18 if i == 0 else 846, 18), 236)
@@ -737,18 +767,28 @@ func build_controls() -> void:
 	var center := VBoxContainer.new()
 	center.position = Vector2(265, 13)
 	center.custom_minimum_size.x = 570
-	center.add_theme_constant_override("separation", 1)
+	center.add_theme_constant_override("separation", 2)
 	layer.add_child(center)
 	round_label = caption(center, "", 14, WHITE)
 	round_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
+	row.add_theme_constant_override("separation", 10)
 	center.add_child(row)
 	scores.append(caption(row, "", 27, GOLD))
 	time_label = caption(row, "", 29, WHITE)
 	scores.append(caption(row, "", 27, RED))
+	var face: Font = (
+		ThemeDB.fallback_font
+		if DisplayServer.get_name() == "headless"
+		else load("res://ui/RussoOne-Regular.ttf")
+	)
+	time_label.add_theme_font_override("font", face)
+	time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	time_label.custom_minimum_size.x = 108
 	for item in scores:
+		item.add_theme_font_override("font", face)
+		item.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		item.custom_minimum_size.x = 82
 		item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	callout = caption(center, "", 19, WHITE)
@@ -757,7 +797,8 @@ func build_controls() -> void:
 	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for label in [round_label, scores[0], time_label, scores[1], callout, result]:
 		label.add_theme_color_override("font_outline_color", Color("#0c1524cc"))
-		label.add_theme_constant_override("outline_size", 5)
+		label.add_theme_constant_override("outline_size", 3 if label in [callout, result] else 0)
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	keys = HBoxContainer.new()
 	keys.position = Vector2(0, 610)
 	keys.custom_minimum_size.x = 1100
@@ -798,11 +839,16 @@ func build_controls() -> void:
 	mechanic_button = action(keys, "[M] Механик", review)
 	mechanic_button.hide()
 	leave_button = action(keys, "[R] Прервать бой", leave_bout)
-	for item in [garage_button, editor_button, start_button, leave_button, stats_button]:
-		item.custom_minimum_size.x = 158
+	for item in [garage_button, editor_button, stats_button]:
+		item.custom_minimum_size.x = 118
+	start_button.custom_minimum_size.x = 184
+	leave_button.custom_minimum_size.x = 154
+	camera_button.clip_text = true
+	camera_button.tooltip_text = "Tab — следующая камера. Shift + Tab — предыдущая."
 	scorecard = Card.new()
 	layer.add_child(scorecard)
 	layer.add_child(review_panel)
+	review_panel.watch.connect(watch_round)
 	corner = CornerUI.new()
 	layer.add_child(corner)
 	corner.ready_for_round.connect(finish_corner)
@@ -949,10 +995,21 @@ func cycle_duration() -> void:
 		prepare()
 
 
+func watch_round(index: int) -> void:
+	if not review_panel.visible or not replay.tape or replay.visible:
+		return
+	replay.play(false)
+	if index >= 0 and index < replay.tape.rounds.size():
+		replay.seek(replay.tape.rounds[index])
+	replay.exit_button.text = "[Esc] К разбору"
+
+
 func open_analysis() -> void:
 	if judge.phase == Phase.FINISHED and setup_allowed() and not replay.file.visible:
 		replay.cancel_auto()
+		scorecard.show()
 		review_panel.open(history, names, duel != null)
+		review_panel.watch_button.visible = replay.tape != null
 
 
 func toggle_stats() -> void:
@@ -980,7 +1037,7 @@ func close_review() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if review_panel.visible:
+	if review_panel.visible and not replay.visible:
 		if event is InputEventKey:
 			if event.pressed and not event.echo:
 				review_panel.handle(
@@ -1303,6 +1360,13 @@ func update_board() -> void:
 			"ПРАКТИКА   /   " + drill.TITLES[drill.lesson].to_upper() + "   /   " + names[0]
 		)
 	var showing := subject >= 0 and not match_paused
+	banner.visible = not showing
+	pause_help.visible = match_paused
+	result_shade.visible = scorecard.visible and not showing
+	time_label.add_theme_color_override(
+		"font_color", RED if judge.remaining <= 10. and judge.phase == Phase.FIGHT else WHITE
+	)
+	round_label.add_theme_color_override("font_color", GOLD if match_paused else WHITE)
 	time_label.get_parent().visible = not showing
 	round_label.visible = not showing
 	callout.add_theme_font_size_override("font_size", 26 if showing else 19)
@@ -1323,9 +1387,7 @@ func update_board() -> void:
 	editor_button.visible = may_edit()
 	start_button.visible = setup_allowed()
 	swap_button.visible = duel and judge.phase == Phase.FINISHED and setup_allowed()
-	leave_button.visible = (
-		judge.phase in [Phase.FIGHT, Phase.INTRO, Phase.COUNT, Phase.RECOVERY, Phase.FINISHED]
-	)
+	leave_button.visible = match_paused or (judge.phase == Phase.FINISHED and not celebration)
 	leave_button.text = "[R] Новый бой" if judge.phase == Phase.FINISHED else "[R] Прервать бой"
 	start_button.text = ("[Пробел] Реванш" if judge.phase == Phase.FINISHED else "[Пробел] Бой")
 	callout.add_theme_color_override("font_color", WHITE)
@@ -1344,7 +1406,7 @@ func update_board() -> void:
 			else:
 				callout.text = "До гонга   %d" % ceili(judge.intro)
 		Phase.FIGHT:
-			callout.text = last_hit if training and last_time > 0 else "Бой"
+			callout.text = last_hit if training and last_time > 0 else ""
 			if training and landed[0] + landed[1] > 0:
 				result.text = "Попадания   %d  /  %d" % landed
 			if drill.active:
@@ -1427,7 +1489,8 @@ func _process(dt: float) -> void:
 		round_label.text = "Ⅱ    ПАУЗА    /    " + round_label.text
 		if judge.phase == Phase.FIGHT and last_time <= 0:
 			callout.text = ""
-		result.text = "ПКМ · Вращать     Колесо · Масштаб     Tab · Камера     H · Интерфейс"
+		if judge.phase == Phase.FIGHT and not training:
+			result.text = ""
 		if frozen or broadcast.orbit:
 			return
 	# A single damped camera kick tied to contact, independent of simulation speed.
