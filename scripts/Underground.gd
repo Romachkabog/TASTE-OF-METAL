@@ -31,12 +31,16 @@ var items: Array[Button] = []
 var selected := 0
 var section := Page.HOME
 var active_count := 0
-var background: Texture2D
+var current_site := 0
+var dissolve := TextureRect.new()
+var transition: Tween
+var editor_transition: Tween
+var site_label: Button
+var masthead := Control.new()
 var music := AudioStreamPlayer.new()
 var click := AudioStreamPlayer.new()
 var settings := ConfigFile.new()
 var motion := true
-var clock := 0.
 
 
 func build(parent, stage) -> void:
@@ -47,7 +51,6 @@ func build(parent, stage) -> void:
 	add_child(music)
 	add_child(click)
 	if DisplayServer.get_name() != "headless":
-		background = load("res://ui/Foundry.jpg")
 		display = load("res://ui/RussoOne-Regular.ttf")
 		music.stream = load("res://audio/foundry.ogg")
 		click.stream = load("res://audio/latch.ogg")
@@ -57,7 +60,43 @@ func build(parent, stage) -> void:
 	italic.variation_transform = Transform2D(Vector2(.91, .18), Vector2(0, 1), Vector2.ZERO)
 	settings.load(host.save_path + ".menu")
 	hero.hero = true
-	place(hero, Rect2(423, 0, 710, 680))
+	place(hero, Rect2(0, 0, 1100, 680))
+	hero.animate = enabled_option("motion")
+	current_site = Portrait.Room.saved_site(settings)
+	hero.location(current_site)
+	dissolve.mouse_filter = MOUSE_FILTER_IGNORE
+	dissolve.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	place(dissolve, Rect2(0, 0, 1100, 680))
+	for panel in [host.garage, host.editor]:
+		panel.visibility_changed.connect(editor_changed.bind(panel))
+	var veil := GradientTexture2D.new()
+	veil.gradient = Gradient.new()
+	veil.gradient.offsets = PackedFloat32Array([0, .36, .56, 1])
+	veil.gradient.colors = PackedColorArray(
+		[Color("#050506fa"), Color("#070606ed"), Color("#09060500"), Color("#09060500")]
+	)
+	veil.fill_to = Vector2.RIGHT
+	var shadow := TextureRect.new()
+	shadow.texture = veil
+	shadow.mouse_filter = MOUSE_FILTER_IGNORE
+	place(shadow, Rect2(0, 0, 1100, 680))
+	masthead.mouse_filter = MOUSE_FILTER_IGNORE
+	place(masthead, Rect2(0, 0, 450, 230))
+	masthead.draw.connect(draw_title)
+	for i in 3:
+		var b := button(
+			["‹", Portrait.Room.NAMES[current_site], "›"][i],
+			Rect2([779, 825, 1001][i], 28, 172 if i == 1 else 42, 41),
+			change_site.bind(-1 if i == 0 else 1)
+		)
+		b.focus_mode = FOCUS_NONE
+		b.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		b.tooltip_text = "Сменить мастерскую  /  ← →"
+		b.add_theme_font_override("font", display)
+		b.add_theme_font_size_override("font_size", 17 if i == 1 else 29)
+		paint(b, Color("#0c0d0fec"), PAPER if i == 1 else ORANGE)
+		if i == 1:
+			site_label = b
 	hero.tooltip_text = "Перетащите мышью, чтобы повернуть робота. Двойной щелчок вернёт исходный ракурс."
 	var shade := GradientTexture2D.new()
 	shade.gradient = Gradient.new()
@@ -105,6 +144,51 @@ func build(parent, stage) -> void:
 	navigate(Page.HOME)
 
 
+# Fade the incoming editor while the 3D camera approaches the shoulder or CPU.
+# The editor owns input immediately, including when a transition is interrupted.
+func editor_changed(panel: Control) -> void:
+	if not is_visible_in_tree() or not motion or DisplayServer.get_name() == "headless":
+		return
+	if editor_transition:
+		editor_transition.kill()
+	modulate.a = 1.
+	panel.modulate.a = 1.
+	hero.set_process(true)
+	if not panel.visible:
+		hero.frame_section(section)
+		return
+	hero.approach(panel == host.editor)
+	panel.modulate.a = 0.
+	editor_transition = create_tween()
+	(
+		editor_transition
+		. tween_property(self, "modulate:a", 0., .20)
+		. set_trans(Tween.TRANS_SINE)
+		. set_ease(Tween.EASE_IN)
+	)
+	editor_transition.tween_property(panel, "modulate:a", 1., .15)
+	editor_transition.tween_callback(hero.set_process.bind(false))
+
+
+func change_site(direction: int) -> void:
+	tick(.78)
+	current_site = wrapi(current_site + direction, 0, Portrait.Room.NAMES.size())
+	site_label.text = Portrait.Room.NAMES[current_site]
+	if motion and DisplayServer.get_name() != "headless":
+		# Keep a single frame during the dissolve, not two live 3D worlds.
+		if transition:
+			transition.kill()
+		dissolve.texture = ImageTexture.create_from_image(hero.viewport.get_texture().get_image())
+		dissolve.modulate.a = 1.
+		transition = create_tween()
+		transition.tween_property(dissolve, "modulate:a", 0., .32)
+		transition.tween_callback(func(): dissolve.texture = null)
+	hero.location(current_site)
+	settings.set_value("menu", "location", current_site)
+	if settings.save(host.save_path + ".menu") != OK:
+		push_warning("Не удалось сохранить выбор мастерской")
+
+
 func refresh(first: Loadout) -> void:
 	hero.pose(first.kit, false)
 	nameplate.text = Roster.title(first, 0).to_upper()
@@ -136,8 +220,9 @@ func enabled_option(option: String) -> bool:
 
 func apply_settings() -> void:
 	motion = enabled_option("motion")
+	hero.animate = motion
 	hero.set_process(motion)
-	set_process(motion)
+	hero.frame_section(section)
 	queue_redraw()
 	sync_audio()
 
@@ -150,6 +235,7 @@ func tick(pitch: float) -> void:
 
 func navigate(next: Page, index := 0) -> void:
 	section = next
+	hero.frame_section(section)
 	heading.text = ["", "НА РИНГ", "ПОВТОРЫ", "НАСТРОЙКИ", "ВЫЙТИ ИЗ ИГРЫ?"][section]
 	var labels := []
 	var hints := []
@@ -266,6 +352,8 @@ func activate(index: int) -> void:
 
 func handle(key: Key) -> void:
 	match key:
+		KEY_LEFT, KEY_RIGHT:
+			change_site(-1 if key == KEY_LEFT else 1)
 		KEY_UP, KEY_DOWN:
 			focus_item(selected + (1 if key == KEY_DOWN else -1))
 		KEY_ENTER, KEY_KP_ENTER:
@@ -313,32 +401,16 @@ func draw_item(i: int) -> void:
 
 func wordmark(word: String, y: float, px: int, x: float) -> void:
 	var width := display.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	draw_set_transform_matrix(Transform2D(Vector2(349. / width, 0), Vector2(-.2, 1), Vector2(x, y)))
-	draw_string(display, Vector2.ZERO, word, HORIZONTAL_ALIGNMENT_LEFT, -1, px, PAPER)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
+	masthead.draw_set_transform_matrix(
+		Transform2D(Vector2(349. / width, 0), Vector2(-.2, 1), Vector2(x, y))
+	)
+	masthead.draw_string(display, Vector2.ZERO, word, HORIZONTAL_ALIGNMENT_LEFT, -1, px, PAPER)
+	masthead.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-func _process(dt: float) -> void:
-	if is_visible_in_tree():
-		clock += dt
-		queue_redraw()
-
-
-func _draw() -> void:
-	if background:
-		draw_texture_rect(background, Rect2(0, 0, 1100, 680), false)
+func draw_title() -> void:
 	wordmark("TASTE OF", 104, 82, 74)
 	wordmark("METAL", 196, 116, 54)
-	draw_colored_polygon(
+	masthead.draw_colored_polygon(
 		PackedVector2Array([Vector2(55, 207), Vector2(401, 207), Vector2(52, 220)]), ORANGE
 	)
-	if not motion:
-		return
-	# Independent arc bursts behind the fighter. No use of the combat RNG.
-	for i in 58:
-		var t := fposmod(clock + .045 * i, 2.61)
-		if t > .86:
-			continue
-		var v := Vector2(260 * cos(i * 27.), -240 * abs(sin(i * 49.)))
-		var p := Vector2(548, 437) + v * t + Vector2(0, 376 * t * t)
-		draw_line(p, p + (v + Vector2(0, 752 * t)) * .018, Color(1, .54, .12, .99 - t), 2.0, true)

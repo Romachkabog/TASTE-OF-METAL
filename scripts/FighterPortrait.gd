@@ -1,7 +1,16 @@
 extends "res://scripts/KitPreview.gd"
 
-# Unlit backdrop and typography live in the parent. Render only the selected
-# robot into this transparent viewport, using the garage's actual fight meshes.
+var edge_light: DirectionalLight3D
+var shot := Vector3(-1.04, 1.01, 5.24)
+var destination := Vector3(-.93, .995, 5.08)
+var pan := .0
+var orbit := .0
+var animate := true:
+	set(value):
+		animate = value
+		if room and room.sparks:
+			room.sparks.emitting = value
+			room.sparks.visible = value
 var hero := false
 var time := 0.
 var span := .32
@@ -18,6 +27,9 @@ func _ready() -> void:
 	rim.light_color = Color("#ffc378")
 	rim.light_energy = 2.
 	if hero:
+		viewport.transparent_bg = false
+		rim.light_cull_mask = 1
+		edge_light = rim
 		rim.rotation_degrees = Vector3(-28, 143, 0)
 		rim.light_color = Color("#ff9a45")
 		rim.light_energy = 4.2
@@ -27,9 +39,34 @@ func _ready() -> void:
 	set_process(hero)
 
 
-func build_stand() -> void:
-	# The menu supplies its own background.
-	pass
+func location(index: int) -> void:
+	super(index)
+	if room.sparks:
+		room.sparks.emitting = animate
+	edge_light.light_color = Room.ACCENTS[index]
+	if animate:
+		pan = orbit + .32
+	view()
+
+
+func frame_section(index: int) -> void:
+	destination = [
+		Vector3(-.93, .995, 5.08),
+		Vector3(-.66, 1.39, 3.35),
+		Vector3(-.93, 1.03, 4.78),
+		Vector3(-.72, 1.38, 3.65),
+		Vector3(-.89, 1.19, 4.25)
+	][index]
+	orbit = [.83, -.28, -.35, .14, .56][index]
+	if not animate:
+		shot = destination
+		pan = orbit
+		view()
+
+
+func approach(chip: bool) -> void:
+	destination = Vector3(-.25, 1.72, 2.29) if chip else Vector3(-.22, 1.18, 3.75)
+	orbit = -.44 if chip else .08
 
 
 func pose(kit: Kit, red: bool) -> void:
@@ -69,9 +106,15 @@ func guard(phase: float) -> void:
 
 func view() -> void:
 	turntable.rotation.y = yaw - PI / 2
-	var height := 1.48 if hero else 1.54
+	if hero:
+		var target := Vector3(shot.x, shot.y, 0)
+		camera.position = target + Vector3(pan, clampf((shot.z - 3.85) * .41, -.14, .42), shot.z)
+		camera.look_at(target)
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		return
+	var height := 1.54
 	var target := Vector3(0, height, 0)
-	camera.position = target + Vector3(0, -.18 if hero else .04, 2.86 if hero else 2.55)
+	camera.position = target + Vector3(0, .04, 2.55)
 	camera.look_at(target)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -80,6 +123,9 @@ func _process(dt: float) -> void:
 	if not is_visible_in_tree() or not model.get_child_count():
 		return
 	time += dt
+	var blend := 1. - exp(-7.5 * dt)
+	shot = shot.lerp(destination, blend)
+	pan = lerpf(pan, orbit + .061 * sin(.45 * time), blend)
 	if not touched:
 		yaw = rest_yaw + .105 * sin(.56 * time)
 	guard(sin(time * 2.2))

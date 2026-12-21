@@ -11,7 +11,10 @@ var overlay := StandardMaterial3D.new()
 var yaw := -0.46
 var zoom := 1.0
 var selected := 0
-var lamps := []
+const Room = preload("res://scripts/Workshop.gd")
+var room: Room
+var smooth_view := true
+var travel: Tween
 var dragging := false
 
 
@@ -40,54 +43,32 @@ func _ready() -> void:
 		light.rotation_degrees = setup[0]
 		light.light_color = setup[1]
 		light.light_energy = setup[2]
+		light.light_cull_mask = 1
 		viewport.add_child(light)
 	overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	overlay.albedo_color = Color("#75f3d53c")
-	build_stand()
 	view()
 
 
-func build_stand() -> void:
-	for i in 3:
-		var disk := CylinderMesh.new()
-		disk.top_radius = 1.04 - i * .037
-		disk.bottom_radius = disk.top_radius
-		disk.height = 0.026
-		disk.radial_segments = 48
-		prop(
-			disk,
-			Vector3(0, -.067 + i * .026, 0),
-			[Color("#0c141b"), Color("#478581"), Color("#303f4b")][i]
-		)
-	for i in 36:
-		var tick := BoxMesh.new()
-		tick.size = Vector3(.026, .013, .105 if i % 3 == 0 else .058)
-		var rad := TAU * i / 36
-		prop(tick, Vector3(.87 * sin(rad), 0, .87 * cos(rad)), Color("#85d9c6") if i % 3 == 0 else Color("#768896")).rotation.y = rad
-	for sign_x in [-1, 1]:
-		for i in 4:
-			var rail := BoxMesh.new()
-			rail.size = Vector3(.12, 3.8, .22)
-			prop(rail, Vector3(sign_x * (.71 + i * .29), 1, -1.34), Color("#182531"))
-		for i in 5:
-			var strip := BoxMesh.new()
-			strip.size = Vector3(.029, .36, .04)
-			lamps.append(
-				prop(strip, Vector3(sign_x * 1.29, .34 + i * .43, -1.21), Color("#7395a1"))
-			)
+func clear_room() -> void:
+	if room:
+		room.free()
+		room = null
 
 
-func prop(mesh: Mesh, pos: Vector3, tint: Color) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.position = pos
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = tint
-	paint.metallic = 0.4
-	node.material_override = paint
-	viewport.add_child(node)
-	return node
+func location(index: int) -> void:
+	clear_room()
+	room = Room.new()
+	viewport.add_child(room)
+	room.build(index)
+	camera.environment.ambient_light_color = [Color("#dbb69a"), Color("#b1bfde"), Color("#c9e6ff")][index]
+	camera.environment.ambient_light_energy = [.36, .34, .41][index]
+	camera.environment.fog_enabled = true
+	camera.environment.fog_light_color = Room.ACCENTS[index]
+	camera.environment.fog_light_energy = .42
+	camera.environment.fog_density = [.013, .011, .012][index]
+	view()
 
 
 func build(kit: Kit, red: bool, index: int) -> void:
@@ -119,19 +100,32 @@ func build(kit: Kit, red: bool, index: int) -> void:
 			if child is MeshInstance3D or child.get_class() == "Node3D":
 				child.reparent(link, false)
 	rig.free()
-	for lamp in lamps:
-		lamp.material_override.albedo_color = Color("#fc6957") if red else Color("#ffb650")
 	highlight(index)
 
 
 func highlight(index: int) -> void:
+	var previous := camera.transform
+	var changed := selected != index
 	selected = index
 	for item in model.find_children("*", "MeshInstance3D", true, false):
 		item.material_overlay = overlay if item.get_meta("slot", -1) == index else null
 	view()
+	if changed and smooth_view and zoom > 1. and room:
+		var goal := camera.transform
+		camera.transform = previous
+		travel = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		travel.tween_method(move_camera.bind(previous, goal), 0., 1., .24)
+
+
+func move_camera(weight: float, start: Transform3D, goal: Transform3D) -> void:
+	camera.transform = start.interpolate_with(goal, weight)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func view() -> void:
+	if travel:
+		travel.kill()
+		travel = null
 	turntable.rotation.y = yaw - PI / 2
 	var focus: float = [1.86, 1.44, 1.39, 1.39, 1.04, 1.04, 0.54, 0.54, 0.16, 0.16][selected]
 	var h := lerpf(1.05, focus, (zoom - 1.0) / .85)

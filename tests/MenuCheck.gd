@@ -71,6 +71,22 @@ func presets() -> void:
 func navigation() -> void:
 	var home := menu.home
 	check(home.active_count == 7, "Missing main menu action")
+	check(home.current_site == 0, "Factory not selected by default")
+	var original := home.hero.room
+	press(KEY_LEFT)
+	check(
+		home.current_site == 2 and not is_instance_valid(original),
+		"Workshop did not wrap or unload"
+	)
+	click(1019, 48)
+	check(home.current_site == 0, "Mouse workshop switch")
+	press(KEY_RIGHT)
+	check(home.current_site == 1 and home.site_label.text == "ПОДПОЛЬЕ", "Wrong gym name")
+	var target := home.hero.destination
+	press(KEY_R)
+	check(home.hero.destination != target, "Replay camera not framed")
+	press(KEY_ESCAPE)
+	home.focus_item(0)
 	press(KEY_UP)
 	press(KEY_ENTER)
 	check(home.section == home.Page.EXIT and home.selected == 0, "Exit needs confirmation")
@@ -99,6 +115,9 @@ func navigation() -> void:
 func garage() -> void:
 	press(KEY_G)
 	check(stage.garage.visible, "Garage from home")
+	check(
+		stage.garage.preview.room.accent == menu.home.hero.room.accent, "Garage location mismatch"
+	)
 	stage.garage.rename_robot("Молот")
 	stage.garage.pick_model(4)
 	stage.garage.library.select(9)
@@ -226,6 +245,11 @@ func run() -> void:
 	for option in ["motion", "music", "sound"]:
 		check(not menu.home.enabled_option(option), "Menu settings not restored")
 	check(not stage.replay.last_match, "Replays should be session local")
+	check(menu.home.current_site == 1, "Saved workshop lost")
+	press(KEY_LEFT)
+	check(
+		menu.home.current_site == 0 and not menu.home.hero.is_processing(), "Static workshop switch"
+	)
 	press(KEY_SPACE)
 	check(
 		menu.roster.selection == [0, 0] and menu.fighters()[0].kit.title == "Молот",

@@ -73,6 +73,7 @@ func _ready() -> void:
 		var tag := label("", Rect2(268, y, 21, 38), 13)
 		slots.append({"button": cell, "title": title, "value": value, "tag": tag})
 	place(preview, Rect2(308, 101, 441, 351))
+	visibility_changed.connect(release_preview)
 	for i in 3:
 		var x := 306 + i * 150
 		var card := Panel.new()
@@ -149,6 +150,11 @@ func set_modules(rack: Loadout.Rack) -> void:
 	refresh()
 
 
+func release_preview() -> void:
+	if not visible:
+		preview.clear_room()
+
+
 func open(profiles: Array, bots: Array, file: String, guests := [false, false], side := -1) -> void:
 	owner_side = side
 	if side >= 0:
@@ -165,6 +171,12 @@ func open(profiles: Array, bots: Array, file: String, guests := [false, false], 
 		if not pair[i].kit:
 			pair[i].kit = bots[i].kit.copy()
 	archive = read_archive(file)
+	var preferences := ConfigFile.new()
+	preferences.load(file + ".menu")
+	preview.smooth_view = preferences.get_value("menu", "motion", true) == true
+	preview.location(Preview.Room.saved_site(preferences))
+	if preview.room.sparks:
+		preview.room.sparks.emitting = false
 	show()
 	refresh_library(0)
 	show_profile(maxi(0, side))
