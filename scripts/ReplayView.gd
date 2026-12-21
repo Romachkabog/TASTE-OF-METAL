@@ -106,6 +106,7 @@ func banner(rect: Rect2, title: String, px: int, ink: Color) -> Label:
 	label.size = rect.size
 	label.clip_text = true
 	add_child(label)
+	preload("res://scripts/SteelUI.gd").style_ink(label)
 	return label
 
 

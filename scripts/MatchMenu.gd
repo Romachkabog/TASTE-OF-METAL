@@ -112,7 +112,7 @@ func control(value: String, rect: Rect2, callback: Callable) -> Button:
 
 func build_card(side: int) -> void:
 	var x := 40 + 548 * side
-	var tint := GOLD if side == 0 else RED
+	var tint := AMBER if side == 0 else RED
 	var portrait := Portrait.new()
 	place(portrait, Rect2(x + 1, 87, 469, 235))
 	var badge := bold(
@@ -580,7 +580,7 @@ func _draw() -> void:
 		Steel.texture(self, Rect2(0, 0, 1100, 680), .12)
 		for i in 2:
 			var x := 40 + i * 548
-			var tint := GOLD if i == 0 else RED
+			var tint := AMBER if i == 0 else RED
 			draw_rect(Rect2(x, 86, 471, 374), Color("#1a1b1d"))
 			draw_rect(Rect2(x, 86, 471, 236), Color("#212829") if i == 0 else Color("#2c2329"))
 			for j in 3:

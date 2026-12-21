@@ -38,7 +38,7 @@ func _draw() -> void:
 	for n in rows.size():
 		var y := top + 141 + 82 * n
 		draw_style_box(box(Color("#26282b")), Rect2(155, y, 790, 72))
-		draw_rect(Rect2(155, y + 9, 4, 54), GOLD if rows[n].index == 0 else RED)
+		draw_rect(Rect2(155, y + 9, 4, 54), AMBER if rows[n].index == 0 else RED)
 
 
 func open_if_needed(bots: Array, titles: Array, players := []) -> bool:
@@ -114,7 +114,7 @@ func open_turn() -> void:
 			names[row.index].to_upper(),
 			Rect2(175, y + 6, 200, 30),
 			17,
-			GOLD if row.index == 0 else RED
+			AMBER if row.index == 0 else RED
 		)
 		title.clip_text = true
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

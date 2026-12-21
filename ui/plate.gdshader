@@ -1,9 +1,11 @@
 shader_type canvas_item;
+#include "res://ui/workshop.gdshaderinc"
 
 // Both the raised menu plates and the thinner console controls use the same steel.
 uniform sampler2D steel : source_color, repeat_enable, filter_linear;
 uniform sampler2D oxide : source_color, repeat_enable, filter_linear;
 uniform vec2 size = vec2(401., 50.);
+uniform bool menu_face;
 uniform bool plate;
 uniform bool panel;
 uniform bool selected;
@@ -13,6 +15,7 @@ varying vec2 local;
 
 void vertex() {
 	local = VERTEX;
+	if (!plate && !menu_face) COLOR.rgb = workshop_ink(COLOR.rgb);
 }
 
 float edge(vec2 p, vec2 extent) {
@@ -57,7 +60,31 @@ void fragment() {
 			float d = min(v.x,v.y);
 			float bevel = 1. - smoothstep(.2,2.4,d);
 			float lip = (v.x < v.y ? .35 : 1.) * (p.y < dim.y*.5 ? 1. : -.82);
-			if (panel) {
+			if (workshop_style == 2 && !menu_face) {
+				// Cool bevels with a narrow illuminated rail and a glass reflection.
+				float y = p.y/dim.y;
+				float cut = min(p.x+p.y, dim.x+dim.y-p.x-p.y);
+				float chamfer = min(dim.y*.16, panel ? 10. : 6.);
+				float border = min(d, (cut-chamfer)*.707);
+				vec3 ice = vec3(.31,.82,1.);
+				float lit = 1. - smoothstep(.3,1.6,border);
+				c += ice*lit*(panel ? .32 : .39)*(1.-y*.68);
+				if (!panel) {
+					c += ice*((.5-y)*.08 + .044*(1.-smoothstep(.39,.43,y)));
+					if (dim.x > 90. && p.x < 3. && v.y > 8.) c += ice*.42;
+					if (pressed) c *= .72;
+				}
+				a *= smoothstep(-.5,.5,cut-chamfer);
+			} else if (workshop_style == 1 && !menu_face) {
+				// Distressed ticket edges. Reserve the middle for the label.
+				float rim = 1.-smoothstep(.2,4.,d);
+				c += wear * (rim*.65 + (panel ? .12 : .32)) + bevel*lip*.14;
+				if (dim.x > 100. && dim.y >= 40. && p.x < (panel ? 4. : 5.)) {
+					float stripe = smoothstep(5.,6.,mod(p.y+.72*p.x,11.));
+					c = mix(vec3(.067),vec3(.76,.143,.091),stripe)+wear*.48;
+				}
+				if (!panel && pressed) c *= .72;
+			} else if (panel) {
 				c += .16*wear + .08*bevel*lip;
 			} else {
 				float k = dim.y < 39. ? .24 : .43;

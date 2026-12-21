@@ -1004,7 +1004,9 @@ func refresh() -> void:
 	tint = ORANGE if selected == 0 else RED
 	for i in 2:
 		style_action(tabs[i], i == selected)
-		tabs[i].add_theme_color_override("font_color", tint if i == selected else ASH)
+		tabs[i].add_theme_color_override(
+			"font_color", (AMBER if i == 0 else RED) if i == selected else ASH
+		)
 		tabs[i].tooltip_text = tabs[i].text
 	var choice := selected_profile.choice
 	count_label.text = "НА СТАРТЕ    /    " + selected_profile.display_chip(choice).to_upper()

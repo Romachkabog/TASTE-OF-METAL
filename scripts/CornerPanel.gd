@@ -106,7 +106,7 @@ func cool(i: int, delta: int) -> void:
 
 func build_board(i: int) -> void:
 	var x := 52 + 505 * i
-	var tint := GOLD if i == 0 else RED
+	var tint := AMBER if i == 0 else RED
 	var base := Panel.new()
 	base.add_theme_stylebox_override("panel", box(Color("#232528"), Color("#4b4c4e"), 9))
 	place(base, Rect2(x, 102, 490, 465))
@@ -227,7 +227,7 @@ func pass_keyboard(judge) -> void:
 	heading.text = "После раунда %d" % judge.round_number
 	var side := order.find(player)
 	prompt.text = "ИГРОК %d    /    %s УГОЛ" % [player + 1, "ЛЕВЫЙ" if side == 0 else "ПРАВЫЙ"]
-	prompt.add_theme_color_override("font_color", GOLD if side == 0 else RED)
+	prompt.add_theme_color_override("font_color", AMBER if side == 0 else RED)
 	handoff.show()
 
 
@@ -374,7 +374,7 @@ func refresh(i: int) -> void:
 		row.bar.max_value = limit
 		row.bar.value = hp
 		var repaired: bool = hp > plan.initial[zone]
-		var status := RED if hp <= limit * .3 else (GOLD if hp <= limit * .6 else MINT)
+		var status := RED if hp <= limit * .3 else (AMBER if hp <= limit * .6 else MINT)
 		row.bar.add_theme_stylebox_override("fill", box(status))
 		row.minus.tooltip_text = (
 			"Вернуть очко ремонта" if repaired else "На эту деталь очки не потрачены"

@@ -71,6 +71,7 @@ func caption(parent: Control, content: String, size: int, color: Color) -> Label
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
 	parent.add_child(label)
+	preload("res://scripts/SteelUI.gd").style_ink(label)
 	return label
 
 

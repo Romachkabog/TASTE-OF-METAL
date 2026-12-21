@@ -721,6 +721,7 @@ func build_controls() -> void:
 	pause_help.text = "ПКМ   Вращать       Колесо   Масштаб       Shift + Tab   Назад       H   Скрыть интерфейс"
 	pause_help.hide()
 	layer.add_child(pause_help)
+	Steel.style_ink(pause_help)
 	for i in 2:
 		var tint := GOLD if i == 0 else RED
 		var board := panel_at(layer, Vector2(18 if i == 0 else 846, 18), 236)

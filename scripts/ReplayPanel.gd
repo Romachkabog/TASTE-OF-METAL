@@ -65,7 +65,7 @@ func setup(host) -> void:
 	analysis_button = button("[A] Аналитика", Rect2(690, 576, 179, 32), toggle_analysis)
 	analysis_button.focus_mode = Control.FOCUS_NONE
 	for i in 2:
-		var detail := label("", Rect2(20 + i * 830, 86, 230, 197), 15, GOLD if i == 0 else RED)
+		var detail := label("", Rect2(20 + i * 830, 86, 230, 197), 15, AMBER if i == 0 else RED)
 		detail.add_theme_stylebox_override("normal", box(Color("#111214f9"), Color("#4b4c4e")))
 		analysis.append(detail)
 	exit_button = button("", Rect2(888, 587, 172, 54), close)
@@ -111,9 +111,33 @@ func setup(host) -> void:
 	file.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	file.title = "Сохранить полный бой в MP4"
 	file.filters = PackedStringArray(["*.mp4 ; Видео MP4"])
+	file.about_to_popup.connect(style_dialog)
 	file.file_selected.connect(save)
 	add_child(file)
 	set_process(false)
+
+
+func style_dialog() -> void:
+	var theme_for_export := Theme.new()
+	var surface := box(Steel.base(), Steel.accent().darkened(.52))
+	var highlight := box(Steel.highlight(), Steel.accent())
+	var frame_style := surface.duplicate() as StyleBoxFlat
+	frame_style.expand_margin_top = 30.
+	frame_style.set_content_margin_all(8.)
+	theme_for_export.set_stylebox("embedded_border", "Window", frame_style)
+	theme_for_export.set_stylebox("panel", "AcceptDialog", surface)
+	theme_for_export.set_stylebox("panel", "PopupMenu", surface)
+	theme_for_export.set_stylebox("hover", "PopupMenu", highlight)
+	theme_for_export.set_stylebox("panel", "Tree", surface)
+	theme_for_export.set_stylebox("selected", "Tree", highlight)
+	theme_for_export.set_stylebox("selected_focus", "Tree", highlight)
+	for widget in ["Button", "LineEdit", "OptionButton"]:
+		theme_for_export.set_stylebox("normal", widget, surface)
+		theme_for_export.set_stylebox("focus", widget, box(Color.TRANSPARENT, Steel.accent()))
+		if widget != "LineEdit":
+			theme_for_export.set_stylebox("hover", widget, highlight)
+			theme_for_export.set_stylebox("pressed", widget, highlight)
+	file.theme = theme_for_export
 
 
 func message(value: String, path := "") -> void:

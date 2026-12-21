@@ -7,12 +7,19 @@ const INK := Color("#101113")
 const TEXT := Color("#ecf1ee")
 const MUTED := Color("#b9b9b6")
 const MINT := Color("#6de9cd")
+const AMBER := Color("#ffa832")
 const GOLD := Color("#ff9847")
 const RED := Color("#ff7968")
 
 const Loadout = preload("res://scripts/ChipLoadout.gd")
 var mount: Control
 var module_panel
+
+
+func _enter_tree() -> void:
+	Steel.style_ink(self)
+	if not visibility_changed.is_connected(queue_redraw):
+		visibility_changed.connect(queue_redraw)
 
 
 func add_modules(callback: Callable) -> void:
@@ -50,11 +57,23 @@ func place(node: Control, rect: Rect2) -> void:
 	node.size = rect.size
 	if node is Button or node is Panel:
 		Steel.finish(node)
-	if node is OptionButton:
+	elif (
+		node is Label or node is LineEdit or node is Range or node is ColorRect or node is ItemList
+	):
+		Steel.style_ink(node)
+		if node is SpinBox:
+			Steel.style_ink(node.get_line_edit())
+	if node is OptionButton or node is MenuButton:
 		var list: PopupMenu = node.get_popup()
-		list.add_theme_stylebox_override("panel", box(INK, Color("#575759"), 2))
-		list.add_theme_stylebox_override("hover", box(Color("#543420"), GOLD, 2))
+		list.about_to_popup.connect(style_popup.bind(list))
 		list.add_theme_constant_override("v_separation", 7)
+
+
+# PopupMenu is a separate Window. Refresh it on demand, even for cached editors.
+func style_popup(list: PopupMenu) -> void:
+	list.add_theme_stylebox_override("panel", box(Steel.base(), Steel.accent().darkened(.5), 2))
+	list.add_theme_stylebox_override("hover", box(Steel.highlight(), Steel.accent(), 2))
+	list.add_theme_color_override("font_hover_color", Color.WHITE)
 
 
 func label(title: String, rect: Rect2, font_size := 15, color := TEXT) -> Label:

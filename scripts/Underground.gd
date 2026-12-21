@@ -190,6 +190,7 @@ func editor_changed(panel: Control) -> void:
 
 
 func apply_site_style() -> void:
+	Steel.select_site(current_site)
 	var ink := PAPER
 	var plate := Steel.SURFACE
 	var muted := Color("#bfafa0")
@@ -429,6 +430,8 @@ func handle(key: Key) -> void:
 
 
 func mount_plate(b: Button, index: int) -> ShaderMaterial:
+	if b.material is ShaderMaterial:
+		b.material.set_shader_parameter("menu_face", true)
 	var plate := ColorRect.new()
 	plate.mouse_filter = MOUSE_FILTER_IGNORE
 	plate.show_behind_parent = true

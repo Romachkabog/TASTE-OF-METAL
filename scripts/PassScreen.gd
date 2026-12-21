@@ -39,7 +39,7 @@ func _ready() -> void:
 
 
 func present(player: int, side: int, emergency: bool) -> void:
-	tint = GOLD if side == 0 else RED
+	tint = AMBER if side == 0 else RED
 	seat.text = "0%d" % (player + 1)
 	seat.add_theme_color_override("font_color", tint)
 	corner.text = "ЛЕВЫЙ УГОЛ" if side == 0 else "ПРАВЫЙ УГОЛ"

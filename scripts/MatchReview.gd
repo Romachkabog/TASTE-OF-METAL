@@ -24,7 +24,7 @@ func _draw() -> void:
 	for i in 2:
 		var x := 52 + i * 510
 		draw_style_box(box(Color("#232528")), Rect2(x, 103, 486, 151))
-		draw_rect(Rect2(x, 103, 486, 3), GOLD if i == 0 else RED)
+		draw_rect(Rect2(x, 103, 486, 3), AMBER if i == 0 else RED)
 	for i in 6:
 		draw_rect(
 			Rect2(54, 334 + i * 39, 992, 37), Color("#1a1b1d") if i % 2 == 0 else Color("#1a1b1d")
@@ -203,7 +203,7 @@ func refresh() -> void:
 	)
 	period.text = "Весь матч" if index < 0 else "Раунд %d из %d" % [index + 1, rounds.size()]
 	for i in 2:
-		var tint := GOLD if i == 0 else RED
+		var tint := AMBER if i == 0 else RED
 		tabs[i].text = names[i] if public_only else "[%d]  %s" % [i + 1, names[i]]
 		paint(
 			tabs[i],

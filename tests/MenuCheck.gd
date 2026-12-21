@@ -71,6 +71,7 @@ func presets() -> void:
 
 func check_plates(site: int) -> void:
 	var home := menu.home
+	check(home.Steel.site == site, "In-game controls still use the previous workshop")
 	var expected: Shader = [home.Steel.SURFACE, home.GYM_PLATE, home.LEAGUE_PLATE][site]
 	var accent: Color = [home.ORANGE, home.VERMILION, home.ICE][site]
 	check(
@@ -80,6 +81,13 @@ func check_plates(site: int) -> void:
 		home.masthead.material.get_shader_parameter("gym") == (site == Site.GYM),
 		"Wrong title treatment"
 	)
+	var popup := stage.editor.action_pick.get_popup() as PopupMenu
+	popup.about_to_popup.emit()
+	var hover := popup.get_theme_stylebox("hover") as StyleBoxFlat
+	check(hover.border_color == home.Steel.accent(), "Stale editor popup theme")
+	stage.replay.style_dialog()
+	var dialog := stage.replay.file.theme.get_stylebox("hover", "Button") as StyleBoxFlat
+	check(dialog.border_color == hover.border_color, "Export dialog theme mismatch")
 	for mat in home.plates + home.site_plates:
 		check(mat.shader == expected, "Menu or workshop plate has the wrong shader")
 

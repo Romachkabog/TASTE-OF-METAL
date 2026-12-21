@@ -305,7 +305,7 @@ func show_profile(index: int) -> void:
 		return
 	selected = index
 	for i in 2:
-		var tint := GOLD if i == 0 else RED
+		var tint := AMBER if i == 0 else RED
 		style_action(tabs[i], i == index)
 		tabs[i].add_theme_color_override("font_color", tint if i == index else ASH)
 	callsign.placeholder_text = DEFAULTS[selected]

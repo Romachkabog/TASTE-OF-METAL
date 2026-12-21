@@ -19,7 +19,7 @@ func _ready() -> void:
 	place(panel, Rect2(0, 0, 580, 250))
 	label("СУДЕЙСКАЯ КАРТОЧКА", Rect2(20, 8, 228, 30), 15, GOLD)
 	for i in 2:
-		var team := label("", Rect2(255 + i * 155, 8, 145, 30), 14, GOLD if i == 0 else RED)
+		var team := label("", Rect2(255 + i * 155, 8, 145, 30), 14, AMBER if i == 0 else RED)
 		team.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		teams.append(team)
 	var columns := ["Раунд", "Попадания", "Чистый урон", "Нокдауны", "Очки"]

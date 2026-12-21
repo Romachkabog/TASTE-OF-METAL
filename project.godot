@@ -20,3 +20,9 @@ environment/defaults/default_clear_color=Color(0.035,0.055,0.063,1)
 common/physics_ticks_per_second=120
 jolt_physics_3d/simulation/velocity_steps=128
 jolt_physics_3d/simulation/position_steps=6
+
+[shader_globals]
+workshop_style={
+"type": "int",
+"value": 0
+}
