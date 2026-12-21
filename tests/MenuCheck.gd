@@ -68,6 +68,34 @@ func presets() -> void:
 		check(Roster.preset(i).kit.models[0] != 99, "Shared preset")
 
 
+func navigation() -> void:
+	var home := menu.home
+	check(home.active_count == 7, "Missing main menu action")
+	press(KEY_UP)
+	press(KEY_ENTER)
+	check(home.section == home.Page.EXIT and home.selected == 0, "Exit needs confirmation")
+	press(KEY_ESCAPE)
+	press(KEY_R)
+	check(home.active_count == 1 and not stage.replay.visible, "Empty replay state")
+	press(KEY_ESCAPE)
+	click(148, 536)
+	check(home.section == home.Page.SETTINGS, "Settings by mouse")
+	for i in 3:
+		click(148, 396 + i * 58)
+	check(not home.motion and not home.hero.is_processing(), "Reduced motion")
+	press(KEY_ESCAPE)
+	press(KEY_ENTER)
+	check(home.section == home.Page.SETTINGS, "Return to last category")
+	press(KEY_ESCAPE)
+	click(150, 270)
+	click(150, 452)
+	check(menu.duel != null and menu.setup.visible, "PvP via fight page")
+	press(KEY_ESCAPE)
+	click(150, 430)
+	check(stage.training and menu.setup.visible, "Training by mouse")
+	press(KEY_ESCAPE)
+
+
 func garage() -> void:
 	press(KEY_G)
 	check(stage.garage.visible, "Garage from home")
@@ -85,7 +113,8 @@ func garage() -> void:
 	stage.editor.use_preset(3)
 	press(KEY_ESCAPE)
 	check(not stage.editor.visible and stage.loadouts[0].choice == 0, "Cancel applied chip")
-	click(150, 354)
+	click(150, 270)
+	click(150, 396)
 	check(menu.setup.visible and menu.cards[1].select.item_count == 8, "Missing saved fighter")
 	press(KEY_LEFT)
 	check(
@@ -167,16 +196,36 @@ func bout() -> void:
 	)
 	check(menu.roster.selection == [5, 2] and not stage.dock.visible, "Return lost choices")
 	check(home_data == FileAccess.get_file_as_string(path), "Match rewrote saved pair")
+	press(KEY_ESCAPE)
+	press(KEY_R)
+	check(menu.home.active_count == 3, "Aborted rematch lost the last replay")
+	for best in [false, true]:
+		click(150, 454 if best else 396)
+		check(stage.replay.visible and stage.replay.from_home and paused, "Replay from home")
+		check(
+			(stage.replay.clip >= 0) == best and stage.replay.tape.names == ["Барон", "Игла"],
+			"Wrong archive"
+		)
+		press(KEY_ESCAPE)
+		check(
+			menu.home.is_visible_in_tree() and paused and not stage.replay.tape,
+			"Replay exit leaked into live game"
+		)
+	press(KEY_ESCAPE)
 
 
 func run() -> void:
 	presets()
 	await start()
+	navigation()
 	garage()
 	await bout()
 	stage.free()
 	check(not paused, "Exit left tree paused")
 	await start()
+	for option in ["motion", "music", "sound"]:
+		check(not menu.home.enabled_option(option), "Menu settings not restored")
+	check(not stage.replay.last_match, "Replays should be session local")
 	press(KEY_SPACE)
 	check(
 		menu.roster.selection == [0, 0] and menu.fighters()[0].kit.title == "Молот",
@@ -193,7 +242,7 @@ func run() -> void:
 	await start()
 	check(Menu.B.ROUND_LENGTHS[stage.length_index] == 60., "Integer duration lost on import")
 	stage.free()
-	for suffix in ["", ".garage", ".match"]:
+	for suffix in ["", ".garage", ".match", ".menu"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
 	print(
 		"Main menu, six presets, library, edits, free fight, rematch, replay and saved format checked"

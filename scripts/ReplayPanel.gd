@@ -7,6 +7,8 @@ const SPEEDS := [.25, .5, 1., 2.]
 const Lens = preload("res://scripts/FightCamera.gd")
 var stage
 var tape: Tape
+var last_match: Tape
+var from_home := false
 var view: View
 var film := TextureRect.new()
 var file := FileDialog.new()
@@ -125,6 +127,8 @@ func offer(record: Tape) -> void:
 	if record.board.size() < 2:
 		return
 	tape = record
+	if stage.menu:
+		last_match = record
 	export_mode = stage.broadcast.mode
 	result_row.position = Vector2(0, stage.scorecard.size.y + 9)
 	result_row.show()
@@ -173,6 +177,15 @@ func save(path: String) -> void:
 func capture_frame() -> void:
 	if movie and movie.error.is_empty() and movie.frame < movie.total:
 		movie.write(view.get_texture().get_image())
+
+
+func play_last(best: bool) -> void:
+	if not last_match or visible:
+		return
+	from_home = true
+	tape = last_match
+	play(best)
+	exit_button.text = "[Esc] Повторы"
 
 
 func play(best: bool) -> void:
@@ -231,7 +244,10 @@ func close() -> void:
 	hide()
 	stage.hud.show()
 	get_viewport().disable_3d = was_disabled
-	stage.get_tree().paused = false
+	stage.get_tree().paused = from_home
+	if from_home:
+		from_home = false
+		tape = null
 	set_process(false)
 
 

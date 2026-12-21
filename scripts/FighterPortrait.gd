@@ -17,6 +17,12 @@ func _ready() -> void:
 	rim.rotation_degrees = Vector3(-12, 161, 0)
 	rim.light_color = Color("#ffc378")
 	rim.light_energy = 2.
+	if hero:
+		rim.rotation_degrees = Vector3(-28, 143, 0)
+		rim.light_color = Color("#ff9a45")
+		rim.light_energy = 4.2
+		camera.environment.ambient_light_energy = .42
+		camera.environment.ambient_light_color = Color("#dbb69a")
 	viewport.add_child(rim)
 	set_process(hero)
 

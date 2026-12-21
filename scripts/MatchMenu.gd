@@ -29,18 +29,14 @@ var back_action: Button
 var start: Button
 var guide: Label
 var mode_title: Label
-var home: Control
+var home := preload("res://scripts/Underground.gd").new()
 var setup: Control
-var hero := Portrait.new()
 var nameplate: Label
-var stats: Label
 var cards: Array[Dictionary] = []
 var rules: Array[Button] = []
 var format_controls: Array[Button] = []
 var headline := FontVariation.new()
 var compact := FontVariation.new()
-var hotkeys: Array[Button] = []
-var home_focus := 0
 
 
 func build(stage) -> void:
@@ -52,47 +48,9 @@ func build(stage) -> void:
 		font.base_font = ThemeDB.fallback_font
 		font.variation_embolden = 1.15
 	headline.spacing_glyph = 2
-	home = page()
-	mount = home
-	hero.hero = true
-	place(hero, Rect2(388, 0, 712, 680))
-	var strip := Panel.new()
-	strip.add_theme_stylebox_override("panel", box(Color("#09131cf2"), EDGE, 2))
-	place(strip, Rect2(598, 553, 448, 84))
-	strip.mouse_filter = MOUSE_FILTER_IGNORE
-	nameplate = bold("", Rect2(620, 560, 404, 38), 24, MILK)
-	nameplate.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	stats = label("", Rect2(620, 597, 404, 26), 15, MUTED)
-	var actions := [
-		open_setup.bind(false),
-		open_setup.bind(true),
-		open_duel,
-		host.open_garage,
-		host.open_editor,
-		get_tree().quit
-	]
-	for i in actions.size():
-		var y := 309 + i * 49
-		var b := control(
-			["СВОБОДНЫЙ БОЙ", "ТРЕНИРОВКА", "ЛОКАЛЬНЫЙ PvP", "ГАРАЖ", "ЧИПЫ И МОДУЛИ", "ВЫХОД"][i],
-			Rect2(56, y, 366, 46),
-			actions[i]
-		)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 18)
-		b.add_theme_font_override("font", compact)
-		b.mouse_entered.connect(focus_action.bind(i))
-		var key := label(["Пробел", "T", "P", "G", "C", ""][i], Rect2(311, y, 90, 46), 14, MUTED)
-		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		hotkeys.append(b)
-		b.set_meta("key", key)
-	focus_action(0)
-	label(
-		"ВЕРСИЯ   " + ProjectSettings.get_setting("application/config/version"),
-		Rect2(56, 609, 300, 30),
-		13,
-		MUTED
-	)
+	add_child(home)
+	home.build(self, host)
+	nameplate = home.nameplate
 	setup = page()
 	mount = setup
 	mode_title = bold("СВОБОДНЫЙ БОЙ", Rect2(42, 18, 470, 48), 28, MILK)
@@ -150,21 +108,6 @@ func control(value: String, rect: Rect2, callback: Callable) -> Button:
 	btn.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	paint(btn, BASE, TEXT)
 	return btn
-
-
-func focus_action(index: int) -> void:
-	home_focus = wrapi(index, 0, hotkeys.size())
-	for i in hotkeys.size():
-		var active := i == home_focus
-		var btn := hotkeys[i]
-		var key: Label = btn.get_meta("key")
-		var style := box(GOLD if active else BASE, GOLD if active else EDGE, 2)
-		style.content_margin_left = 20
-		for state in ["normal", "hover", "pressed"]:
-			btn.add_theme_stylebox_override(state, style)
-		for state in ["font_color", "font_hover_color", "font_pressed_color"]:
-			btn.add_theme_color_override(state, DARK if active else MILK)
-		key.add_theme_color_override("font_color", DARK if active else MUTED)
 
 
 func build_card(side: int) -> void:
@@ -304,7 +247,7 @@ func open_home() -> void:
 	end_practice()
 	home.show()
 	setup.hide()
-	focus_action(0)
+	home.navigate(home.Page.HOME)
 	enter()
 
 
@@ -330,13 +273,7 @@ func enter() -> void:
 
 func refresh() -> void:
 	if home.visible:
-		var first: Loadout = host.loadouts[0]
-		hero.pose(first.kit, false)
-		nameplate.text = Roster.title(first, 0).to_upper()
-		stats.text = (
-			"%.1f кг    /    %d МГц    /    %s"
-			% [first.kit.total(), first.cpu(), first.display_chip(first.choice)]
-		)
+		home.refresh(host.loadouts[0])
 		return
 	compare.visible = paired
 	practice_action.visible = host.training and not duel
@@ -601,22 +538,12 @@ func handle(key: Key, reverse: bool) -> void:
 		elif key == KEY_ESCAPE:
 			cancel_handoff()
 		return
-	if key == KEY_G:
+	if home.visible:
+		home.handle(key)
+	elif key == KEY_G:
 		host.open_garage()
 	elif key == KEY_C:
 		host.open_editor()
-	elif home.visible:
-		match key:
-			KEY_SPACE:
-				open_setup()
-			KEY_T:
-				open_setup(true)
-			KEY_P:
-				open_duel()
-			KEY_UP, KEY_DOWN:
-				focus_action(home_focus + (1 if key == KEY_DOWN else -1))
-			KEY_ENTER, KEY_KP_ENTER:
-				hotkeys[home_focus].pressed.emit()
 	else:
 		match key:
 			KEY_SPACE, KEY_ENTER, KEY_KP_ENTER:
@@ -647,47 +574,9 @@ func handle(key: Key, reverse: bool) -> void:
 					edit_side(duel.order.find(key - KEY_1))
 
 
-func wordmark(word: String, y: float, px: int, tint: Color) -> void:
-	var width := headline.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	draw_set_transform_matrix(
-		Transform2D(Vector2(388. / width, 0), Vector2(-.18, 1), Vector2(49, y))
-	)
-	draw_string(headline, Vector2.ZERO, word, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tint)
-	draw_set_transform_matrix(Transform2D.IDENTITY)
-
-
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1100, 680), DARK)
-	if home.visible:
-		draw_colored_polygon(
-			PackedVector2Array(
-				[Vector2(661, 0), Vector2(1100, 0), Vector2(1100, 680), Vector2(459, 680)]
-			),
-			Color("#1a2934")
-		)
-		for i in 28:
-			var x := 669. + i * 24.
-			draw_line(Vector2(x, 0), Vector2(x - 202, 680), Color("#223341"), 1)
-		for i in 3:
-			var x := 665. + i * 38.
-			draw_line(
-				Vector2(x, 0), Vector2(x - 202, 680), Color("#b47027") if i == 0 else GOLD, 26, true
-			)
-		draw_arc(Vector2(801, 308), 258, 0, TAU, 100, Color("#4c6069"), 2, true)
-		draw_arc(Vector2(801, 308), 273, -1.45, .75, 72, Color("#ffc062"), 5, true)
-		for i in 72:
-			var d := Vector2.from_angle(i * TAU / 72.)
-			draw_line(
-				Vector2(801, 308) + d * 254,
-				Vector2(801, 308) + d * (241 if i % 6 == 0 else 248),
-				Color("#546b77"),
-				2,
-				true
-			)
-		draw_line(Vector2(56, 72), Vector2(438, 72), GOLD, 4)
-		wordmark("TASTE OF", 160, 87, MILK)
-		wordmark("METAL", 278, 133, GOLD)
-	else:
+	if not home.visible:
 		for i in 2:
 			var x := 40 + i * 548
 			var tint := GOLD if i == 0 else RED
