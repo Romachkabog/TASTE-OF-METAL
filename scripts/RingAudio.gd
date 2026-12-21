@@ -141,7 +141,7 @@ func footsteps(bots: Array, dt: float) -> void:
 				var pitch := clampf(1.30 - foot.mass * 0.055, 0.80, 1.12)
 				play(
 					Cue.STEP,
-					-20.0 + 3.0 * maxf(absf(bot.stride), absf(bot.sidestep)),
+					-17.0 + 3.0 * maxf(absf(bot.stride), absf(bot.sidestep)),
 					pitch * rng.randf_range(0.94, 1.06)
 				)
 				cooldown[i] = 0.19
