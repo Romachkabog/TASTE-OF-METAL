@@ -4,6 +4,10 @@ const Portrait = preload("res://scripts/FighterPortrait.gd")
 const Roster = preload("res://scripts/FreeFight.gd")
 const PAPER := Color("#fff9ed")
 const ORANGE := Color("#de792d")
+const Site = Portrait.Room.Site
+const GYM_PLATE = preload("res://ui/gym.gdshader")
+const VERMILION := Color("#ff503b")
+const CANVAS := Color("#f6e8cd")
 const LEAGUE_PLATE = preload("res://ui/league.gdshader")
 const ICE := Color("#62e6ff")
 const SILVER := Color("#e1f4ff")
@@ -41,7 +45,7 @@ var editor_transition: Tween
 var site_label: Button
 var site_buttons: Array[Button] = []
 var site_plates: Array[ShaderMaterial] = []
-var league := false
+var accent := ORANGE
 var masthead := Control.new()
 var music := AudioStreamPlayer.new()
 var click := AudioStreamPlayer.new()
@@ -186,9 +190,22 @@ func editor_changed(panel: Control) -> void:
 
 
 func apply_site_style() -> void:
-	league = current_site == Portrait.Room.Site.LAB
-	var ink := SILVER if league else PAPER
-	var accent := ICE if league else ORANGE
+	var ink := PAPER
+	var plate := Steel.SURFACE
+	var muted := Color("#bfafa0")
+	accent = ORANGE
+	match current_site:
+		Site.GYM:
+			ink = CANVAS
+			plate = GYM_PLATE
+			accent = VERMILION
+			muted = Color("#d7b6a4")
+		Site.LAB:
+			ink = SILVER
+			plate = LEAGUE_PLATE
+			accent = ICE
+			muted = Color("#9cb7cb")
+	masthead.material.set_shader_parameter("gym", current_site == Site.GYM)
 	site_label.text = Portrait.Room.NAMES[current_site]
 	for i in site_buttons.size():
 		var b := site_buttons[i]
@@ -196,13 +213,13 @@ func apply_site_style() -> void:
 		b.add_theme_color_override("font_hover_color", ink)
 		b.add_theme_color_override("font_pressed_color", ink)
 	for mat in plates + site_plates:
-		mat.shader = LEAGUE_PLATE if league else Steel.SURFACE
+		mat.shader = plate
 	for b in items + site_buttons:
 		b.queue_redraw()
 	for info in [nameplate, stats, guide, description]:
 		info.add_theme_color_override("font_color", ink)
 	heading.add_theme_color_override("font_color", accent)
-	version.add_theme_color_override("font_color", Color("#9cb7cb") if league else Color("#bfafa0"))
+	version.add_theme_color_override("font_color", muted)
 	masthead.queue_redraw()
 
 
@@ -439,10 +456,12 @@ func draw_item(i: int) -> void:
 	steel.set_shader_parameter("pressed", b.button_pressed)
 	var dy := 4 if b.button_pressed else 0
 	var color := Color("#ffa955") if active else Color("#dddcd6")
-	if league:
+	if current_site == Site.LAB:
 		color = Color.WHITE if active else SILVER
+	elif current_site == Site.GYM:
+		color = Color.WHITE if active else CANVAS
 	var pos := Vector2(32, 32 + dy)
-	if not league:
+	if current_site == Site.MILL:
 		for x in [15, 386]:
 			var pin := Vector2(x, 22 + dy)
 			b.draw_circle(pin + Vector2.DOWN, 4, Color("#ffffff26"), true, -1, true)
@@ -467,10 +486,15 @@ func draw_item(i: int) -> void:
 			30, ceili(display.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x) + 12
 		)
 		var key := Rect2(367 - w, 10 + dy, w, 25)
-		if league:
+		var key_ink := ORANGE if active else PAPER
+		if current_site == Site.LAB:
+			key_ink = ICE if active else SILVER
 			key.position.x = 373 - w
 			b.draw_rect(key, Color("#051321d0"))
 			b.draw_rect(key, ICE if active else Color("#60869a"), false, 1.)
+		elif current_site == Site.GYM:
+			key_ink = Color("#220e0a") if active else CANVAS
+			key.position.x = 353. - w * .5
 		else:
 			b.draw_rect(Rect2(key.position + Vector2.DOWN, key.size), Color("#ffffff31"))
 			b.draw_rect(key, Color("#131417dd"))
@@ -481,7 +505,7 @@ func draw_item(i: int) -> void:
 			HORIZONTAL_ALIGNMENT_CENTER,
 			w,
 			14,
-			(ICE if active else SILVER) if league else (ORANGE if active else PAPER)
+			key_ink
 		)
 
 
@@ -508,6 +532,5 @@ func draw_title() -> void:
 	wordmark("TASTE OF", 104, 82, 74)
 	wordmark("METAL", 196, 116, 54)
 	masthead.draw_colored_polygon(
-		PackedVector2Array([Vector2(55, 207), Vector2(401, 207), Vector2(52, 220)]),
-		ICE if league else ORANGE
+		PackedVector2Array([Vector2(55, 207), Vector2(401, 207), Vector2(52, 220)]), accent
 	)

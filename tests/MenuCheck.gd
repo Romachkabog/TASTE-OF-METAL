@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Site = preload("res://scripts/Workshop.gd").Site
 const Menu = preload("res://scripts/MatchMenu.gd")
 const Roster = Menu.Roster
 const Loadout = Roster.Loadout
@@ -68,10 +69,17 @@ func presets() -> void:
 		check(Roster.preset(i).kit.models[0] != 99, "Shared preset")
 
 
-func check_plates(lab: bool) -> void:
+func check_plates(site: int) -> void:
 	var home := menu.home
-	var expected := home.LEAGUE_PLATE if lab else home.Steel.SURFACE
-	check(home.league == lab, "Label style does not match the room")
+	var expected: Shader = [home.Steel.SURFACE, home.GYM_PLATE, home.LEAGUE_PLATE][site]
+	var accent: Color = [home.ORANGE, home.VERMILION, home.ICE][site]
+	check(
+		home.current_site == site and home.accent == accent, "Label style does not match the room"
+	)
+	check(
+		home.masthead.material.get_shader_parameter("gym") == (site == Site.GYM),
+		"Wrong title treatment"
+	)
 	for mat in home.plates + home.site_plates:
 		check(mat.shader == expected, "Menu or workshop plate has the wrong shader")
 
@@ -80,20 +88,20 @@ func navigation() -> void:
 	var home := menu.home
 	check(home.active_count == 7, "Missing main menu action")
 	check(home.current_site == 0, "Factory not selected by default")
-	check_plates(false)
+	check_plates(Site.MILL)
 	var original := home.hero.room
 	press(KEY_LEFT)
 	check(
 		home.current_site == 2 and not is_instance_valid(original),
 		"Workshop did not wrap or unload"
 	)
-	check_plates(true)
+	check_plates(Site.LAB)
 	click(1019, 48)
-	check_plates(false)
+	check_plates(Site.MILL)
 	check(home.current_site == 0, "Mouse workshop switch")
 	press(KEY_RIGHT)
 	check(home.current_site == 1 and home.site_label.text == "ПОДПОЛЬЕ", "Wrong gym name")
-	check_plates(false)
+	check_plates(Site.GYM)
 	var target := home.hero.destination
 	press(KEY_R)
 	check(home.hero.destination != target, "Replay camera not framed")
@@ -257,7 +265,7 @@ func run() -> void:
 	for option in ["motion", "music", "sound"]:
 		check(not menu.home.enabled_option(option), "Menu settings not restored")
 	check(not stage.replay.last_match, "Replays should be session local")
-	check(menu.home.current_site == 1, "Saved workshop lost")
+	check_plates(Site.GYM)
 	press(KEY_LEFT)
 	check(
 		menu.home.current_site == 0 and not menu.home.hero.is_processing(), "Static workshop switch"
@@ -273,13 +281,13 @@ func run() -> void:
 	)
 	press(KEY_ESCAPE)
 	menu.home.change_site(-1)
-	check_plates(true)
+	check_plates(Site.LAB)
 	stage.free()
 	var legacy := ConfigFile.new()
 	legacy.set_value("match", "seconds", 60)
 	legacy.save(path + ".match")
 	await start()
-	check_plates(true)
+	check_plates(Site.LAB)
 	check(Menu.B.ROUND_LENGTHS[stage.length_index] == 60., "Integer duration lost on import")
 	stage.free()
 	for suffix in ["", ".garage", ".match", ".menu"]:
