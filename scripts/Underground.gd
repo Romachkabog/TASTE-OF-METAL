@@ -4,6 +4,9 @@ const Portrait = preload("res://scripts/FighterPortrait.gd")
 const Roster = preload("res://scripts/FreeFight.gd")
 const PAPER := Color("#fff9ed")
 const ORANGE := Color("#de792d")
+const LEAGUE_PLATE = preload("res://ui/league.gdshader")
+const ICE := Color("#62e6ff")
+const SILVER := Color("#e1f4ff")
 enum Page { HOME, FIGHT, REPLAY, SETTINGS, EXIT }
 
 var lobby
@@ -36,6 +39,9 @@ var dissolve := TextureRect.new()
 var transition: Tween
 var editor_transition: Tween
 var site_label: Button
+var site_buttons: Array[Button] = []
+var site_plates: Array[ShaderMaterial] = []
+var league := false
 var masthead := Control.new()
 var music := AudioStreamPlayer.new()
 var click := AudioStreamPlayer.new()
@@ -98,11 +104,10 @@ func build(parent, stage) -> void:
 		b.add_theme_font_override("font", display)
 		b.add_theme_font_size_override("font_size", 17 if i == 1 else 29)
 		var steel := mount_plate(b, 7 + i)
+		site_buttons.append(b)
+		site_plates.append(steel)
 		for state in ["normal", "hover", "pressed"]:
 			b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-		b.add_theme_color_override("font_color", PAPER if i == 1 else ORANGE)
-		b.add_theme_color_override("font_hover_color", PAPER)
-		b.add_theme_color_override("font_pressed_color", PAPER)
 		b.draw.connect(update_site_button.bind(b, steel))
 		if i == 1:
 			site_label = b
@@ -149,6 +154,7 @@ func build(parent, stage) -> void:
 	)
 	visibility_changed.connect(sync_audio)
 	host.replay.visibility_changed.connect(sync_audio)
+	apply_site_style()
 	apply_settings()
 	navigate(Page.HOME)
 
@@ -179,10 +185,31 @@ func editor_changed(panel: Control) -> void:
 	editor_transition.tween_callback(hero.set_process.bind(false))
 
 
+func apply_site_style() -> void:
+	league = current_site == Portrait.Room.Site.LAB
+	var ink := SILVER if league else PAPER
+	var accent := ICE if league else ORANGE
+	site_label.text = Portrait.Room.NAMES[current_site]
+	for i in site_buttons.size():
+		var b := site_buttons[i]
+		b.add_theme_color_override("font_color", ink if b == site_label else accent)
+		b.add_theme_color_override("font_hover_color", ink)
+		b.add_theme_color_override("font_pressed_color", ink)
+	for mat in plates + site_plates:
+		mat.shader = LEAGUE_PLATE if league else Steel.SURFACE
+	for b in items + site_buttons:
+		b.queue_redraw()
+	for info in [nameplate, stats, guide, description]:
+		info.add_theme_color_override("font_color", ink)
+	heading.add_theme_color_override("font_color", accent)
+	version.add_theme_color_override("font_color", Color("#9cb7cb") if league else Color("#bfafa0"))
+	masthead.queue_redraw()
+
+
 func change_site(direction: int) -> void:
 	tick(.78)
 	current_site = wrapi(current_site + direction, 0, Portrait.Room.NAMES.size())
-	site_label.text = Portrait.Room.NAMES[current_site]
+	apply_site_style()
 	if motion and DisplayServer.get_name() != "headless":
 		# Keep a single frame during the dissolve, not two live 3D worlds.
 		if transition:
@@ -412,14 +439,17 @@ func draw_item(i: int) -> void:
 	steel.set_shader_parameter("pressed", b.button_pressed)
 	var dy := 4 if b.button_pressed else 0
 	var color := Color("#ffa955") if active else Color("#dddcd6")
+	if league:
+		color = Color.WHITE if active else SILVER
 	var pos := Vector2(32, 32 + dy)
-	for x in [15, 386]:
-		var pin := Vector2(x, 22 + dy)
-		b.draw_circle(pin + Vector2.DOWN, 4, Color("#ffffff26"), true, -1, true)
-		b.draw_circle(pin, 4, Color("#151416"), true, -1, true)
-		b.draw_circle(pin, 3, Color("#565455"), true, -1, true)
-		b.draw_arc(pin, 2.4, 3.4, 5.9, 10, Color("#888680"), 1, true)
-		b.draw_line(pin - Vector2(2, 1), pin + Vector2(2, 1), Color("#151619"), 1.4, true)
+	if not league:
+		for x in [15, 386]:
+			var pin := Vector2(x, 22 + dy)
+			b.draw_circle(pin + Vector2.DOWN, 4, Color("#ffffff26"), true, -1, true)
+			b.draw_circle(pin, 4, Color("#151416"), true, -1, true)
+			b.draw_circle(pin, 3, Color("#565455"), true, -1, true)
+			b.draw_arc(pin, 2.4, 3.4, 5.9, 10, Color("#888680"), 1, true)
+			b.draw_line(pin - Vector2(2, 1), pin + Vector2(2, 1), Color("#151619"), 1.4, true)
 	var shadow := Color("#090807")
 	b.draw_string(
 		italic,
@@ -437,8 +467,13 @@ func draw_item(i: int) -> void:
 			30, ceili(display.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x) + 12
 		)
 		var key := Rect2(367 - w, 10 + dy, w, 25)
-		b.draw_rect(Rect2(key.position + Vector2.DOWN, key.size), Color("#ffffff31"))
-		b.draw_rect(key, Color("#131417dd"))
+		if league:
+			key.position.x = 373 - w
+			b.draw_rect(key, Color("#051321d0"))
+			b.draw_rect(key, ICE if active else Color("#60869a"), false, 1.)
+		else:
+			b.draw_rect(Rect2(key.position + Vector2.DOWN, key.size), Color("#ffffff31"))
+			b.draw_rect(key, Color("#131417dd"))
 		b.draw_string(
 			display,
 			Vector2(key.position.x, 28 + dy),
@@ -446,7 +481,7 @@ func draw_item(i: int) -> void:
 			HORIZONTAL_ALIGNMENT_CENTER,
 			w,
 			14,
-			ORANGE if active else PAPER
+			(ICE if active else SILVER) if league else (ORANGE if active else PAPER)
 		)
 
 
@@ -473,5 +508,6 @@ func draw_title() -> void:
 	wordmark("TASTE OF", 104, 82, 74)
 	wordmark("METAL", 196, 116, 54)
 	masthead.draw_colored_polygon(
-		PackedVector2Array([Vector2(55, 207), Vector2(401, 207), Vector2(52, 220)]), ORANGE
+		PackedVector2Array([Vector2(55, 207), Vector2(401, 207), Vector2(52, 220)]),
+		ICE if league else ORANGE
 	)

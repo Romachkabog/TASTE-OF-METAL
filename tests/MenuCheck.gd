@@ -68,20 +68,32 @@ func presets() -> void:
 		check(Roster.preset(i).kit.models[0] != 99, "Shared preset")
 
 
+func check_plates(lab: bool) -> void:
+	var home := menu.home
+	var expected := home.LEAGUE_PLATE if lab else home.Steel.SURFACE
+	check(home.league == lab, "Label style does not match the room")
+	for mat in home.plates + home.site_plates:
+		check(mat.shader == expected, "Menu or workshop plate has the wrong shader")
+
+
 func navigation() -> void:
 	var home := menu.home
 	check(home.active_count == 7, "Missing main menu action")
 	check(home.current_site == 0, "Factory not selected by default")
+	check_plates(false)
 	var original := home.hero.room
 	press(KEY_LEFT)
 	check(
 		home.current_site == 2 and not is_instance_valid(original),
 		"Workshop did not wrap or unload"
 	)
+	check_plates(true)
 	click(1019, 48)
+	check_plates(false)
 	check(home.current_site == 0, "Mouse workshop switch")
 	press(KEY_RIGHT)
 	check(home.current_site == 1 and home.site_label.text == "ПОДПОЛЬЕ", "Wrong gym name")
+	check_plates(false)
 	var target := home.hero.destination
 	press(KEY_R)
 	check(home.hero.destination != target, "Replay camera not framed")
@@ -259,11 +271,15 @@ func run() -> void:
 		stage.rounds == 1 and menu.rules[1].text == "10 с" and not stage.dock.visible,
 		"Format not saved"
 	)
+	press(KEY_ESCAPE)
+	menu.home.change_site(-1)
+	check_plates(true)
 	stage.free()
 	var legacy := ConfigFile.new()
 	legacy.set_value("match", "seconds", 60)
 	legacy.save(path + ".match")
 	await start()
+	check_plates(true)
 	check(Menu.B.ROUND_LENGTHS[stage.length_index] == 60., "Integer duration lost on import")
 	stage.free()
 	for suffix in ["", ".garage", ".match", ".menu"]:
