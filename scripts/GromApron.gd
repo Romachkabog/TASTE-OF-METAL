@@ -7,6 +7,7 @@ const MAX_OPEN := 1.48
 const PROFILE := [Vector2(0., .126), Vector2(.125, .14), Vector2(.24, .151),
 		Vector2(.37, .14), Vector2(.49, .143)]
 const BARON_PROFILE := PROFILE + [Vector2(.49, .18)]
+var segment := B.SEGMENT
 var baron_leg := [false, false]
 
 
@@ -22,6 +23,8 @@ func step(left: Node3D, right: Node3D, dt: float, gravity: Vector3) -> void:
 		if not thigh or not thigh.visible:
 			continue
 		var leg := inverse * thigh.transform
+		# Profile coordinates are in the original 49 cm mesh space.
+		leg.basis.y *= segment / B.SEGMENT
 		var hip := leg.origin + leg.basis.y * (B.SEGMENT * .5)
 		var socket := Vector3(0., 0., -B.HIP_SPAN if thigh == left else B.HIP_SPAN)
 		if hip.distance_to(socket) < .105:

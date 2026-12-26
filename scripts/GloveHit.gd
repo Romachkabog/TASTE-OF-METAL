@@ -65,7 +65,7 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 			):
 				continue
 		elif knee:
-			if striker.to_local(state.get_contact_local_position(i)).y > -Rig.B.SEGMENT * .26:
+			if striker.to_local(state.get_contact_local_position(i)).y > -attacker.leg_segment * .26:
 				continue
 		elif not lariat and not head_attack and not kick:
 			var owner_id := striker.shape_find_owner(state.get_contact_local_shape(i))

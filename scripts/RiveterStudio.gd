@@ -3,6 +3,8 @@ extends "res://scripts/KitPreview.gd"
 # A posing stand only. Combat continues to use ActiveRig and the installed chip.
 var guard := true
 var heavy := false
+var hip_lift := 0.
+var leg_segment := B.SEGMENT
 var lightweight := false
 var span := .319
 var height := 1.02
@@ -58,6 +60,8 @@ func reset_camera() -> void:
 
 func display(build_kit: Kit, red: bool) -> void:
 	heavy = build_kit.weight_class(Kit.CORE) == 2
+	hip_lift = build_kit.hip_lift()
+	leg_segment = build_kit.leg_segment()
 	lightweight = build_kit.weight_class(Kit.CORE) == 0
 	span = build_kit.shoulder_span() if heavy or lightweight else .319
 	has_crest = build_kit.models[Kit.HEAD] == 1
@@ -78,7 +82,7 @@ func pose() -> void:
 		view()
 		return
 	var lowered := not guard
-	var hip := Vector3(0, 1.085 if lowered else 1.016, 0)
+	var hip := Vector3(0, (1.085 if lowered else 1.016) + hip_lift, 0)
 	var chest := Transform3D(Basis(Vector3.UP, -.21) * Basis(Vector3.BACK, -.135), hip + Vector3(.02, .39 * rise, 0))
 	model.get_node("Pelvis").transform = Transform3D(Basis(Vector3.UP, -.16), hip)
 	model.get_node("Torso").transform = chest
@@ -111,7 +115,7 @@ func pose() -> void:
 		if heavy:
 			ankle = Vector3(-.018 * side, B.ANKLE_Y, side * .255) if lowered else Vector3(-.21 * side, B.ANKLE_Y, side * .251)
 		var axis := ankle - joint
-		var offset := sqrt(B.SEGMENT * B.SEGMENT - axis.length_squared() * .25)
+		var offset := sqrt(leg_segment * leg_segment - axis.length_squared() * .25)
 		var bend := Vector3(1, 0, (.040 if slim else .38) * side).slide(axis.normalized()).normalized()
 		if lowered:
 			bend = Vector3(1., 0., .20 * side).slide(axis.normalized()).normalized()
@@ -129,8 +133,8 @@ func pose() -> void:
 
 func view() -> void:
 	turntable.rotation.y = yaw - PI / 2
-	var focus := Vector3(0, height + (rise - 1.) * .45, 0)
-	camera.position = focus + Vector3(0, .13, 4.69 * (1. + (rise - 1.) * .35) / zoom)
+	var focus := Vector3(0, height + (framing_rise - 1.) * .45, 0)
+	camera.position = focus + Vector3(0, .13, 4.69 * (1. + (framing_rise - 1.) * .35) / zoom)
 	camera.look_at(focus)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 

@@ -96,7 +96,7 @@ func fly(weight: float, start: Transform3D, goal: Transform3D) -> void:
 func view() -> void:
 	super()
 	if overview and inspect == -1:
-		var focus := Vector3(0, 1.03 + (rise - 1.) * .45, 0)
+		var focus := Vector3(0, 1.03 + (framing_rise - 1.) * .45, 0)
 		camera.position = focus + Vector3(0, .47, 4.52 / zoom)
 		camera.look_at(focus)
 	if inspect >= 0 and bounds.has(inspect):

@@ -13,6 +13,7 @@ var yaw := -0.46
 var zoom := 1.0
 var selected := 0
 var rise := 1.
+var framing_rise := 1.
 const Room = preload("res://scripts/Workshop.gd")
 var room: Room
 var smooth_view := true
@@ -77,6 +78,7 @@ func location(index: int) -> void:
 
 func build(kit: Kit, red: bool, index: int) -> void:
 	rise = kit.core_scale().y
+	framing_rise = rise + kit.hip_lift() / Kit.HEAD_RISE
 	for child in model.get_children():
 		child.free()
 	# Reuse the fight geometry, then discard the temporary physics rig.
@@ -135,7 +137,7 @@ func view() -> void:
 	turntable.rotation.y = yaw - PI / 2
 	var focus: float = [1.86, 1.44, 1.39, 1.39, 1.04, 1.04, 0.54, 0.54, 0.16, 0.16][selected]
 	var h := lerpf(1.05, focus, (zoom - 1.0) / .85)
-	var target := Vector3(0, h + (rise - 1.) * .45, 0)
+	var target := Vector3(0, h + (framing_rise - 1.) * .45, 0)
 	var eye := Vector3(0, .47, 4.52 / zoom)
 	if selected in [Kit.FIST_L, Kit.FIST_R]:
 		var fist := (

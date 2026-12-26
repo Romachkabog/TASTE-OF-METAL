@@ -156,13 +156,15 @@ func run() -> void:
 	ring = load("res://scenes/Sparring.tscn").instantiate()
 	ring.save_path = "user://punch_%d.json" % Time.get_ticks_usec()
 	root.add_child(ring)
+	# Keep the original three-kit totals and run the league heavyweight separately.
+	var profiles := [5] if "grom" in OS.get_cmdline_user_args() else [0, 2, 4]
 	for kind in [Punch.STRAIGHT, Punch.HOOK, Punch.UPPERCUT, Punch.OVERHAND]:
 		total = 0.
 		direct = 0.
 		landed = 0
 		damage = 0
-		var shots := 24 if kind == Punch.STRAIGHT else 12
-		for profile in [0, 2, 4]:
+		var shots := profiles.size() * (8 if kind == Punch.STRAIGHT else 4)
+		for profile in profiles:
 			for distance in [.94, 1.02]:
 				for hand in ["R", "L"]:
 					await strike(profile, distance, hand, kind)

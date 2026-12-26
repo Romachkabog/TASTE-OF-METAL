@@ -181,7 +181,7 @@ func run() -> void:
 	ring = load("res://scenes/Sparring.tscn").instantiate()
 	ring.save_path = "user://charge_check_%d.json" % OS.get_process_id()
 	root.add_child(ring)
-	for profile in [0, 2, 4]:
+	for profile in [0, 2, 4, 5]:
 		await exercise(profile, Action.RUSH, Punch.RUSH, 1.55)
 		await exercise(profile, Action.RETREAT, Punch.RETREAT, .88)
 		await exercise(profile, Action.HEADBUTT, Punch.HEADBUTT, .8)

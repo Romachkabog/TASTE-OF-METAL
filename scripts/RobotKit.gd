@@ -207,12 +207,24 @@ func fist_width(right: int) -> float:
 	return 0.131 + 0.009 * kg(FIST_L + right)
 
 
-# Heavy cores raise the whole shoulder and neck assembly. Keep limb lengths
-# and sole height fixed so mixed kits still use the same footwork and reach.
+# Grom moves 10 cm of its height below the belt. The core sets both leg
+# lengths, even with unmatched armour, so the two soles share a floor.
+const GROM_LIFT := .10
+const HEAD_RISE := .838
 const HEAVY_CORE := Vector3(1.23, 1.26, 1.14)
 
 
+func hip_lift() -> float:
+	return GROM_LIFT if models[CORE] == 5 else 0.
+
+
+func leg_segment() -> float:
+	return B.SEGMENT + hip_lift() * .5
+
+
 func core_scale() -> Vector3:
+	if models[CORE] == 5:
+		return Vector3(HEAVY_CORE.x, HEAVY_CORE.y - GROM_LIFT / HEAD_RISE, HEAVY_CORE.z)
 	if weight_class(CORE) == 0:
 		return Vector3(1., .93, 1.)
 	return HEAVY_CORE if weight_class(CORE) == 2 else Vector3.ONE

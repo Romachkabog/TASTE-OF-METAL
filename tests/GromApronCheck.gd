@@ -45,7 +45,7 @@ func inspect(skirt: Skirt, left: Node3D, right: Node3D) -> void:
 			check(inner > outer, "%s intersects %s by %.2f mm" % [panel.name, thigh.name, 1000. * (outer - inner)])
 
 
-func exercise(stand: Studio) -> void:
+func exercise(stand: Studio, kit_segment: float) -> void:
 	vertices.clear()
 	var pelvis := stand.model.get_node("Pelvis") as Node3D
 	var skirt := pelvis.get_node("Skirt") as Skirt
@@ -66,7 +66,7 @@ func exercise(stand: Studio) -> void:
 			var pitch := lerpf(-.85, 1.25, frame / 60.) if thigh == left else lerpf(1.25, -.85, frame / 60.)
 			var basis := Basis(Vector3.BACK, pitch) * Basis(Vector3.RIGHT, -sign_z * .36 * sin(frame * .1))
 			var hip := Vector3(0., 0., sign_z * B.HIP_SPAN)
-			thigh.transform = pelvis.transform * Transform3D(basis, hip - basis.y * B.SEGMENT * .5)
+			thigh.transform = pelvis.transform * Transform3D(basis, hip - basis.y * kit_segment * .5)
 		skirt.step(left, right, dt, gravity)
 		inspect(skirt, left, right)
 	var raised := skirt.angles[0]
@@ -87,7 +87,7 @@ func run() -> void:
 		kit.models[RobotKit.LEG_L] = id
 		stand.display(kit, false)
 		print("Testing leg ", id)
-		exercise(stand)
+		exercise(stand, kit.leg_segment())
 	print("Checked both guards in 63 poses per kit. Minimum gap %.2f mm" % (smallest_gap * 1000.))
 	stand.free()
 	quit(1 if failed else 0)

@@ -108,7 +108,7 @@ func run() -> void:
 	for side in ["R", "L"]:
 		await approach(side, true)
 		await approach(side, false)
-	for profile in [0, 2, 4]:
+	for profile in [0, 2, 4, 5]:
 		for side in ["R", "L"]:
 			await recover(profile, side)
 	quit(1 if failed else 0)

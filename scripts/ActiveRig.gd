@@ -17,6 +17,8 @@ var unbalanced_air: bool:
 		)
 const Footwork = preload("res://scripts/Footwork.gd")
 var shell: Shell
+var leg_segment := B.SEGMENT
+var hip_height := B.HIP_HEIGHT
 
 const FLOOR_LAYER := 1
 const GOLD_LAYER := 2
@@ -564,20 +566,20 @@ func build_side(side: String, sign_z: float) -> void:
 		foot_mass = kit.kg(Kit.FOOT_L + r)
 		depth = kit.leg_width(r)
 	var hip := pelvis.position + Vector3(0, 0, sign_z * (B.HIP_SPAN if kit else 0.23))
-	var knee := hip + down(targets["Thigh" + side], B.SEGMENT)
-	var ankle := knee + down(targets["Shin" + side], B.SEGMENT)
+	var knee := hip + down(targets["Thigh" + side], leg_segment)
+	var ankle := knee + down(targets["Shin" + side], leg_segment)
 	var thigh := body(
-		"Thigh" + side, leg_mass * 0.44, (hip + knee) / 2, Vector3(depth, B.SEGMENT, depth)
+		"Thigh" + side, leg_mass * 0.44, (hip + knee) / 2, Vector3(depth, leg_segment, depth)
 	)
 	var shin := body(
-		"Shin" + side, leg_mass * 0.32, (knee + ankle) / 2, Vector3(depth * 0.8, B.SEGMENT, depth)
+		"Shin" + side, leg_mass * 0.32, (knee + ankle) / 2, Vector3(depth * 0.8, leg_segment, depth)
 	)
 	if kit:
 		var knee_guard := CollisionShape3D.new()
 		knee_guard.name = "Knee"
 		knee_guard.shape = SphereShape3D.new()
 		knee_guard.shape.radius = depth * .54
-		knee_guard.position.y = -B.SEGMENT * .49
+		knee_guard.position.y = -leg_segment * .49
 		thigh.add_child(knee_guard)
 	var foot := body(
 		"Foot" + side,
@@ -633,6 +635,8 @@ func reset(
 	if not shell or dueling != (shell is FighterShell):
 		shell = FighterShell.new(opponent) if dueling else Shell.new(opponent)
 	shell.kit = kit
+	leg_segment = kit.leg_segment() if kit else B.SEGMENT
+	hip_height = B.HIP_HEIGHT + (kit.hip_lift() if kit else 0.)
 	step_rate = kit.pace() if kit else 1.0
 	airborne = 0.0
 	yielding = false
@@ -741,7 +745,7 @@ func reset(
 	pose_weight = 0.
 	aim(0)
 	var rise := kit.core_scale().y if kit else 1.
-	var hip := Vector3(B.HIP_X, B.HIP_HEIGHT + B.ANKLE_Y, 0)
+	var hip := Vector3(B.HIP_X, hip_height + B.ANKLE_Y, 0)
 	var lower := kit.kg(Kit.CORE) * 0.40 if kit else B.PELVIS_MASS
 	var upper := kit.kg(Kit.CORE) - lower if kit else B.TORSO_MASS
 	pelvis = body("Pelvis", lower, hip, Vector3(.289, .2, .409) if kit else Vector3(.38, .2, .62))
@@ -751,7 +755,7 @@ func reset(
 	var head := body(
 		"Head",
 		kit.kg(Kit.HEAD) if kit else B.HEAD_MASS,
-		hip + Vector3(.034, .838 * rise, 0) if kit else hip + Vector3.UP * .86,
+		hip + Vector3(.034, Kit.HEAD_RISE * rise, 0) if kit else hip + Vector3.UP * .86,
 		Vector3(.291, .28, .296) * kit.head_scale() if kit else Vector3(.4, .32, .44)
 	)
 	if kit:
@@ -1432,6 +1436,11 @@ func box_arm(side: String, reach: float) -> void:
 	var span := kit.shoulder_span()
 	var fist := kit.fist_width(int(right))
 	var base := boxing.arm(false, span, fist).lerp(boxing.arm(true, span, fist), weight)
+	# The shorter chest raises the shoulder relative to the resting fists.
+	# Bring the gloves in slightly so they can pass in close quarters.
+	var raised := leg_segment > B.SEGMENT
+	if raised:
+		base.z += .015
 	base.z *= sign_z
 	var upper := base.x
 	var lower := base.y
@@ -1466,6 +1475,8 @@ func box_arm(side: String, reach: float) -> void:
 		var guard := smoothstep(0., 1., entry_guard)
 		upper = lerpf(upper, pose.x, guard)
 		lower = lerpf(lower, pose.y, guard)
+		if raised and running:
+			pose.z += .01
 		yaw = lerpf(yaw, sign_z * pose.z, guard)
 	elif kicking and technique == Punch.KNEE:
 		upper = -.32 if right else .23
@@ -1495,7 +1506,8 @@ func box_arm(side: String, reach: float) -> void:
 			aim_yaw += sign_z * maxf(0., kit.fist_width(int(right)) - .167) * 3.5
 		if technique == Punch.HOOK:
 			# A wide glove needs an earlier turn inside the outside shoulder.
-			aim_yaw += sign_z * maxf(0., kit.fist_width(int(right)) - .167) * 7.5
+			# The raised shoulder needs less inward correction on the sweep.
+			aim_yaw += sign_z * maxf(0., fist - .167) * (1.5 if raised else 7.5)
 		var pose := Punch.pose(
 			technique,
 			lead,
@@ -1682,7 +1694,12 @@ func aim(reach: float) -> void:
 			gesture.arm(self, side)
 		if phase == Phase.RISING:
 			var brace := tuck if kit else tuck * smoothstep(0, 0.42, phase_time)
-			if rolling:
+			if rolling and on_back and side == brace_side and leg_segment > B.SEGMENT:
+				# The longer leg can plant before the hand. Reach behind the belt
+				# during the roll so the palm can take weight first.
+				targets["Arm" + side] = -.90
+				targets["Fore" + side] = -.55
+			elif rolling:
 				# Bring the lower elbow to the ribs and reach across with the other.
 				targets["Arm" + side] = .30 if side == brace_side else .91
 				targets["Fore" + side] = 1.53 if side == brace_side else 2.14
@@ -1713,7 +1730,7 @@ func aim(reach: float) -> void:
 		)
 		var x := stance + advance if front else -stance
 		var height := (
-			B.HIP_HEIGHT
+			hip_height
 			- (0.34 if low_target else 0.26) * tuck
 			- (B.LIFT * sin(PI * progress) if front else 0.0)
 		)
@@ -1732,7 +1749,7 @@ func aim(reach: float) -> void:
 			# Let gravity lower the chassis first. The support leg must not tuck up to a
 			# future hip position faster than the chassis can actually descend.
 			var clearance := pelvis.position.y - B.ANKLE_Y
-			height = maxf(height, minf(B.HIP_HEIGHT + 0.039, clearance - 0.045))
+			height = maxf(height, minf(hip_height + 0.039, clearance - 0.045))
 		sway[side] = 0.0
 		if kit and phase == Phase.RISING and standing_up > 1.65 and mobile():
 			# Recover a split stance one boot at a time. Never lift both.
@@ -1815,7 +1832,7 @@ func aim(reach: float) -> void:
 					height -= .105 * release
 					x -= (.15 if front else .04) * release
 				else:
-					height = lerpf(height, B.SEGMENT * 2., release)
+					height = lerpf(height, leg_segment * 2., release)
 					x = lerpf(x, B.HIP_X, release)
 					lateral *= 1. - release
 			sway[side] = -atan2(lateral, height)
@@ -1825,7 +1842,7 @@ func aim(reach: float) -> void:
 			var weight := hop.blend if upright() else smoothstep(.08, .72, brace_time)
 			if working("Leg" + side):
 				x = lerpf(x, 0., weight)
-				height = lerpf(height, B.HIP_HEIGHT - .26 * tuck - hop.bend, weight)
+				height = lerpf(height, hip_height - .26 * tuck - hop.bend, weight)
 				var lateral: float = -support_side() * (B.HIP_SPAN - .025)
 				sway[side] = lerpf(sway[side], -atan2(lateral, height), weight)
 				height = Vector2(lateral * weight, height).length()
@@ -1854,7 +1871,7 @@ func aim(reach: float) -> void:
 			)
 		)
 		# Solve the two equal-length leg links for the desired ankle.
-		var bend := acos(clampf(Vector2(dx, height).length() / (2 * B.SEGMENT), 0, 1))
+		var bend := acos(clampf(Vector2(dx, height).length() / (2 * leg_segment), 0, 1))
 		targets["Thigh" + side] = atan2(dx, height) + bend
 		targets["Shin" + side] = atan2(dx, height) - bend
 		targets["Foot" + side] = 0.0

@@ -168,14 +168,14 @@ func view() -> void:
 	turntable.rotation.y = yaw - PI / 2
 	if hero:
 		var lift := gesture.weight if playing >= Move.COUNT or playing == Move.SALUTE else 0.
-		var target := Vector3(shot.x, shot.y + lift * .24 + (rise - 1.) * .52, 0)
+		var target := Vector3(shot.x, shot.y + lift * .24 + (framing_rise - 1.) * .52, 0)
 		camera.position = (
 			target + Vector3(pan, clampf((shot.z - 3.85) * .41, -.14, .42), shot.z + lift * .45)
 		)
 		camera.look_at(target)
 		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		return
-	var height := 1.54 + (rise - 1.) * .55
+	var height := 1.54 + (framing_rise - 1.) * .55
 	var target := Vector3(0, height, 0)
 	camera.position = target + Vector3(0, .04, 2.55)
 	camera.look_at(target)

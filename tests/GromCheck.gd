@@ -26,6 +26,9 @@ func section(link: Node3D, y: float) -> Vector2:
 
 
 func check_outline(model: Node3D) -> void:
+	var helmet := model.get_node("Head") as Node3D
+	check(section(helmet, .044).y > .30, "Missing temple armour")
+	check(section(helmet, -.085).y > .33, "Missing cheek plates")
 	var chest := section(model.get_node("Torso"), .12)
 	var waist := section(model.get_node("Torso"), -.245)
 	check(waist.y > .27 and chest.y > 2. * waist.y, "Lost torso taper")
@@ -74,12 +77,20 @@ func run() -> void:
 	ring.loadouts[0] = stock
 	ring.start_bout(44)
 	var rig = ring.rig
+	check(is_equal_approx(rig.pelvis.position.y, 1.13), "Wrong belt height")
 	check(rig.has_node("Torso/Torso_Lens") and rig.has_node("Head/Arc1"), "Missing lights")
 	check(rig.has_node("Head/Head_Lens") and rig.has_node("Head/Head_Iris"), "Missing optics")
 	for side in ["L", "R"]:
 		for part in ["Arm", "Fore", "Thigh", "Shin", "Foot"]:
 			var key: String = part + side
 			check(rig.has_node(key + "/" + key + "_Argent"), "Missing " + key)
+		for segment in ["Thigh", "Shin"]:
+			var key: String = segment + side
+			var link := rig.get_node(key) as RigidBody3D
+			var box := link.get_child(0) as CollisionShape3D
+			check(is_equal_approx(box.shape.size.y, .54), "Wrong collision length on " + key)
+			var mesh := link.get_node(key + "_Argent") as MeshInstance3D
+			check(is_equal_approx(mesh.scale.y * .49, .54), "Wrong mesh length on " + key)
 		for piece in rig.get_node("Foot" + side).get_children():
 			if piece is MeshInstance3D:
 				check(piece.get_aabb().position.y >= -.0601, "Boot below sole")

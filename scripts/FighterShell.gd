@@ -40,6 +40,7 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 		Grom.fit(torso, "Torso", Kit.CORE, kit.core_scale())
 		Grom.fit(pelvis, "Pelvis", Kit.CORE)
 		var apron := pelvis.get_node("Skirt") as Grom.Apron
+		apron.segment = kit.leg_segment()
 		for side in 2:
 			apron.baron_leg[side] = kit.uses_baron(Kit.LEG_L + side)
 	if kit.models[Kit.HEAD] == 0:
@@ -141,38 +142,32 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.LEG_L + right
+	var suffix := "R" if right else "L"
 	if kit.models[slot] == 0:
-		var suffix := "R" if right else "L"
 		Klepka.fit(thigh, "Thigh" + suffix, slot)
 		Klepka.fit(shin, "Shin" + suffix, slot)
-		build_boot(foot, side, right)
-		return
-	if kit.uses_baron(slot):
-		var suffix := "R" if right else "L"
+	elif kit.uses_baron(slot):
 		Baron.fit(thigh, "Thigh" + suffix, slot, width / .188)
 		Baron.fit(shin, "Shin" + suffix, slot, width / .188)
-		build_boot(foot, side, right)
-		return
-	if kit.uses_phantom(slot):
-		var suffix := "R" if right else "L"
+	elif kit.uses_phantom(slot):
 		Phantom.fit(thigh, "Thigh" + suffix, slot)
 		Phantom.fit(shin, "Shin" + suffix, slot)
-		build_boot(foot, side, right)
-		return
-	if kit.models[slot] == 1:
-		var suffix := "R" if right else "L"
+	elif kit.models[slot] == 1:
 		Igla.fit(thigh, "Thigh" + suffix, slot)
 		Igla.fit(shin, "Shin" + suffix, slot)
-		build_boot(foot, side, right)
-		return
-	if kit.uses_riveter(slot):
+	elif kit.uses_riveter(slot):
 		Body.fit(thigh, "Thigh", slot, right == 0)
 		Body.fit(shin, "Shin", slot, right == 0)
-		build_boot(foot, side, right)
-		return
-	var suffix := "R" if right else "L"
-	Grom.fit(thigh, "Thigh" + suffix, slot)
-	Grom.fit(shin, "Shin" + suffix, slot)
+	else:
+		Grom.fit(thigh, "Thigh" + suffix, slot)
+		Grom.fit(shin, "Shin" + suffix, slot)
+	# Scale only the visible links. The rig builds matching collision boxes.
+	var stretch := kit.leg_segment() / B.SEGMENT
+	if stretch != 1.:
+		for link: Node3D in [thigh, shin]:
+			for mesh in link.get_children():
+				if mesh is MeshInstance3D:
+					mesh.scale.y *= stretch
 	build_boot(foot, side, right)
 
 
