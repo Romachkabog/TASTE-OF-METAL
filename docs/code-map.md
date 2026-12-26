@@ -1,0 +1,23 @@
+# Карта кода Taste Of Metal
+
+Вход — `project.godot` → `scenes/Main.tscn` → экземпляр `scenes/Sparring.tscn` с `with_menu = true`. Большинство экранов создаётся из кода. Имена в таблице относятся к `scripts/*.gd`, проверки к `tests/*Check.gd` (в таблице без суффикса Check).
+
+| Задача | Где искать | Проверки |
+|---|---|---|
+| Матч | Sparring наследует ContactStand и через него PhysicsStand. Начни с _ready, prepare, start_bout, _physics_process, resolve_impacts, advance_round, reveal_result. Referee управляет фазами и счётом | Match, Bell, Sparring |
+| Меню и фон | MatchMenu, Underground.change_site, FighterPortrait, Workshop.build. Тема через SteelUI.select_site, TacticsPanel, GarageStyle и ui/workshop.gdshaderinc | Menu, Steel, Hud |
+| Гараж и детали | Garage.pick_slot / pick_model, KitPreview, RobotKit (слоты, масса, pace), FighterShell и базовый BoxerShell (внешность), WearView | Garage, GarageMenu, Fist, Wear |
+| Физика | ActiveRig — тела, приводы, опора, удар и восстановление. Footwork, MotionClips, PunchMotion, SingleSupport, RingMovement. Коэффициенты в BalanceConfig | Footwork, Motion, Fall, Evasion, SingleSupport |
+| Контакты | GloveHit, CollisionDamage, RingPhysics, DockArena, Sparring.resolve_crashes | Impact, Collision, Ring |
+| Решение ИИ | ChipProgram задаёт правила, ChipScheduler планирует опрос, BoxerAI исполняет действия через ActiveRig. FightMemory, OpponentRead, ComboRun, DecisionLog | ChipCore, Tactics, Adaptation, Combo |
+| Редактор | ChipEditor, CoachPanel, ChipWorkbench, ComboPanel, StancePanel, ModulePanel. Данные в ChipLoadout, ChipLibrary, ModuleRack, BoxingStance | ChipMenu, Coach, Modules, Stance |
+| Режимы и ремонт | FreeFight.PRESETS, LocalDuel, PassScreen, Practice, MechanicPanel. CornerWalk, CornerPlan, CornerPanel, ServiceBreak | LocalDuel, Practice, CornerWalk, Service |
+| Представление | ShowMove, ShowPanel, FightCamera, RingAudio. Удары и шаги — audio/ring/*.wav | Show, Camera, Movie |
+| Итоги | RoundStats, ScoreCard, MatchReview. MatchTape записывает позы и события, ReplayView их показывает, ReplayPanel управляет просмотром, MovieExport пишет видео | Review, Replay, Movie |
+
+## Где легко сломать совместимость
+
+- Сохранения начинаются с ChipLoadout.FILE. При изменении слотов проверь старый профиль, библиотеку, запас чипов и локальный PvP. Позиция в алфавитном списке отличается от ID действия.
+- Для новой детали проверь гараж, меню, физическое тело, отрыв и повтор. У MatchTape фиксированы список частей и зоны урона. Вторая голова потребует отдельного изменения формата.
+- Цвета бойцов и тревоги должны читаться во всех мастерских. Проверяй также выпадающие окна и возврат после смены фона.
+- Для звука боя сохраняй моно PCM WAV 16 бит, 22050 Гц. Проверяй микс в бою и экспорт. Вариации звуков не должны менять случайность боя.
