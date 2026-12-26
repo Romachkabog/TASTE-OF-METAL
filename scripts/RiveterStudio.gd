@@ -3,6 +3,7 @@ extends "res://scripts/KitPreview.gd"
 # A posing stand only. Combat continues to use ActiveRig and the installed chip.
 var guard := true
 var baron := false
+var klepka := false
 var span := .319
 var height := 1.02
 var key := DirectionalLight3D.new()
@@ -50,11 +51,12 @@ func default_yaw() -> float:
 
 func display(build_kit: Kit, red: bool) -> void:
 	baron = build_kit.uses_baron(Kit.CORE)
-	span = build_kit.shoulder_span() if baron else .319
+	klepka = build_kit.models[Kit.CORE] == 0
+	span = build_kit.shoulder_span() if baron or klepka else .319
 	yaw = default_yaw()
 	zoom = 1.
 	height = 1.02
-	guard = not baron
+	guard = not (baron or klepka)
 	original.clear()
 	build(build_kit, red, -2)
 	for link in model.get_children():
@@ -65,11 +67,11 @@ func display(build_kit: Kit, red: bool) -> void:
 func pose() -> void:
 	for link in model.get_children():
 		link.transform = original[link.name]
-	if not guard and not baron:
+	if not guard and not (baron or klepka):
 		Skirt.preview(model)
 		view()
 		return
-	var lowered := baron and not guard
+	var lowered := not guard
 	var hip := Vector3(0, 1.085 if lowered else 1.016, 0)
 	var chest := Transform3D(Basis(Vector3.UP, -.21) * Basis(Vector3.BACK, -.135), hip + Vector3(.02, .39 * rise, 0))
 	model.get_node("Pelvis").transform = Transform3D(Basis(Vector3.UP, -.16), hip)
@@ -82,27 +84,29 @@ func pose() -> void:
 		model.get_node("Pelvis").transform = Transform3D(Basis.IDENTITY, hip)
 		model.get_node("Torso").transform = chest
 		model.get_node("Head").transform = Transform3D(Basis.IDENTITY, chest * Vector3(.034, .448 * rise, 0))
-	var phantom := model.has_node("Pelvis/Skirt")
+	var slim := model.has_node("Pelvis/Skirt") or klepka
 	for suffix in ["R", "L"]:
 		var right: bool = suffix == "R"
 		var side := 1. if right else -1.
 		var shoulder := chest * Vector3(0, .18 * rise, side * span)
 		var upper := Basis(Vector3.RIGHT, -.19 * side) * Basis(Vector3.BACK, .66 if right else .38)
 		if lowered:
-			upper = Basis(Vector3.RIGHT, -.23 * side)
+			upper = Basis(Vector3.RIGHT, (-.11 if klepka else -.23) * side)
 		var elbow := shoulder - upper.y * B.UPPER_ARM
 		var lower := Basis(Vector3.RIGHT, .31 * -side) * Basis(Vector3.BACK, 2.94 if right else 2.12)
 		if lowered:
-			lower = Basis(Vector3.RIGHT, -.038 * side) * Basis(Vector3.BACK, .055)
+			lower = Basis(Vector3.RIGHT, -.038 * side) * Basis(Vector3.BACK, .22 if klepka else .055)
 		model.get_node("Arm" + suffix).transform = Transform3D(upper, (shoulder + elbow) * .5)
 		model.get_node("Fore" + suffix).transform = Transform3D(lower * Basis(Vector3.UP, (2.21 if lowered else .47) * side), elbow - lower.y * B.LOWER_ARM * .5)
 		var joint := hip + Vector3(0, 0, side * B.HIP_SPAN)
-		var ankle := Vector3(-.21 * side, B.ANKLE_Y, side * (.192 if phantom else .298))
+		var ankle := Vector3(-.21 * side, B.ANKLE_Y, side * (.192 if slim else .298))
+		if klepka and lowered:
+			ankle = Vector3(-.052 * side, B.ANKLE_Y, side * .19)
 		if baron:
 			ankle = Vector3(-.018 * side, B.ANKLE_Y, side * .255) if lowered else Vector3(-.21 * side, B.ANKLE_Y, side * .251)
 		var axis := ankle - joint
 		var offset := sqrt(B.SEGMENT * B.SEGMENT - axis.length_squared() * .25)
-		var bend := Vector3(1, 0, (.040 if phantom else .38) * side).slide(axis.normalized()).normalized()
+		var bend := Vector3(1, 0, (.040 if slim else .38) * side).slide(axis.normalized()).normalized()
 		if lowered:
 			bend = Vector3(1., 0., .20 * side).slide(axis.normalized()).normalized()
 		var knee := (joint + ankle) * .5 + bend * offset

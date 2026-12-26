@@ -28,6 +28,7 @@ var exhibit := preload("res://scripts/RiveterPanel.gd").new()
 var exhibit_button: Button
 var phantom_button: Button
 var baron_button: Button
+var klepka_button: Button
 var callsign := LineEdit.new()
 var selected_record := 0
 var part_title: Label
@@ -115,6 +116,7 @@ func _ready() -> void:
 	callsign.text_changed.connect(rename_robot)
 	place(callsign, Rect2(24, 94, 252, 39))
 	callsign.tooltip_text = "Имя робота, до 16 символов"
+	klepka_button = action("Клёпка", Rect2(644, 94, 93, 39), open_exhibit.bind(0), true)
 	exhibit_button = action("Клепальщик", Rect2(742, 94, 134, 39), open_exhibit, true)
 	phantom_button = action("Фантом", Rect2(881, 94, 98, 39), open_exhibit.bind(3), true)
 	baron_button = action("Барон", Rect2(984, 94, 92, 39), open_exhibit.bind(4), true)
@@ -241,7 +243,8 @@ func close_exhibit(install: bool) -> void:
 		pair[selected] = exhibit.trial
 		show_profile(selected)
 	if visible:
-		[exhibit_button, phantom_button, baron_button][exhibit.model_id - 2].grab_focus()
+		var buttons := {0: klepka_button, 2: exhibit_button, 3: phantom_button, 4: baron_button}
+		buttons[exhibit.model_id].grab_focus()
 
 
 func close_presentation() -> void:

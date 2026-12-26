@@ -32,7 +32,9 @@ func open(profile: Loadout, red: bool, index := 2) -> void:
 		return
 	model_id = index
 	title.text = RobotKit.MODELS[0][index].to_upper()
-	series.text = ["001    /    ЦЕХ", "СРЕДНИЙ    /    ЛИГА", "ТЯЖЁЛЫЙ    /    ЦЕХ"][index - 2]
+	series.text = ("001" if index == 2 else RobotKit.CLASSES[index / 2].to_upper()) + (
+		"    /    " + RobotKit.SERIES[index % 2].to_upper()
+	)
 	trial = profile.copy()
 	trial.kit.models.fill(index)
 	trial.kit.finish = 0

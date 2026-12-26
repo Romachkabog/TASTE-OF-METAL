@@ -4,7 +4,7 @@ const Baron = preload("res://scripts/BaronBody.gd")
 const Phantom = preload("res://scripts/PhantomBody.gd")
 const Body = preload("res://scripts/RiveterBody.gd")
 const B = preload("res://scripts/BalanceConfig.gd")
-const COPPER := Color("#b6653d")
+const Klepka = preload("res://scripts/KlepkaBody.gd")
 const INOX := Color("#cbd5da")
 const RUBBER := Color("#13181d")
 var die: CylinderMesh
@@ -37,17 +37,11 @@ func spar(parent: Node3D, a: Vector3, b: Vector3, w: float, d: float, color: Col
 	)
 
 
-func dial(parent: Node3D, at: Vector3, radius: float, color: Color) -> void:
-	var pivot := mount(parent, at)
-	pivot.rotation.y = PI / 2
-	drum(pivot, Vector3.ZERO, radius, .038, FRAME)
-	drum(pivot, Vector3(0, 0, .022), radius * .83, .021, color)
-	drum(pivot, Vector3(0, 0, .035), radius * .65, .014, DARK)
-	drum(pivot, Vector3(0, 0, .043), radius * .36, .012, light)
-
-
 func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
-	if kit.uses_baron(Kit.CORE):
+	if kit.models[Kit.CORE] == 0:
+		Klepka.fit(torso, "Torso", Kit.CORE, kit.core_scale().y)
+		Klepka.fit(pelvis, "Pelvis", Kit.CORE)
+	elif kit.uses_baron(Kit.CORE):
 		Baron.fit(torso, "Torso", Kit.CORE, 1., kit.core_scale())
 		Baron.fit(pelvis, "Pelvis", Kit.CORE)
 	elif kit.uses_phantom(Kit.CORE):
@@ -61,7 +55,9 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 		Body.fit(pelvis, "Pelvis", Kit.CORE)
 	else:
 		procedural_core(pelvis, mount(torso, Vector3.ZERO, kit.core_scale()))
-	if kit.uses_baron(Kit.HEAD):
+	if kit.models[Kit.HEAD] == 0:
+		Klepka.fit(head, "Head", Kit.HEAD)
+	elif kit.uses_baron(Kit.HEAD):
 		Baron.fit(head, "Head", Kit.HEAD, 1., Vector3.ONE * kit.head_scale())
 	elif kit.uses_phantom(Kit.HEAD):
 		Phantom.fit(head, "Head", Kit.HEAD)
@@ -104,35 +100,6 @@ func procedural_core(pelvis: Node3D, torso: Node3D) -> void:
 		)
 		drum(trunk, Vector3(-.133, .075, .117 * side), .043, .283, DARK, true)
 	match kit.models[slot]:
-		0:  # Exposed load-bearing truss and a suspended instrument pod.
-			for side in [-1., 1.]:
-				spar(
-					trunk,
-					Vector3(.05, -.161, side * .082),
-					Vector3(.053, .21, side * .219),
-					.056,
-					.094,
-					enamel
-				)
-				spar(
-					trunk,
-					Vector3(.13, -.054, side * .052),
-					Vector3(.13, .206, side * .173),
-					.022,
-					.032,
-					BRASS
-				)
-				bar(
-					trunk, Vector3(.013, .199, side * .163), Vector3(.256, .077, .175), enamel, -.14
-				)
-				for j in 3:
-					bar(
-						trunk,
-						Vector3(.052, .126 - j * .072, side * (.161 - .025 * j)),
-						Vector3(.134, .024, .094),
-						STEEL
-					)
-			dial(trunk, Vector3(.136, .072, 0), .103, BRASS)
 		1:  # Delta fairing, folded clavicles and illuminated V.
 			plate(trunk, Vector3(0, .054, 0), Vector3(.364, .424, .524), enamel, .37, -.08)
 			for side in [-1., 1.]:
@@ -191,6 +158,12 @@ func welder(head: Node3D) -> void:
 func arm(upper: Node3D, fore: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.ARM_L + right
+	if kit.models[slot] == 0:
+		var suffix := "R" if right else "L"
+		Klepka.fit(upper, "Arm" + suffix, slot)
+		Klepka.fit(fore, "Fore" + suffix, slot)
+		build_fist(fore, side, right)
+		return
 	if kit.uses_baron(slot):
 		var suffix := "R" if right else "L"
 		var scale_x := width / .1565
@@ -220,20 +193,6 @@ func arm(upper: Node3D, fore: Node3D, side: float, width: float) -> void:
 	drum(gauntlet, Vector3(0, .041, 0), .046, .29, STEEL, true)
 	drum(fore, Vector3(0, -.094, 0), .056, .058, FRAME, true)
 	match kit.models[slot]:
-		0:  # Tension cables looped over an exposed pulley.
-			drum(armature, Vector3(0, .168, side * .086), .078, .035, BRASS)
-			drum(armature, Vector3(0, .168, side * .107), .031, .02, FRAME)
-			for i in [-1., 1.]:
-				spar(
-					armature,
-					Vector3(.062 * i, .17, .054 * side),
-					Vector3(.044 * i, -.126, .04 * side),
-					.027,
-					.023,
-					enamel
-				)
-				drum(gauntlet, Vector3(.051 * i, .044, 0), .017, .214, COPPER, true)
-			drum(gauntlet, Vector3(0, -.026, 0), .076, .046, enamel, true)
 		1:  # Swept shoulder and slim splints.
 			plate(armature, Vector3(-.018, .183, 0), Vector3(.239, .134, .193), enamel, .52, .33)
 			spar(
@@ -288,6 +247,10 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 		return
 	var palm := mount(fore, Vector3(0, -B.LOWER_ARM * .5, 0), Vector3.ONE * kit.fist_width(right))
 	palm.name = "Fist"
+	if kit.models[slot] == 0:
+		var suffix := "R" if right else "L"
+		Klepka.fit(palm, "Fist" + suffix, slot)
+		return
 	if kit.uses_baron(slot):
 		Baron.fit(palm, "FistR" if right else "FistL", slot)
 		return
@@ -299,8 +262,6 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 	drum(palm, Vector3(0, .43, 0), .336, .14, STEEL, true)
 	drum(palm, Vector3(0, .337, 0), .376, .046, FRAME, true)
 	segment(palm, Vector3(-.082, .072, 0), Vector3(.456, .484, .88), RUBBER)
-	var metal := STEEL if model == 0 else INOX
-	var trim := COPPER if model == 0 else light
 	for i in 4:
 		var lane := mount(palm, Vector3(0, 0, side * (i - 1.5) * .239))
 		lane.name = "Finger%d" % i
@@ -309,13 +270,10 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 		# The first two pads reach the contact plane. Recess the little finger.
 		var face := -.5 + drop
 		var top := face + .045
-		segment(lane, Vector3(-.158, (top - .17) * .5, 0), Vector3(.584, -.17 - top, width), metal)
+		segment(lane, Vector3(-.158, (top - .17) * .5, 0), Vector3(.584, -.17 - top, width), INOX)
 		var tip := mount(lane, Vector3(-.158, face, 0))
 		tip.name = "Knuckle"
 		match model:
-			0:
-				drum(tip, Vector3(0, .031, 0), .108, .028, FRAME, true)
-				drum(tip, Vector3(0, .0085, 0), .078, .017, COPPER, true)
 			1:
 				for x in [-.063, .063]:
 					bar(tip, Vector3(x, .0225, 0), Vector3(.088, .045, .173), accent)
@@ -333,27 +291,19 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 			lane,
 			Vector3(.321, -.109, 0),
 			Vector3(.323, .194, width * .9),
-			FRAME if model == 0 else STEEL
+			STEEL
 		)
-		if model == 0:
-			bar(lane, Vector3(.494, -.345, 0), Vector3(.012, .08, width * .68), trim)
-		else:
-			bar(lane, Vector3(.494, -.336, 0), Vector3(.012, .038, width * .74), light)
+		bar(lane, Vector3(.494, -.336, 0), Vector3(.012, .038, width * .74), light)
 	# The thumb folds across the fingers on the index side. Mirror the
 	# entire joint, including its exposed bearing, for the other wrist.
 	var thumb := mount(palm, Vector3(.32, .153, -side * .173))
 	thumb.name = "Thumb"
 	segment(thumb, Vector3(0, 0, -side * .139), Vector3(.342, .302, .305), enamel)
-	segment(thumb, Vector3(.011, -.021, side * .16), Vector3(.322, .25, .287), metal)
+	segment(thumb, Vector3(.011, -.021, side * .16), Vector3(.322, .25, .287), INOX)
 	drum(thumb, Vector3(0, 0, -side * .308), .091, .031, FRAME)
-	drum(thumb, Vector3(0, 0, -side * .325), .046, .003, trim)
+	drum(thumb, Vector3(0, 0, -side * .325), .046, .003, light)
 	# Dorsal armour has its own volume behind the palm, clear of the knuckles.
 	match model:
-		0:  # Puck — cylindrical bearing with a copper axle.
-			segment(palm, Vector3(-.401, .069, 0), Vector3(.182, .475, .886), enamel)
-			for sign_z in [-1., 1.]:
-				drum(palm, Vector3(-.123, .063, .461 * sign_z), .181, .035, FRAME)
-				drum(palm, Vector3(-.123, .063, .489 * sign_z), .105, .021, COPPER)
 		1:  # Stinger — separated, illuminated vanes.
 			for i in 3:
 				var z := (i - 1) * .304
@@ -375,6 +325,12 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.LEG_L + right
+	if kit.models[slot] == 0:
+		var suffix := "R" if right else "L"
+		Klepka.fit(thigh, "Thigh" + suffix, slot)
+		Klepka.fit(shin, "Shin" + suffix, slot)
+		build_boot(foot, side, right)
+		return
 	if kit.uses_baron(slot):
 		var suffix := "R" if right else "L"
 		Baron.fit(thigh, "Thigh" + suffix, slot, width / .188)
@@ -404,28 +360,6 @@ func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -
 	drum(lower, Vector3.ZERO, .045, .434, STEEL, true)
 	drum(lower, Vector3(0, -.176, 0), .061, .042, FRAME, true)
 	match kit.models[slot]:
-		0:  # Parallel leaf springs.
-			for x in [-1., 1.]:
-				spar(
-					upper,
-					Vector3(.069 * x, .196, 0),
-					Vector3(.037 * x, -.198, 0),
-					.107,
-					.026,
-					enamel
-				)
-				for k in 2:
-					spar(
-						lower,
-						Vector3(.074 * x, .158, side * (.04 - .08 * k)),
-						Vector3(.024 * x, -.194, side * (.04 - .08 * k)),
-						.022,
-						.028,
-						BRASS
-					)
-			for j in 3:
-				drum(upper, Vector3(0, .072 - j * .052, 0), .074, .023, STEEL, true)
-			bar(lower, Vector3(.059, .182, 0), Vector3(.071, .077, .148), enamel, -.18)
 		1:  # Swept shank and a narrow, tapered thigh.
 			plate(upper, Vector3(.02, .022, 0), Vector3(.159, .345, .174), enamel, .507, -.061)
 			plate(lower, Vector3(-.031, .057, 0), Vector3(.171, .28, .134), accent, .44, .142)
@@ -449,6 +383,10 @@ func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -
 
 func build_boot(foot: Node3D, side: float, right: int) -> void:
 	slot = Kit.FOOT_L + right
+	if kit.models[slot] == 0:
+		var suffix := "R" if right else "L"
+		Klepka.fit(foot, "Foot" + suffix, slot)
+		return
 	if kit.uses_baron(slot):
 		var suffix := "R" if right else "L"
 		Baron.fit(foot, "Foot" + suffix, slot)
@@ -464,11 +402,6 @@ func build_boot(foot: Node3D, side: float, right: int) -> void:
 	var shoe := mount(foot, Vector3.ZERO, Vector3(factor, 1., factor))
 	bar(shoe, Vector3(-.05, -.012, 0), Vector3(.213, .065, .141), RUBBER)
 	match kit.models[slot]:
-		0:
-			for z in [-1., 1.]:
-				bar(shoe, Vector3(0, -.041, .083 * z), Vector3(.373, .038, .058), FRAME)
-				bar(shoe, Vector3(.106, -.004, .081 * z), Vector3(.157, .071, .07), enamel, -.26)
-			bar(shoe, Vector3(-.144, .008, 0), Vector3(.064, .074, .174), STEEL)
 		1:
 			plate(shoe, Vector3(0, -.04, 0), Vector3(.368, .039, .239), FRAME, 1.05)
 			dome(shoe, Vector3(.04, .003, 0), Vector3(.291, .102, .204), accent)
