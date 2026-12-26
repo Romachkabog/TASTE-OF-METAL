@@ -48,7 +48,7 @@ func dial(parent: Node3D, at: Vector3, radius: float, color: Color) -> void:
 
 func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 	if kit.uses_baron(Kit.CORE):
-		Baron.fit(torso, "Torso", Kit.CORE)
+		Baron.fit(torso, "Torso", Kit.CORE, 1., kit.core_scale())
 		Baron.fit(pelvis, "Pelvis", Kit.CORE)
 	elif kit.uses_phantom(Kit.CORE):
 		Phantom.fit(torso, "Torso", Kit.CORE)
@@ -60,15 +60,15 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 		Body.fit(torso, "Torso", Kit.CORE)
 		Body.fit(pelvis, "Pelvis", Kit.CORE)
 	else:
-		procedural_core(pelvis, torso)
+		procedural_core(pelvis, mount(torso, Vector3.ZERO, kit.core_scale()))
 	if kit.uses_baron(Kit.HEAD):
-		Baron.fit(head, "Head", Kit.HEAD)
+		Baron.fit(head, "Head", Kit.HEAD, 1., Vector3.ONE * kit.head_scale())
 	elif kit.uses_phantom(Kit.HEAD):
 		Phantom.fit(head, "Head", Kit.HEAD)
 	elif kit.uses_riveter(Kit.HEAD):
 		welder(head)
 	else:
-		face(mount(head, Vector3.ZERO, Vector3(.765, .844, .75)))
+		face(mount(head, Vector3.ZERO, Vector3(.765, .844, .75) * kit.head_scale()))
 
 
 func procedural_core(pelvis: Node3D, torso: Node3D) -> void:
@@ -90,7 +90,7 @@ func procedural_core(pelvis: Node3D, torso: Node3D) -> void:
 			.117,
 			STEEL
 		)
-	var trunk := mount(torso, Vector3.ZERO, kit.chest() / Vector3(.38, .54, .50))
+	var trunk := mount(torso, Vector3.ZERO, kit.chest() / kit.core_scale() / Vector3(.38, .54, .50))
 	drum(trunk, Vector3(0, .174, 0), .086, .623, STEEL)
 	plate(trunk, Vector3(-.052, .041, 0), Vector3(.234, .401, .312), FRAME, .71)
 	for side in [-1., 1.]:
@@ -377,8 +377,8 @@ func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -
 	slot = Kit.LEG_L + right
 	if kit.uses_baron(slot):
 		var suffix := "R" if right else "L"
-		Baron.fit(thigh, "Thigh" + suffix, slot)
-		Baron.fit(shin, "Shin" + suffix, slot)
+		Baron.fit(thigh, "Thigh" + suffix, slot, width / .188)
+		Baron.fit(shin, "Shin" + suffix, slot, width / .188)
 		build_boot(foot, side, right)
 		return
 	if kit.uses_phantom(slot):

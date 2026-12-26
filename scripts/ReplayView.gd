@@ -60,7 +60,7 @@ func build(stage, record: Tape) -> void:
 			var r := int(side == "R")
 			var sign_z := 2. * r - 1.
 			shell.arm(links["Arm" + side], links["Fore" + side], sign_z, shell.kit.arm_width(r))
-			var width := .107 + shell.kit.kg(Shell.Kit.LEG_L + r) * .0045
+			var width := shell.kit.leg_width(r)
 			shell.leg(
 				links["Thigh" + side], links["Shin" + side], links["Foot" + side], sign_z, width
 			)

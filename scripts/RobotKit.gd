@@ -207,16 +207,36 @@ func fist_width(right: int) -> float:
 	return 0.131 + 0.009 * kg(FIST_L + right)
 
 
+# Heavy cores raise the whole shoulder and neck assembly. Keep limb lengths
+# and sole height fixed so mixed kits still use the same footwork and reach.
+const HEAVY_CORE := Vector3(1.23, 1.26, 1.14)
+
+
+func core_scale() -> Vector3:
+	return HEAVY_CORE if weight_class(CORE) == 2 else Vector3.ONE
+
+
+func head_scale() -> float:
+	return 1.17 if weight_class(HEAD) == 2 else 1.
+
+
+func leg_width(right: int) -> float:
+	var slot := LEG_L + right
+	return (.107 + kg(slot) * .0045) * (1.13 if weight_class(slot) == 2 else 1.)
+
+
 func shoulder_span() -> float:
-	return 0.295 + (kg(CORE) - 32.0) * 0.002
+	return (0.295 + (kg(CORE) - 32.0) * 0.002) * core_scale().z
 
 
 func arm_width(right: int) -> float:
-	return 0.098 + 0.0045 * kg(ARM_L + right)
+	var slot := ARM_L + right
+	return (.098 + .0045 * kg(slot)) * (1.15 if weight_class(slot) == 2 or uses_baron(slot) else 1.)
 
 
 func chest() -> Vector3:
-	return Vector3(0.302 + kg(CORE) * 0.0016, 0.54, 2.0 * shoulder_span() - 0.133)
+	var size := core_scale()
+	return Vector3((.302 + kg(CORE) * .0016) * size.x, .54 * size.y, 2. * shoulder_span() - .133 * size.z)
 
 
 func strike_cost(right: int) -> float:

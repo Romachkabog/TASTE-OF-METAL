@@ -494,7 +494,7 @@ func build_arm(side: String, sign_z: float) -> void:
 	var span := kit.shoulder_span() if kit else 0.48
 	var length := B.UPPER_ARM if kit else 0.42
 	var pivot := B.LOWER_ARM * 0.5 if kit else 0.23
-	var shoulder := torso.position + Vector3(0, 0.18, sign_z * span)
+	var shoulder := torso.position + Vector3(0, .18 * kit.core_scale().y if kit else .18, sign_z * span)
 	var elbow := shoulder + down(targets["Arm" + side], length)
 	var arm := body("Arm" + side, upper_mass, (shoulder + elbow) / 2, Vector3(width, length, width))
 	if kit:
@@ -562,7 +562,7 @@ func build_side(side: String, sign_z: float) -> void:
 	if kit:
 		leg_mass = kit.kg(Kit.LEG_L + r) / 0.76
 		foot_mass = kit.kg(Kit.FOOT_L + r)
-		depth = 0.107 + kit.kg(Kit.LEG_L + r) * 0.0045
+		depth = kit.leg_width(r)
 	var hip := pelvis.position + Vector3(0, 0, sign_z * (B.HIP_SPAN if kit else 0.23))
 	var knee := hip + down(targets["Thigh" + side], B.SEGMENT)
 	var ankle := knee + down(targets["Shin" + side], B.SEGMENT)
@@ -740,18 +740,19 @@ func reset(
 	foot_split = 2. * lead_mix - 1.
 	pose_weight = 0.
 	aim(0)
+	var rise := kit.core_scale().y if kit else 1.
 	var hip := Vector3(B.HIP_X, B.HIP_HEIGHT + B.ANKLE_Y, 0)
 	var lower := kit.kg(Kit.CORE) * 0.40 if kit else B.PELVIS_MASS
 	var upper := kit.kg(Kit.CORE) - lower if kit else B.TORSO_MASS
 	pelvis = body("Pelvis", lower, hip, Vector3(.289, .2, .409) if kit else Vector3(.38, .2, .62))
 	torso = body(
-		"Torso", upper, hip + Vector3.UP * .39, kit.chest() if kit else Vector3(.46, .57, .69)
+		"Torso", upper, hip + Vector3.UP * .39 * rise, kit.chest() if kit else Vector3(.46, .57, .69)
 	)
 	var head := body(
 		"Head",
 		kit.kg(Kit.HEAD) if kit else B.HEAD_MASS,
-		hip + Vector3(.034, .838, 0) if kit else hip + Vector3.UP * .86,
-		Vector3(.291, .28, .296) if kit else Vector3(.4, .32, .44)
+		hip + Vector3(.034, .838 * rise, 0) if kit else hip + Vector3.UP * .86,
+		Vector3(.291, .28, .296) * kit.head_scale() if kit else Vector3(.4, .32, .44)
 	)
 	if kit:
 		head.continuous_cd = true
@@ -763,7 +764,7 @@ func reset(
 		Vector3(.66, B.BOX_TWIST, .68) if kit else Vector3.ONE * .6
 	)
 	if kit:
-		neck = ball_drive(torso, head, hip + Vector3.UP * .68, Vector3(.34, .61, .64))
+		neck = ball_drive(torso, head, hip + Vector3.UP * .68 * rise, Vector3(.34, .61, .64))
 	else:
 		connect_parts(torso, head, hip + Vector3.UP * .68, -0.6, 0.6)
 	build_side("L", -1)
@@ -1475,7 +1476,7 @@ func box_arm(side: String, reach: float) -> void:
 		lower = 3.13
 		yaw = sign_z * .42
 	elif attacking and side == hand:
-		var origin := torso.position + torso.basis * Vector3(0, .18, sign_z * kit.shoulder_span())
+		var origin := torso.position + torso.basis * Vector3(0, .18 * kit.core_scale().y, sign_z * kit.shoulder_span())
 		var offset := pelvis.basis.inverse() * (punch_point - origin)
 		var horizontal := Vector2(offset.x, offset.z).length()
 		var pitch_bias := (

@@ -139,7 +139,7 @@ func guard(phase: float) -> void:
 	for side in ["L", "R"]:
 		var left: bool = side == "L"
 		var sign_z := -1. if left else 1.
-		var shoulder := chest.position + Vector3(0, .18, sign_z * span)
+		var shoulder := chest.position + Vector3(0, .18 * rise, sign_z * span)
 		var upper := (
 			Basis(Vector3.RIGHT, -.11 * sign_z)
 			* Basis(Vector3.BACK, (.64 if left else .34) + .038 * phase)
@@ -151,7 +151,7 @@ func guard(phase: float) -> void:
 		if hero and gesture.weight > 0.:
 			var aim := gesture.front if side == gesture.primary else gesture.rear
 			var turn := Basis(Vector3.UP, gesture.twist * gesture.weight)
-			shoulder = chest.position + turn * Vector3(0, .18, sign_z * span)
+			shoulder = chest.position + turn * Vector3(0, .18 * rise, sign_z * span)
 			var arm_plane := turn * Basis(Vector3.UP, sign_z * aim.z)
 			upper = upper.slerp(arm_plane * Basis(Vector3.BACK, aim.x), gesture.weight)
 			lower = lower.slerp(arm_plane * Basis(Vector3.BACK, aim.y), gesture.weight)
@@ -168,14 +168,14 @@ func view() -> void:
 	turntable.rotation.y = yaw - PI / 2
 	if hero:
 		var lift := gesture.weight if playing >= Move.COUNT or playing == Move.SALUTE else 0.
-		var target := Vector3(shot.x, shot.y + lift * .24, 0)
+		var target := Vector3(shot.x, shot.y + lift * .24 + (rise - 1.) * .52, 0)
 		camera.position = (
 			target + Vector3(pan, clampf((shot.z - 3.85) * .41, -.14, .42), shot.z + lift * .45)
 		)
 		camera.look_at(target)
 		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		return
-	var height := 1.54
+	var height := 1.54 + (rise - 1.) * .55
 	var target := Vector3(0, height, 0)
 	camera.position = target + Vector3(0, .04, 2.55)
 	camera.look_at(target)

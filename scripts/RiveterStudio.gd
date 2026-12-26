@@ -3,6 +3,7 @@ extends "res://scripts/KitPreview.gd"
 # A posing stand only. Combat continues to use ActiveRig and the installed chip.
 var guard := true
 var baron := false
+var span := .319
 var height := 1.02
 var key := DirectionalLight3D.new()
 var original := {}
@@ -49,6 +50,7 @@ func default_yaw() -> float:
 
 func display(build_kit: Kit, red: bool) -> void:
 	baron = build_kit.uses_baron(Kit.CORE)
+	span = build_kit.shoulder_span() if baron else .319
 	yaw = default_yaw()
 	zoom = 1.
 	height = 1.02
@@ -69,22 +71,22 @@ func pose() -> void:
 		return
 	var lowered := baron and not guard
 	var hip := Vector3(0, 1.085 if lowered else 1.016, 0)
-	var chest := Transform3D(Basis(Vector3.UP, -.21) * Basis(Vector3.BACK, -.135), hip + Vector3(.02, .39, 0))
+	var chest := Transform3D(Basis(Vector3.UP, -.21) * Basis(Vector3.BACK, -.135), hip + Vector3(.02, .39 * rise, 0))
 	model.get_node("Pelvis").transform = Transform3D(Basis(Vector3.UP, -.16), hip)
 	model.get_node("Torso").transform = chest
 	model.get_node("Head").transform = Transform3D(
-		Basis(Vector3.UP, .07) * Basis(Vector3.BACK, -.17), chest * Vector3(.034, .448, 0)
+		Basis(Vector3.UP, .07) * Basis(Vector3.BACK, -.17), chest * Vector3(.034, .448 * rise, 0)
 	)
 	if lowered:
-		chest = Transform3D(Basis.IDENTITY, hip + Vector3.UP * .39)
+		chest = Transform3D(Basis.IDENTITY, hip + Vector3.UP * .39 * rise)
 		model.get_node("Pelvis").transform = Transform3D(Basis.IDENTITY, hip)
 		model.get_node("Torso").transform = chest
-		model.get_node("Head").transform = Transform3D(Basis.IDENTITY, chest * Vector3(.034, .448, 0))
+		model.get_node("Head").transform = Transform3D(Basis.IDENTITY, chest * Vector3(.034, .448 * rise, 0))
 	var phantom := model.has_node("Pelvis/Skirt")
 	for suffix in ["R", "L"]:
 		var right: bool = suffix == "R"
 		var side := 1. if right else -1.
-		var shoulder := chest * Vector3(0, .18, side * (.345 if baron else .319))
+		var shoulder := chest * Vector3(0, .18 * rise, side * span)
 		var upper := Basis(Vector3.RIGHT, -.19 * side) * Basis(Vector3.BACK, .66 if right else .38)
 		if lowered:
 			upper = Basis(Vector3.RIGHT, -.23 * side)
@@ -117,8 +119,8 @@ func pose() -> void:
 
 func view() -> void:
 	turntable.rotation.y = yaw - PI / 2
-	var focus := Vector3(0, height, 0)
-	camera.position = focus + Vector3(0, .13, 4.69 / zoom)
+	var focus := Vector3(0, height + (rise - 1.) * .45, 0)
+	camera.position = focus + Vector3(0, .13, 4.69 * (1. + (rise - 1.) * .35) / zoom)
 	camera.look_at(focus)
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 

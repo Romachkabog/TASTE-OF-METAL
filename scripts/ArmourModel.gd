@@ -36,7 +36,7 @@ func prepare() -> void:
 	source.free()
 
 
-func fit(parent: Node3D, link: String, slot: int, width := 1., groups: Node3D = null) -> void:
+func fit(parent: Node3D, link: String, slot: int, width := 1., groups: Node3D = null, size := Vector3.ONE) -> void:
 	if links.is_empty():
 		prepare()
 	for surface in links[link]:
@@ -59,7 +59,7 @@ func fit(parent: Node3D, link: String, slot: int, width := 1., groups: Node3D = 
 		piece.set_meta("slot", slot)
 		anchor.add_child(piece)
 		# FighterShell uses a unit cube for a hand. Elbow positions stay fixed.
-		piece.scale = Vector3.ONE / glove_width if link.begins_with("Fist") else Vector3(width, 1., width)
+		piece.scale = Vector3.ONE / glove_width if link.begins_with("Fist") else Vector3(width, 1., width) * size
 
 # Additive spill follows the same wear and faults as the unshaded lenses.
 func glow(head: Node3D, slot: int, colour: Color, at: Vector3, size: Vector2, id: String) -> void:

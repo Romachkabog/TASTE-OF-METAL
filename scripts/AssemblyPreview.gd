@@ -96,7 +96,7 @@ func fly(weight: float, start: Transform3D, goal: Transform3D) -> void:
 func view() -> void:
 	super()
 	if overview and inspect == -1:
-		var focus := Vector3(0, 1.03, 0)
+		var focus := Vector3(0, 1.03 + (rise - 1.) * .45, 0)
 		camera.position = focus + Vector3(0, .47, 4.52 / zoom)
 		camera.look_at(focus)
 	if inspect >= 0 and bounds.has(inspect):
@@ -106,6 +106,8 @@ func view() -> void:
 			var bone := model.get_node(arm_link + ("L" if inspect == Kit.ARM_L else "R")) as Node3D
 			target = bone.global_position
 			distance = 1.08
+		if inspect == Kit.CORE:
+			distance *= rise
 		distance /= zoom
 		target.x += .155 * distance
 		camera.position = target + Vector3(0, .085, distance)
