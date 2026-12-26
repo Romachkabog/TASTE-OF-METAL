@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Связность серий](link-9.23.17.md) | BoxerAI.launch, ActiveRig.attack_motion, FighterDynamics.load_link и fade_link | LinkCheck, ComboCheck |
 | [Удар и перенос веса](impact-9.23.16.md) | GloveHit, Sparring.resolve_impacts, FighterDynamics.absorb и foot_request, ActiveRig | Response, Impact, Drive, Punch, Motion, Footwork |
 | [Падения и динамика](recovery-9.23.15.md) | ActiveRig, FighterDynamics, Sparring, CollisionDamage, Referee | Recovery, Fall, Ring, Bell, SingleSupport, Motion, Footwork |
 | Матч | Sparring наследует ContactStand и через него PhysicsStand. Начни с _ready, prepare, start_bout, _physics_process, resolve_impacts, advance_round, reveal_result. Referee управляет фазами и счётом | Match, Bell, Sparring |

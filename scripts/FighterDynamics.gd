@@ -30,6 +30,39 @@ var landing := 0.
 var stepping := false
 var guard_side := 0.
 var guard_load := 0.
+var link := 0.
+var last_hand := ""
+
+
+func can_link(bot) -> bool:
+	return (
+		bot.kit != null and bot.live and bot.upright() and bot.connected
+		and bot.outcome == bot.Outcome.LANDED and not bot.low_target
+		and bot.technique in [Punch.STRAIGHT, Punch.STEP_JAB, Punch.HOOK, Punch.UPPERCUT, Punch.OVERHAND]
+		and bot.stagger <= 0. and not bot.yielding and bot.planted()
+		and bot.working("ArmL") and bot.working("ArmR")
+	)
+
+
+func load_link(side: String, progress: float) -> void:
+	if progress <= .50:
+		return
+	last_hand = side
+	link = smoothstep(.50, .98, progress)
+
+
+func fade_link(bot, dt: float) -> void:
+	if link <= 0.:
+		return
+	if not bot.live or not bot.upright() or bot.yielding or bot.stagger > 0. or bot.motion.active or bot.running or bot.evading:
+		link = 0.
+	else:
+		var speed := 14. if bot.guarding else (10. if bot.attacking else 2.8)
+		link = move_toward(link, 0., dt * speed)
+
+
+func link_turn() -> float:
+	return link * (.105 if last_hand == "R" else -.105)
 
 
 func absorb(bot, hit) -> void:

@@ -922,6 +922,14 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	)
 	if not exiting and not combo.active:
 		exiting = rng.randf() < (.14 if combinations == 1 else .66)
+	# Preparation only. The chip still has to authorize the next move.
+	bot.link_intent = not exiting and not combo.active
+	if combo.active and combo.step + 1 < combo.plan.moves.size() and bot.stamina >= combo.plan.reserve:
+		var following: int = combo.plan.moves[combo.step + 1]
+		bot.link_intent = following in [
+			Action.JAB, Action.CROSS, Action.BODY, Action.HEAD, Action.ADAPT, Action.RIBS,
+			Action.HOOK, Action.UPPERCUT, Action.OVERHAND, Action.BLOCK, Action.COVER_HIGH, Action.COVER_LOW
+		]
 	if exiting:
 		next_hand = opening_hand(next_hand)
 		combinations = 0

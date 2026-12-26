@@ -50,6 +50,7 @@ var guarding := false
 var high_guard := true
 var shoulders := {}
 var windup := 0.0
+var link_intent := false
 var strike_time := 0.0
 var release_time := -1.0
 var release_reach := 0.0
@@ -332,7 +333,7 @@ func drive_waist(reach: float) -> void:
 			)
 		)
 		roll = feet.slip * B.DODGE_ROLL + dynamics.sway + dynamics.deflection.x
-		twist += dynamics.load_turn(self) + dynamics.deflection.y
+		twist += dynamics.load_turn(self)
 		if power_stroke() and high_target and technique in [Punch.STRAIGHT, Punch.STEP_JAB]:
 			roll += (.13 * reach + .16 * shoulder_drive) * (1 if hand == "R" else -1)
 		if stagger > 0.:
@@ -340,6 +341,9 @@ func drive_waist(reach: float) -> void:
 	if kit and upright() and not attacking:
 		twist = (feet.twist + .33 * feet.slip) * (1 if hand == "R" else -1)
 	if kit and upright():
+		# Contact and residual shoulder turn live in pelvis coordinates.
+		var local_turn := dynamics.deflection.y + dynamics.link_turn()
+		twist += local_turn * (1. if hand == "R" else -1.)
 		var roll_in := boxing.twist() * (2. * lead_mix - 1.) * pose_weight
 		twist += roll_in * (1 if hand == "R" else -1)
 	if gesture.weight > 0.:
@@ -1620,6 +1624,11 @@ func box_arm(side: String, reach: float) -> void:
 	if not guarding and not attacking and not running and entry_guard <= 0.:
 		upper -= sign_z * clampf(feet.pump, -.07, .07)
 		lower -= sign_z * clampf(feet.pump, -.07, .07) * .57
+	if dynamics.link > 0. and working("Arm" + side):
+		var cover := dynamics.link * (.54 if side == dynamics.last_hand else .78)
+		upper = lerpf(upper, .85, cover)
+		lower = lerpf(lower, 2.98, cover)
+		yaw = lerpf(yaw, sign_z * .38, cover)
 	targets["Arm" + side] = upper
 	targets["Fore" + side] = lower
 	line[side] = yaw * (1.0 - relaxed) if not yielding else 0.0
@@ -2173,6 +2182,7 @@ func brace_weight() -> float:
 
 
 func reset_drive() -> void:
+	link_intent = false
 	brace_time_left = 0.
 	release_contact()
 	shoulder_drive = 0.
@@ -2339,8 +2349,12 @@ func attack_motion(dt: float) -> float:
 				weight = .66 if high_target else .86
 			shoulder_drive = follow.y * weight
 			hip_drive = follow.z * weight
+		var reset_delay := .10 if kit else B.RESET_DELAY
+		if link_intent and dynamics.can_link(self):
+			dynamics.load_link(hand, pull / back)
+			reset_delay = .025
 		if (
-			pull > back + (0.10 if kit else B.RESET_DELAY)
+			pull > back + reset_delay
 			and (not low_target or strike_time > 1.15)
 		):
 			if kicking:
@@ -2421,6 +2435,7 @@ func _physics_process(dt: float) -> void:
 			if attacking:
 				recoil()
 	update_balance(dt)
+	dynamics.fade_link(self, dt)
 	if phase == Phase.DOWN or (phase == Phase.FALLING and not protected_fall()):
 		return
 	var reach := 0.0
