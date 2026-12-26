@@ -8,13 +8,16 @@ var stance: Button
 var apply: Button
 var details: Label
 var trial: Loadout
+var phantom := false
+var title: Label
+var series: Label
 
 
 func _ready() -> void:
 	prepare_style()
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_ENABLED
-	heading("КЛЕПАЛЬЩИК", Rect2(61, 10, 326, 56), 30)
-	heading("001    /    ЦЕХ", Rect2(390, 11, 235, 56), 18, ORANGE)
+	title = heading("", Rect2(61, 10, 326, 56), 30)
+	series = heading("", Rect2(390, 11, 235, 56), 18, ORANGE)
 	stance = action("", Rect2(674, 16, 212, 46), flip)
 	action("Общий вид", Rect2(897, 16, 179, 46), reset_view)
 	details = label("", Rect2(216, 593, 640, 82), 14, PAPER)
@@ -24,13 +27,16 @@ func _ready() -> void:
 	hide()
 
 
-func open(profile: Loadout, red: bool) -> void:
+func open(profile: Loadout, red: bool, league := false) -> void:
 	if stand:
 		return
+	phantom = league
+	title.text = "ФАНТОМ" if league else "КЛЕПАЛЬЩИК"
+	series.text = "СРЕДНИЙ    /    ЛИГА" if league else "001    /    ЦЕХ"
 	trial = profile.copy()
-	trial.kit.models.fill(2)
-	trial.kit.riveter = true
-	trial.kit.welding_mask = true
+	trial.kit.models.fill(3 if league else 2)
+	trial.kit.riveter = not league
+	trial.kit.welding_mask = not league
 	trial.kit.finish = 0
 	var removed := trial.modules.fit(trial.kit)
 	var note := "В черновике заменятся все 10 деталей. Имя, чипы и жесты сохранятся."

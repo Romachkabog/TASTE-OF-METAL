@@ -26,6 +26,7 @@ var presentation := preload("res://scripts/ShowPanel.gd").new()
 var preview := Preview.new()
 var exhibit := preload("res://scripts/RiveterPanel.gd").new()
 var exhibit_button: Button
+var phantom_button: Button
 var body_button: Button
 var callsign := LineEdit.new()
 var selected_record := 0
@@ -115,7 +116,8 @@ func _ready() -> void:
 	callsign.text_changed.connect(rename_robot)
 	place(callsign, Rect2(24, 94, 252, 39))
 	callsign.tooltip_text = "Имя робота, до 16 символов"
-	exhibit_button = action("Клепальщик   /   001", Rect2(824, 94, 252, 39), open_exhibit, true)
+	exhibit_button = action("Клепальщик", Rect2(824, 94, 138, 39), open_exhibit, true)
+	phantom_button = action("Фантом", Rect2(967, 94, 109, 39), open_exhibit.bind(true), true)
 	summary = label("", Rect2(292, 593, 415, 24), 14, ORANGE)
 	mode = action("", Rect2(24, 534, 252, 41), toggle_mode)
 	modules = action("Модули", Rect2(824, 534, 252, 41), open_modules)
@@ -226,12 +228,12 @@ func _ready() -> void:
 	hide()
 
 
-func open_exhibit() -> void:
+func open_exhibit(phantom := false) -> void:
 	if original or exhibit.visible:
 		return
 	focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	preview.hide()
-	exhibit.open(pair[selected], selected == 1)
+	exhibit.open(pair[selected], selected == 1, phantom)
 
 
 func close_exhibit(install: bool) -> void:
@@ -241,7 +243,7 @@ func close_exhibit(install: bool) -> void:
 		pair[selected] = exhibit.trial
 		show_profile(selected)
 	if visible:
-		exhibit_button.grab_focus()
+		(phantom_button if exhibit.phantom else exhibit_button).grab_focus()
 
 
 func close_presentation() -> void:

@@ -4,121 +4,19 @@ Left-handed geometry has its own winding and shares the same materials.
 """
 from pathlib import Path
 from math import sin, cos, pi, radians
-from collections import defaultdict
-import json
-from mathutils import Matrix
+import sys
 import bpy
-import bmesh
 import numpy as np
 from mathutils import Vector as V
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from forge import (begin, pieces, mesh, skin, axis, turned, tube, stud, hull, panel, ring,
+                   jack, hinge, conduit, phalanx, bake, transform, pose_links, studio, out,
+                   steel, dark, black, silver, bronze, pale)
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
-out = Path(__file__).resolve().parent
-pieces = defaultdict(lambda: ([], []))
-steel, dark, black, silver, bronze, pale = 'Plate','Gunmetal','Rubber','Chrome','Oxide','Patch'
-
-def mesh(mat, vertices, faces):
-    verts, polys = pieces[link, mat]
-    base = len(verts)
-    verts.extend(tuple(V(p)*.001) for p in vertices)
-    polys.extend(tuple(base+i for i in f) for f in faces)
-
-def skin(mat, rings, closed=True, caps=True):
-    n = len(rings[0])
-    faces = []
-    for row in range(len(rings)-1):
-        for i in range(n if closed else n-1):
-            a, b = n*row+i, n*row+(i+1)%n
-            faces.append((a,b,b+n,a+n))
-    if caps:
-        k = n*(len(rings)-1)
-        faces.extend([tuple(reversed(range(n))),tuple(range(k,k+n))])
-    mesh(mat, [p for ring in rings for p in ring], faces)
-
-def axis(a,b):
-    w = (V(b)-V(a)).normalized()
-    u = w.orthogonal().normalized()
-    return w,u,w.cross(u)
-
-def turned(mat, a, b, profile, n=16):
-    w,u,v = axis(a,b)
-    rays = [u*cos(i*2*pi/n)+v*sin(i*2*pi/n) for i in range(n)]
-    skin(mat, [[V(a).lerp(V(b),t)+ray*r for ray in rays] for t,r in profile])
-
-def tube(mat,a,b,r,n=16,lip=.09):
-    turned(mat,a,b,[(0,r*.91),(lip,r),(1-lip,r),(1,r*.91)],n)
-
-def stud(p, normal, r=5, slotted=False):
-    p, w = V(p), V(normal).normalized()
-    turned(bronze,p-w*2,p+w*1.1,[(0,1.45*r),(1,r*1.18)],10)
-    turned(dark,p,p+w*2.1,[(0,r*1.14),(1,r)],10)
-    if slotted:
-        turned(silver,p+w,p+w*(r*.55),[(0,r),(.8,r),(1,r*.8)],6)
-    else:
-        turned(silver,p+w,p+w*(r*.85+1),[(0,r),(.45,r*.92),(.83,r*.65),(1,r*.32)],10)
-
-def ring(z,rx,ry,cx=0,cy=0,exp=1,n=24):
-    def f(t):
-        return np.sign(t)*abs(t)**exp
-    return [(cx+rx*f(cos(i*pi*2/n)),cy+ry*f(sin(i*pi*2/n)),z) for i in range(n)]
-
-def hull(mat,rows,exp=.75,n=20):
-    skin(mat,[ring(*row,exp=exp,n=n) for row in rows])
-
-def panel(mat,sections,thickness=6,n=14,pins=(),bow=0):
-    # Offset open cylindrical sections form overlapping rolled armour.
-    def at(row,t,d):
-        z,rx,ry,a,b,*offset = row
-        x,y = (offset+[0,0])[:2]
-        theta = radians(a+(b-a)*t)
-        normal = V((cos(theta),sin(theta),0))
-        point = V((x+rx*cos(theta),y+ry*sin(theta),z+bow*sin(pi*t)))
-        return point+normal*d,normal
-    rows = []
-    for row in sections:
-        rows.append([at(row,i/n,0)[0] for i in range(n+1)]+
-                    [at(row,i/n,-thickness)[0] for i in range(n,-1,-1)])
-    # Close curved ends with quads rather than concave n-gons.
-    skin(mat,rows,caps=False)
-    for row in [rows[0],rows[-1]]:
-        mesh(mat,row,[(i,i+1,2*n-i,2*n+1-i) for i in range(n)])
-    for index,t,r in pins:
-        p,w=at(sections[index],t,0)
-        stud(p,w,r)
-
-def jack(a,b,r):
-    a,b=V(a),V(b)
-    def p(t): return a.lerp(b,t)
-    tube(silver,a,b,r*.64)
-    tube(dark,p(.02),p(.56),r)
-    tube(steel,p(.08),p(.47),r*1.02)
-    for t in [.04,.48,.86]:
-        tube(bronze,p(t),p(t+.05),r*1.08)
-    tube(dark,p(.91),b,r)
-
-def hinge(x,z,y,r,depth,side=-1):
-    def p(d): return (x,y+d*side,z)
-    tube(black,p(-depth),p(depth),r,24)
-    for a,b,scale,mat in [(.72,.89,1.04,dark),(.88,.96,.96,bronze),
-                          (.95,1,.85,steel),(1,1.025,.69,black),(1.02,1.065,.6,silver)]:
-        tube(mat,p(depth*a),p(depth*b),r*scale,24)
-    tube(dark,p(depth*1.05),p(depth*1.09),r*.27,8)
-    if r>50:
-        tube(bronze,p(-depth),p(-depth*1.04),r*.83,24)
-        tube(dark,p(-depth*1.04),p(-depth*1.07),r*.77,24)
-        tube(silver,p(-depth*1.07),p(-depth*1.1),r*.52,18)
-        tube(black,p(-depth*1.1),p(-depth*1.13),r*.3,8)
-        for i in range(6):
-            a=pi*i/3
-            stud((x+r*.75*cos(a),p(1.002*depth)[1],z+r*.75*sin(a)),(0,side,0),3.5,True)
-
-def conduit(points,r):
-    for a,b in zip(points,points[1:]):
-        tube(black,a,b,r,10)
-        for t in [.15,.45,.75]:
-            tube(dark,V(a).lerp(V(b),t),V(a).lerp(V(b),t+.075),r*1.05,10)
-
-link='Torso'
+begin('Torso')
 # Spine, shoulder carrier, short bellows under the welding helmet.
 tube(black,(0,0,-315),(0,0,295),74,24)
 for i in range(6):
@@ -194,7 +92,7 @@ panel(dark,[(-119,135,174,-74,64),(-85,151,192,-78,75)],6,20,
 for side in [-1,1]:
     jack((-78,57*side,-307),(-130,89*side,-56),17)
     tube(black,(-78,57*side,-295),(-55,52*side,-117),27)
-link='Pelvis'
+begin('Pelvis')
 hull(dark,[(-101,84,91),(-46,109,145),(29,125,179),(79,101,140)])
 panel(steel,[(15,144,215,73,287),(60,142,201,87,273),(85,125,175,90,270)],
       9,22,[(1,.22,6),(1,.43,6),(1,.57,6),(1,.78,6)])
@@ -211,7 +109,7 @@ panel(steel,[(-3,139,207,-178,178),(41,146,198,-178,178),(76,111,160,-178,178)],
       11,36,[(1,.31,7),(1,.69,7),(1,.88,7),(1,.12,7)],-38)
 panel(steel,[(-118,95,115,-19,19),(-78,135,144,-20,20),(10,154,192,-20,20),
              (62,139,177,-26,26)],11,10,[(2,.1,6),(2,.9,6),(3,.1,5),(3,.9,5)])
-link='Arm'
+begin('Arm')
 hinge(0,175,0,84,82)
 tube(dark,(0,0,-177),(0,0,178),49)
 jack((-47,-17,-138),(-53,-16,144),21)
@@ -241,7 +139,7 @@ for x0,x1,z0,z1 in [(-36,-27,126,179),(-12,-3,126,179),(-27,-12,126,135),
         z2=min(z+4,z1)
         mesh('Stencil',[digit(x0,z),digit(x1,z),digit(x1,z2),digit(x0,z2)],[(0,1,2,3)])
 panel(dark,[(80,114,118,-197,17,0,-10),(95,115,119,-198,17,0,-10)],7,22,bow=18)
-link='Fore'
+begin('Fore')
 tube(dark,(0,0,-152),(0,0,198),45)
 jack((-44,0,-133),(-55,0,154),20)
 jack((40,-31,-122),(44,-29,123),14)
@@ -252,20 +150,8 @@ for z,r in [(-138,61),(-122,66),(114,68)]:
     tube(bronze if z==-122 else dark,(0,0,z),(0,0,z+11),r,24)
 panel(steel,[(-92,68,71,-26,45),(-34,83,78,-22,49),(67,86,85,-15,47),
              (123,73,73,-12,39)],6,9,[(1,.1,5),(2,.1,5)])
-link='Fist'
+begin('Fist')
 # Rigid closed hand. Wrist above, striking surface at Z = -83.5 mm.
-def phalanx(mat,a,b,width,depth,across=(0,1,0)):
-    w=(V(b)-V(a)).normalized()
-    u=V(across).cross(w).normalized()
-    v=w.cross(u)
-    rings=[]
-    for t,k in [(0,.72),(.13,.96),(.31,1),(.72,.97),(.89,.88),(1,.65)]:
-        c=V(a).lerp(V(b),t)
-        rings.append([c+(u*x*depth+v*y*width)*k for x,y in
-                      [(1,.58),(.64,1),(-.64,1),(-1,.58),
-                       (-1,-.58),(-.64,-1),(.64,-1),(1,-.58)]])
-    skin(mat,rings)
-
 def pin(x,y,z,r,half):
     # Recessed axle, brass washer and hexagonal keeper.
     tube(black,(x,y-half,z),(x,y+half,z),r,14)
@@ -310,14 +196,14 @@ phalanx(pale,(62,9,-2),(55,-35,-10),17,17,(0,0,1))
 stud((77,32,5),(1,0,0),4)
 stud((75,-11,-6),(1,0,0),3)
 # Lower cuff and the elbow's service plate.
-link='Fore'
+begin('Fore')
 panel(dark,[(-121,65,66,-179,50),(-109,69,70,-178,50)],6,20)
 for a in [-136,-100,-57,-16]:
     u=(cos(radians(a)),sin(radians(a)),0)
     stud((u[0]*69,u[1]*70,-114),u,4)
 panel(steel,[(90,88,89,-157,51),(119,79,79,-151,54),(154,71,77,-133,41)],7,14,
       [(1,.1,5),(1,.9,5),(1,.46,4)])
-link='Thigh'
+begin('Thigh')
 hinge(0,219,0,84,76)
 tube(dark,(0,0,104),(0,0,216),72,20)
 for z in [111,135,159,183]:
@@ -353,7 +239,7 @@ panel(steel,[(-191,89,82,-93,-29),(-132,101,103,-101,-19),
 panel(dark,[(-178,94,83,-97,-26),(-166,95,89,-99,-24)],5,10,bow=-11)
 for z in [80,102,124]:
     tube(silver,(-42,-81,z),(-20,-88,z+1),6,8)
-link='Shin'
+begin('Shin')
 tube(dark,(0,0,-246),(0,0,239),47)
 jack((-48,0,-173),(-64,0,182),23)
 hinge(0,-240,0,55,67)
@@ -375,7 +261,7 @@ panel(steel,[(-129,70,72,-30,29),(-71,78,81,-42,33),
        (35,97,96,-45,37),(110,95,98,-42,36),(156,83,86,-31,30)],8,11,
        [(1,.08,4),(1,.9,4),(3,.1,5),(3,.92,5)],-12)
 panel(bronze,[(-117,73,74,-32,29),(-110,74,75,-33,30)],4,10,bow=-12)
-link='Foot'
+begin('Foot')
 for i in range(7):
     x=-151+50*i
     hull(black,[(-59,20,89,x),(-51,22,98,x),(-37,22,98,x)],.36,12)
@@ -446,73 +332,18 @@ for name,(color,metal,rough) in palette.items():
 locations={'Torso':(0,0,1490),'Pelvis':(0,0,1100),'Arm':(0,-319,1495),
            'Fore':(0,-319,1122.5),'Fist':(0,-319,925),'Thigh':(0,-174,855),
            'Shin':(0,-174,365),'Foot':(0,-174,60)}
-objects=[]
 for (part,name),(verts,faces) in list(pieces.items()):
     x,y,z=locations[part]
     if y and name!='Stencil':
         locations[part+'L']=(x,-y,z)
         pieces[part+'L',name]=([(vx,-vy,vz) for vx,vy,vz in verts],
                               [tuple(reversed(f)) for f in faces])
-for (part,name),(verts,faces) in pieces.items():
-    key=part+'_'+name
-    data=bpy.data.meshes.new(key)
-    data.from_pydata(verts,[],faces)
-    data.update()
-    bm=bmesh.new()
-    bm.from_mesh(data)
-    if name!='Stencil':
-        bmesh.ops.remove_doubles(bm,verts=bm.verts[:],dist=.000001)
-        bmesh.ops.recalc_face_normals(bm,faces=bm.faces[:])
-    bm.to_mesh(data)
-    bm.free()
-    ob=bpy.data.objects.new(key,data)
-    bpy.context.collection.objects.link(ob)
-    ob.location=V(locations[part])*.001
-    ob.data.materials.append(materials[name])
-    bpy.context.view_layer.objects.active=ob
-    ob.select_set(True)
-    if name in [steel,dark,pale]:
-        mod=ob.modifiers.new('Rolled edges','BEVEL')
-        mod.width=.0018
-        mod.segments=2
-        mod.limit_method='ANGLE'
-        mod.angle_limit=.62
-        mod.use_clamp_overlap=False
-        bpy.ops.object.modifier_apply(modifier=mod.name)
-    # Continuous local projection, shared scale across articulated links.
-    uv=data.uv_layers.new(name='Mill')
-    for loop in data.loops:
-        x,y,z=data.vertices[loop.vertex_index].co
-        uv.data[loop.index].uv=((y+.55*x)*1.8,(z+.48*x-.21*y)*1.8)
-    for poly in data.polygons:
-        poly.use_smooth=True
-    data.set_sharp_from_angle(angle=.68)
-    mod=ob.modifiers.new('Machined normals','WEIGHTED_NORMAL')
-    mod.keep_sharp=True
-    bpy.ops.object.modifier_apply(modifier=mod.name)
-    ob.select_set(False)
-    objects.append(ob)
+objects=bake(materials,locations,[steel,dark,pale])
 bpy.ops.export_scene.gltf(filepath=str(out.parent/'riveter'/'body.glb'),export_format='GLB')
 bpy.ops.import_scene.gltf(filepath=str(out.parent/'riveter'/'riveter.glb'))
 # Editable rigid links, in exactly the pose shown in the in-game studio.
-pose=json.loads((out/'guard.json').read_text())
-convert=Matrix(((1,0,0,0),(0,0,-1,0),(0,1,0,0),(0,0,0,1)))
-def transform(key):
-    return convert @ Matrix(pose[key]+[[0,0,0,1]]) @ convert.inverted()
-
 bpy.data.objects['Riveter001'].matrix_world=transform('Head')
-parents={}
-for ob in objects:
-    prefix=ob.name.split('_')[0]
-    key=prefix if prefix in pose else prefix+'R'
-    if key not in parents:
-        parent=bpy.data.objects.new(key,None)
-        bpy.context.collection.objects.link(parent)
-        parent.matrix_world=transform(key)
-        parent.empty_display_size=.04
-        parents[key]=parent
-    ob.parent=parents[key]
-    ob.location=(0,0,0)
+pose_links(objects)
 # Match the warm steel multiplier applied to the separate head in FighterShell.
 mask=bpy.data.objects['Mask'].data.materials[0]
 nodes=mask.node_tree.nodes
@@ -528,38 +359,4 @@ if socket.links:
 eye=bpy.data.objects['Optics'].data.materials[0].node_tree.nodes.get('Principled BSDF')
 eye.inputs['Emission Color'].default_value=(1,.28,.03,1)
 eye.inputs['Emission Strength'].default_value=2.2
-scene=bpy.context.scene
-scene.world=bpy.data.worlds.new('Studio')
-scene.world.color=(.24,.21,.19)
-scene.render.engine='CYCLES'
-scene.cycles.samples=16
-scene.cycles.use_denoising=False
-scene.render.resolution_x=960
-scene.render.resolution_y=1280
-scene.render.resolution_percentage=100
-bpy.ops.object.camera_add(location=(4.27,-1.81,1.35))
-scene.camera=bpy.context.object
-scene.camera.data.lens=72
-scene.camera.rotation_euler=(V((0,0,1.035))-scene.camera.location).to_track_quat('-Z','Y').to_euler()
-for location,energy,radius,color in [((2,-3,4),380,2.4,(1,.86,.72)),
-                                      ((1,3,2),220,2.2,(.79,.88,1)),
-                                      ((-3,1,3),470,2.6,(1,.85,.66))]:
-    bpy.ops.object.light_add(type='AREA',location=location)
-    light=bpy.context.object
-    light.data.energy=energy
-    light.data.size=radius
-    light.data.color=color
-    light.rotation_euler=(V((0,0,1.2))-V(location)).to_track_quat('-Z','Y').to_euler()
-bpy.ops.mesh.primitive_plane_add(size=200)
-ground=bpy.context.object
-ground.name='Studio floor'
-surface=bpy.data.materials.new('Clay')
-surface.diffuse_color=(.21,.17,.14,1)
-ground.data.materials.append(surface)
-bpy.ops.object.select_all(action='DESELECT')
-for area in bpy.context.screen.areas:
-    if area.type=='VIEW_3D':
-        area.spaces.active.region_3d.view_perspective='CAMERA'
-        area.spaces.active.overlay.show_overlays=False
-bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(out/'riveter-001.blend'),compress=True)
+studio('riveter-001.blend')

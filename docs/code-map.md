@@ -7,6 +7,7 @@
 | Матч | Sparring наследует ContactStand и через него PhysicsStand. Начни с _ready, prepare, start_bout, _physics_process, resolve_impacts, advance_round, reveal_result. Referee управляет фазами и счётом | Match, Bell, Sparring |
 | Меню и фон | MatchMenu, Underground.change_site, FighterPortrait, Workshop.build. Тема через SteelUI.select_site, TacticsPanel, GarageStyle и ui/workshop.gdshaderinc | Menu, Steel, Hud |
 | Гараж и детали | Garage.pick_slot / pick_model / finish, AssemblyPreview (выноски, камера и выбор), KitPreview, RobotKit (слоты, масса, pace), FighterShell и базовый BoxerShell (внешность), WearView | Garage, GarageMenu, Riveter, Fist, Wear |
+| Фантом · средний комплект Лиги | RobotKit.uses_phantom, FreeFight, FighterShell, PhantomBody, общий стенд RiveterPanel. [Модель](phantom-9.23.4.md) | Phantom, Fist, Series, Wear, Replay |
 | Клепальщик №001 | RiveterPanel, RiveterStudio, RobotKit.riveter, FighterShell и RiveterBody. [Сборка и проверка](riveter-9.23.2.md) | RiveterBody, Riveter, RiveterRender |
 | Физика | ActiveRig — тела, приводы, опора, удар и восстановление. Footwork, MotionClips, PunchMotion, SingleSupport, RingMovement. Коэффициенты в BalanceConfig | Footwork, Motion, Fall, Evasion, SingleSupport |
 | Контакты | GloveHit, CollisionDamage, RingPhysics, DockArena, Sparring.resolve_crashes | Impact, Collision, Ring |

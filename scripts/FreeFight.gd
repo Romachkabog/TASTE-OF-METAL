@@ -22,7 +22,7 @@ const PRESETS := [
 	["Шатун", [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], 0, 5, {0: Rack.READ, 1: Rack.PARRY, 3: Rack.PATCH}],
 	[
 		"Фантом",
-		[3, 3, 1, 3, 1, 3, 3, 3, 3, 3],
+		RobotKit.PHANTOM_PRESET,
 		2,
 		4,
 		{0: Rack.READ, 1: Rack.CABLE, 4: Rack.PULSE, 7: Rack.COIL}

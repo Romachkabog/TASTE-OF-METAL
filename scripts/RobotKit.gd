@@ -3,6 +3,7 @@ extends RefCounted
 
 # Adjacent even/odd model IDs are industrial and league variants of the same weight.
 const B = preload("res://scripts/BalanceConfig.gd")
+const PHANTOM_PRESET := [3, 3, 1, 3, 1, 3, 3, 3, 3, 3]
 const SERIES := ["Цех", "Лига"]
 const DRIVES := [&"ArmL", &"ArmR", &"LegL", &"LegR"]
 enum { HEAD, CORE, ARM_L, ARM_R, FIST_L, FIST_R, LEG_L, LEG_R, FOOT_L, FOOT_R }
@@ -240,3 +241,8 @@ func pace() -> float:
 
 func uses_riveter(index: int) -> bool:
 	return riveter and models[index] == 2
+
+
+func uses_phantom(index: int) -> bool:
+	# The roster's Phantom wears a lighter left arm and glove under matching armour.
+	return models[index] == 3 or (index in [ARM_L, FIST_L] and models == PHANTOM_PRESET)

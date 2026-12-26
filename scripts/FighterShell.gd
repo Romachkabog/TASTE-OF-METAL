@@ -1,5 +1,6 @@
 extends "res://scripts/BoxerShell.gd"
 
+const Phantom = preload("res://scripts/PhantomBody.gd")
 const Body = preload("res://scripts/RiveterBody.gd")
 const B = preload("res://scripts/BalanceConfig.gd")
 const COPPER := Color("#b6653d")
@@ -45,12 +46,17 @@ func dial(parent: Node3D, at: Vector3, radius: float, color: Color) -> void:
 
 
 func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
-	if kit.uses_riveter(Kit.CORE):
+	if kit.uses_phantom(Kit.CORE):
+		Phantom.fit(torso, "Torso", Kit.CORE)
+		Phantom.fit(pelvis, "Pelvis", Kit.CORE)
+	elif kit.uses_riveter(Kit.CORE):
 		Body.fit(torso, "Torso", Kit.CORE)
 		Body.fit(pelvis, "Pelvis", Kit.CORE)
 	else:
 		procedural_core(pelvis, torso)
-	if kit.models[Kit.HEAD] == 2 and kit.welding_mask:
+	if kit.uses_phantom(Kit.HEAD):
+		Phantom.fit(head, "Head", Kit.HEAD)
+	elif kit.models[Kit.HEAD] == 2 and kit.welding_mask:
 		welder(head)
 	else:
 		face(mount(head, Vector3.ZERO, Vector3(.765, .844, .75)))
@@ -245,6 +251,13 @@ func welder(head: Node3D) -> void:
 func arm(upper: Node3D, fore: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.ARM_L + right
+	if kit.uses_phantom(slot):
+		var suffix := "R" if right else "L"
+		var scale_x := width / .1295
+		Phantom.fit(upper, "Arm" + suffix, slot, scale_x)
+		Phantom.fit(fore, "Fore" + suffix, slot, scale_x)
+		build_fist(fore, side, right)
+		return
 	if kit.uses_riveter(slot):
 		Body.fit(upper, "Arm", slot, right == 0)
 		Body.fit(fore, "Fore", slot, right == 0)
@@ -375,6 +388,9 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 		return
 	var palm := mount(fore, Vector3(0, -B.LOWER_ARM * .5, 0), Vector3.ONE * kit.fist_width(right))
 	palm.name = "Fist"
+	if kit.uses_phantom(slot):
+		Phantom.fit(palm, "FistR" if right else "FistL", slot)
+		return
 	# Glove space is a unit cube. -Y strikes, +X is the curled side.
 	# A narrow palm ends at y=-.17, leaving a separate bay for each digit.
 	drum(palm, Vector3(0, .43, 0), .336, .14, STEEL, true)
@@ -479,6 +495,12 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.LEG_L + right
+	if kit.uses_phantom(slot):
+		var suffix := "R" if right else "L"
+		Phantom.fit(thigh, "Thigh" + suffix, slot)
+		Phantom.fit(shin, "Shin" + suffix, slot)
+		build_boot(foot, side, right)
+		return
 	if kit.uses_riveter(slot):
 		Body.fit(thigh, "Thigh", slot, right == 0)
 		Body.fit(shin, "Shin", slot, right == 0)
@@ -587,6 +609,10 @@ func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -
 
 func build_boot(foot: Node3D, side: float, right: int) -> void:
 	slot = Kit.FOOT_L + right
+	if kit.uses_phantom(slot):
+		var suffix := "R" if right else "L"
+		Phantom.fit(foot, "Foot" + suffix, slot)
+		return
 	if kit.uses_riveter(slot):
 		Body.fit(foot, "Foot", slot, right == 0)
 		return
