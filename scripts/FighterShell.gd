@@ -1,5 +1,6 @@
 extends "res://scripts/BoxerShell.gd"
 
+const Baron = preload("res://scripts/BaronBody.gd")
 const Phantom = preload("res://scripts/PhantomBody.gd")
 const Body = preload("res://scripts/RiveterBody.gd")
 const B = preload("res://scripts/BalanceConfig.gd")
@@ -46,7 +47,10 @@ func dial(parent: Node3D, at: Vector3, radius: float, color: Color) -> void:
 
 
 func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
-	if kit.uses_phantom(Kit.CORE):
+	if kit.uses_baron(Kit.CORE):
+		Baron.fit(torso, "Torso", Kit.CORE)
+		Baron.fit(pelvis, "Pelvis", Kit.CORE)
+	elif kit.uses_phantom(Kit.CORE):
 		Phantom.fit(torso, "Torso", Kit.CORE)
 		Phantom.fit(pelvis, "Pelvis", Kit.CORE)
 		var skirt := pelvis.get_node("Skirt") as Phantom.Skirt
@@ -57,7 +61,9 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 		Body.fit(pelvis, "Pelvis", Kit.CORE)
 	else:
 		procedural_core(pelvis, torso)
-	if kit.uses_phantom(Kit.HEAD):
+	if kit.uses_baron(Kit.HEAD):
+		Baron.fit(head, "Head", Kit.HEAD)
+	elif kit.uses_phantom(Kit.HEAD):
 		Phantom.fit(head, "Head", Kit.HEAD)
 	elif kit.models[Kit.HEAD] == 2 and kit.welding_mask:
 		welder(head)
@@ -254,6 +260,13 @@ func welder(head: Node3D) -> void:
 func arm(upper: Node3D, fore: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.ARM_L + right
+	if kit.uses_baron(slot):
+		var suffix := "R" if right else "L"
+		var scale_x := width / .1565
+		Baron.fit(upper, "Arm" + suffix, slot, scale_x)
+		Baron.fit(fore, "Fore" + suffix, slot, scale_x)
+		build_fist(fore, side, right)
+		return
 	if kit.uses_phantom(slot):
 		var suffix := "R" if right else "L"
 		var scale_x := width / .1295
@@ -391,6 +404,9 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 		return
 	var palm := mount(fore, Vector3(0, -B.LOWER_ARM * .5, 0), Vector3.ONE * kit.fist_width(right))
 	palm.name = "Fist"
+	if kit.uses_baron(slot):
+		Baron.fit(palm, "FistR" if right else "FistL", slot)
+		return
 	if kit.uses_phantom(slot):
 		Phantom.fit(palm, "FistR" if right else "FistL", slot)
 		return
@@ -498,6 +514,12 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.LEG_L + right
+	if kit.uses_baron(slot):
+		var suffix := "R" if right else "L"
+		Baron.fit(thigh, "Thigh" + suffix, slot)
+		Baron.fit(shin, "Shin" + suffix, slot)
+		build_boot(foot, side, right)
+		return
 	if kit.uses_phantom(slot):
 		var suffix := "R" if right else "L"
 		Phantom.fit(thigh, "Thigh" + suffix, slot)
@@ -612,6 +634,10 @@ func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -
 
 func build_boot(foot: Node3D, side: float, right: int) -> void:
 	slot = Kit.FOOT_L + right
+	if kit.uses_baron(slot):
+		var suffix := "R" if right else "L"
+		Baron.fit(foot, "Foot" + suffix, slot)
+		return
 	if kit.uses_phantom(slot):
 		var suffix := "R" if right else "L"
 		Phantom.fit(foot, "Foot" + suffix, slot)

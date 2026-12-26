@@ -12,7 +12,7 @@ func run() -> void:
 	var g = ring.garage
 	var original: Dictionary = g.pair[0].data()
 	click(g.phantom_button)
-	check(g.exhibit.visible and g.exhibit.phantom, "Missing Phantom stand")
+	check(g.exhibit.visible and g.exhibit.model_id == 3, "Missing Phantom stand")
 	check(g.exhibit.stand.model.has_node("Head/Head_Lens"), "No optics")
 	click(g.exhibit.stance)
 	press(KEY_ESCAPE)

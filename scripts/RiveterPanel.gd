@@ -8,7 +8,7 @@ var stance: Button
 var apply: Button
 var details: Label
 var trial: Loadout
-var phantom := false
+var model_id := 2
 var title: Label
 var series: Label
 
@@ -27,16 +27,16 @@ func _ready() -> void:
 	hide()
 
 
-func open(profile: Loadout, red: bool, league := false) -> void:
+func open(profile: Loadout, red: bool, index := 2) -> void:
 	if stand:
 		return
-	phantom = league
-	title.text = "ФАНТОМ" if league else "КЛЕПАЛЬЩИК"
-	series.text = "СРЕДНИЙ    /    ЛИГА" if league else "001    /    ЦЕХ"
+	model_id = index
+	title.text = RobotKit.MODELS[0][index].to_upper()
+	series.text = ["001    /    ЦЕХ", "СРЕДНИЙ    /    ЛИГА", "ТЯЖЁЛЫЙ    /    ЦЕХ"][index - 2]
 	trial = profile.copy()
-	trial.kit.models.fill(3 if league else 2)
-	trial.kit.riveter = not league
-	trial.kit.welding_mask = not league
+	trial.kit.models.fill(index)
+	trial.kit.riveter = index == 2
+	trial.kit.welding_mask = index == 2
 	trial.kit.finish = 0
 	var removed := trial.modules.fit(trial.kit)
 	var note := "В черновике заменятся все 10 деталей. Имя, чипы и жесты сохранятся."
@@ -51,7 +51,7 @@ func open(profile: Loadout, red: bool, league := false) -> void:
 	place(stand, Rect2(0, 79, 1100, 510))
 	show()
 	stand.display(trial.kit, red)
-	stance.text = "Опустить руки"
+	stance.text = "Опустить руки" if stand.guard else "Боевая стойка"
 	stance.grab_focus()
 
 
@@ -62,7 +62,7 @@ func flip() -> void:
 
 
 func reset_view() -> void:
-	stand.yaw = .39
+	stand.yaw = stand.default_yaw()
 	stand.zoom = 1.
 	stand.height = 1.02
 	stand.view()

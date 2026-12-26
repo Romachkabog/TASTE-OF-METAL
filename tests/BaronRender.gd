@@ -1,0 +1,68 @@
+# Optional studio captures, without changing a player's robot.
+# godot --script tests/BaronRender.gd -- /absolute/output/directory
+# Use --headless for just the Blender pose, with art/source as the output directory.
+extends SceneTree
+
+var stand := preload("res://scripts/RiveterStudio.gd").new()
+var output: String
+
+
+func _initialize() -> void:
+	call_deferred("run")
+
+
+func shot(id: String, angle: float, center: float, scale: float) -> void:
+	stand.yaw = angle
+	stand.height = center
+	stand.zoom = scale
+	stand.view()
+	for i in 2:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var image := stand.viewport.get_texture().get_image()
+	if image.save_png(output.path_join(id + ".png")) != OK:
+		push_error("Cannot save " + id)
+
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or not DirAccess.dir_exists_absolute(args[0]):
+		quit(2)
+		return
+	output = args[0]
+	root.add_child(stand)
+	stand.size = Vector2(1110, 1500)
+	var kit := RobotKit.new()
+	kit.models.fill(4)
+	stand.display(kit, false)
+	var transforms := {}
+	for link: Node3D in stand.model.get_children():
+		var matrix := link.transform
+		for row in ["FistR", "FistL"]:
+			if link.name == "Fore" + row.right(1):
+				transforms[row] = rows(matrix * link.get_node("Fist").transform)
+		transforms[link.name] = rows(matrix)
+	var file := FileAccess.open(output.path_join("baron-rest.json"), FileAccess.WRITE)
+	if not file:
+		quit(3)
+		return
+	file.store_string(JSON.stringify(transforms, "  ") + "\n")
+	file.close()
+	if DisplayServer.get_name() != "headless":
+		await shot("Baron", .12, 1.02, 1.03)
+		await shot("Side", -.69, 1.02, 1.)
+		stand.size = Vector2(1440, 1050)
+		await shot("Visor", .23, 1.73, 3.2)
+		stand.size = Vector2(1110, 1500)
+		await shot("Back", 3.47, 1.02, 1.)
+		stand.guard = true
+		stand.pose()
+		await shot("Guard", -.32, 1.02, 1.)
+	quit()
+
+
+func rows(t: Transform3D) -> Array:
+	var result := []
+	for i in 3:
+		result.append([t.basis.x[i], t.basis.y[i], t.basis.z[i], t.origin[i]])
+	return result

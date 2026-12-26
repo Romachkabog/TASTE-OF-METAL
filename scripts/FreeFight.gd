@@ -27,7 +27,7 @@ const PRESETS := [
 		4,
 		{0: Rack.READ, 1: Rack.CABLE, 4: Rack.PULSE, 7: Rack.COIL}
 	],
-	["Барон", [4, 4, 2, 4, 2, 4, 4, 4, 4, 4], 3, 0, {0: Rack.ECO, 3: Rack.BREAKER, 6: Rack.ANCHOR}],
+	["Барон", RobotKit.BARON_PRESET, 3, 0, {0: Rack.ECO, 3: Rack.BREAKER, 6: Rack.ANCHOR}],
 	[
 		"Гром",
 		[5, 5, 5, 5, 5, 5, 5, 5, 5, 5],

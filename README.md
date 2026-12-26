@@ -8,6 +8,12 @@
 
 Игра раньше называлась DEADWEIGHT. Если в новой папке нет сохранений, игра ищет чипы и библиотеку гаража в прежней папке. Новые сохранения записываются в папку Taste Of Metal.
 
+## 9.23.7 · Барон
+
+В **Гараже → Барон** можно рассмотреть тяжёлого робота Цеха с опущенными руками, переключить его в боевую стойку и установить все десять деталей в черновик. У него цельный стальной нагрудник, открытые приводы пояса и две янтарные линзы под кромкой шлема. В свободном бою у Барона остались прежние масса, модули и средняя левая рука с кулаком.
+
+[В полный рост](docs/baron-9.23.7.png) · [Боевая стойка](docs/baron-guard-9.23.7.png) · [На ринге](docs/baron-ring-9.23.7.png) · [Модель и проверки](docs/baron-9.23.7.md)
+
 ## 9.23.6 · Пропорции Фантома
 
 **Гараж → Фантом**. У юбки уменьшен расклёшенный край, бёдра и голени стали уже. На стенде колени и стопы расположены ближе друг к другу. Десять подвижных секций по-прежнему приподнимаются при движении ног.
@@ -946,6 +952,7 @@ godot --headless --fixed-fps 120 --script tests/DriveCheck.gd
 godot --headless --fixed-fps 120 --script tests/PowerCheck.gd
 godot --headless --fixed-fps 120 --script tests/EvasionCheck.gd
 godot --headless --fixed-fps 120 --script tests/FistCheck.gd
+godot --headless --fixed-fps 120 --script tests/BaronCheck.gd
 godot --headless --fixed-fps 120 --script tests/CornerWalkCheck.gd
 godot --headless --fixed-fps 120 --script tests/FallCheck.gd
 godot --headless --fixed-fps 120 --script tests/ChargeCheck.gd

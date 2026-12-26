@@ -86,6 +86,8 @@ func finish_metal(entry: Finish, index: int, peak: int, mark: Dictionary) -> voi
 		var mat := ShaderMaterial.new()
 		mat.shader = Metal
 		mat.set_shader_parameter("paint", entry.clean.albedo_color)
+		if entry.clean.albedo_texture:
+			mat.set_shader_parameter("finish_texture", entry.clean.albedo_texture)
 		mat.set_shader_parameter("metal", entry.clean.metallic)
 		mat.set_shader_parameter("base_roughness", entry.clean.roughness)
 		mat.set_shader_parameter("pattern", float(index) * 1.71)

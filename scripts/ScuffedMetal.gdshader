@@ -5,6 +5,7 @@ shader_type spatial;
 uniform mat4 link_from_mesh;
 uniform vec3 hit_local;
 uniform vec3 paint : source_color;
+uniform sampler2D finish_texture : source_color, hint_default_white, repeat_enable, filter_linear_mipmap;
 uniform float metal;
 uniform float base_roughness;
 uniform float wear;
@@ -44,7 +45,7 @@ void fragment() {
 	float bowl = (1. - smoothstep(0.45, 1., r)) * smoothstep(0.13, 0.6, wear);
 	float lip = (1. - smoothstep(0.0, 0.14, abs(r - 0.77))) * smoothstep(0.08, 0.55, wear);
 	vec3 steel = mix(vec3(0.035,0.041,0.055), vec3(0.34,0.37,0.4), patchiness);
-	vec3 base = mix(paint * (1. - 0.47 * wear), steel, exposed);
+	vec3 base = mix(paint * texture(finish_texture, UV).rgb * (1. - 0.47 * wear), steel, exposed);
 	float scratch = clamp(lip * 0.9 + cut * smoothstep(0.,0.22,wear), 0., 1.);
 	ALBEDO = mix(base, vec3(0.76,0.79,0.8), scratch) * (1. - 0.76 * bowl);
 	ROUGHNESS = mix(base_roughness, 0.83, loss) - 0.22 * scratch;
