@@ -19,6 +19,88 @@ var shock := 0.
 var failed_arms := 0
 var active := false
 
+# Local response: x = chest roll, y = chest twist, z = neck turn.
+var deflection := Vector3.ZERO
+var rate := Vector3.ZERO
+var compression := 0.
+var recoil_scale := Vector2.ONE
+var step := Vector2.ZERO
+var step_time := 0.
+var landing := 0.
+var stepping := false
+var guard_side := 0.
+var guard_load := 0.
+
+
+func absorb(bot, hit) -> void:
+	if not bot.upright():
+		return
+	# Jolt already delivered the impulse. Here J/m controls only the pose
+	# and the request to the ordinary footwork controller.
+	var frame: Basis = bot.pelvis.global_basis.inverse()
+	var direction: Vector3 = hit.drive.normalized()
+	if direction.is_zero_approx():
+		direction = hit.contact_direction
+	var axis: Vector3 = frame * direction
+	var point: Vector3 = frame * (hit.impact - bot.torso.global_position)
+	var load := clampf(hit.impulse / maxf(bot.total_mass, 1.), 0., .92)
+	var side := clampf(point.z / .33, -1., 1.)
+	var turn := clampf(point.cross(axis).y / .32, -1., 1.)
+	var head: bool = hit.zone == &"Head"
+	var body: bool = hit.zone == &"Torso"
+	var strength := load * (.40 if hit.blocked else 1.)
+	if hit.blocked:
+		guard_side = 1. if hit.zone == &"ArmR" else -1.
+		guard_load = minf(.18, guard_load + load * .32)
+		velocity = minf(2.4, velocity + load * 3.2)
+	elif head or body or hit.impulse >= 24.:
+		var inertia := clampf(112. / maxf(bot.total_mass, 1.), .68, 1.32)
+		recoil_scale = inertia * (Vector2(.65, 1.16) if head else Vector2(.64, .37))
+	var roll := axis.z + side * (.18 if head else -.33)
+	var response := Vector3(roll * 3.2, turn * 6., turn * (10. if head else 1.5))
+	rate = (rate + response * strength).limit_length(7.)
+	compression = minf(.058, compression + strength * (.102 if body else .038))
+	if not hit.blocked and load > .30 and axis.x < -.44 and (head or body):
+		step = Vector2(axis.x, axis.z).normalized() * lerpf(.68, .93, smoothstep(.30, .68, load))
+		if not stepping:
+			step_time = .23
+
+
+func foot_request(bot, request: Vector2, dt: float) -> Vector2:
+	if step_time <= 0.:
+		stepping = false
+		return request
+	step_time = maxf(0., step_time - dt)
+	if (not bot.live or not bot.mobile() or bot.attacking or bot.evading or bot.running
+			or bot.motion.active or bot.yielding or not bot.Motion.space(bot, step.normalized())):
+		step_time = 0.
+		stepping = false
+		return request
+	if stepping and bot.feet.swing != 0:
+		# Hold the request through double support so braking cannot abort toe-off.
+		if bot.feet.phase < .15:
+			return step
+		stepping = false
+		step_time = 0.
+		return request
+	if bot.feet.swing != 0 or not bot.Motion.supported(bot):
+		return request
+	stepping = true
+	return step
+
+
+func settle(bot, dt: float) -> void:
+	# Bend on approach to touchdown, then unload over the following beat.
+	var load := 0.
+	if bot.feet.swing != 0 and not bot.feet.sprint_step:
+		load = smoothstep(.62, .94, bot.feet.phase) * minf(1., bot.feet.intent.length())
+	landing = move_toward(landing, load * (.004 + .006 * weight), dt * .062)
+	guard_load = move_toward(guard_load, 0., dt * .74)
+	compression = move_toward(compression, 0., dt * .19)
+	var spring := lerpf(23., 16., weight)
+	rate -= dt * (spring * spring * deflection + 1.24 * spring * rate)
+	deflection = (deflection + dt * rate).limit_length(.21)
+
 
 func observe(bot, rival, counting: bool, dt: float) -> void:
 	var safe: bool = counting and rival.head_shock and bot.upright() and bot.stamina > 52.
@@ -31,6 +113,14 @@ func observe(bot, rival, counting: bool, dt: float) -> void:
 			salute = 0.
 	active = bot.upright() and (bot.live or safe)
 	if not active:
+		step_time = 0.
+		stepping = false
+		landing = 0.
+		compression = 0.
+		rate = Vector3.ZERO
+		deflection = Vector3.ZERO
+		guard_load = 0.
+		recoil_scale = Vector2.ONE
 		pitch = 0.
 		velocity = 0.
 		previous_speed = 0.
@@ -40,6 +130,7 @@ func observe(bot, rival, counting: bool, dt: float) -> void:
 		threat = 0.
 		return
 	weight = smoothstep(78., 160., bot.total_mass)
+	settle(bot, dt)
 	var fatigue_goal := maxf(1. - smoothstep(14., 62., bot.stamina), smoothstep(54., 94., bot.cpu_heat))
 	fatigue = move_toward(fatigue, fatigue_goal, dt * 2.)
 	var tempo: float = [1., 1.26, .91, .78][bot.boxing.kind]
@@ -80,7 +171,8 @@ func load_turn(bot) -> float:
 
 
 func sink() -> float:
-	return blend * (.025 * fatigue + (.006 + .004 * weight) * (1. - cos(cycle * 2.))) + shock * .19
+	var bounce := (.006 + .004 * weight) * (1. - cos(cycle * 2.))
+	return landing + compression + blend * (.025 * fatigue + bounce) + shock * .19
 
 
 func pose(bot) -> void:
@@ -89,11 +181,17 @@ func pose(bot) -> void:
 	var targets: Dictionary = bot.targets
 	targets.Torso += pitch - blend * fatigue * .065 - shock * .42
 	targets.Head += pitch * .58 + threat * .044 - nod + shock
+	if bot.guarding and guard_load > 0.:
+		var side := "R" if guard_side > 0. else "L"
+		targets["Arm" + side] -= guard_load
+		targets["Fore" + side] += guard_load * .4
 	if bot.attacking or bot.guarding:
 		return
 	for side in ["L", "R"]:
 		if not bot.working("Arm" + side):
 			continue
+		# Counter-swing follows the loaded foot and fades as the stance closes.
+		var counter: float = bot.feet.pump * blend * (1. if side == "L" else -1.)
 		var pulse := blend * sin(cycle + (.7 if side == "R" else -.7))
-		targets["Arm" + side] += pulse * .058 - blend * fatigue * .14
-		targets["Fore" + side] -= pulse * .055 + blend * fatigue * .22
+		targets["Arm" + side] += counter + pulse * .058 - blend * fatigue * .14
+		targets["Fore" + side] -= counter * .5 + pulse * .055 + blend * fatigue * .22

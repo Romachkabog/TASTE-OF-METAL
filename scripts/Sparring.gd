@@ -637,10 +637,7 @@ func resolve_impacts(dt := 1. / 120.) -> void:
 		var other := bots[1 - i]
 		var shock_scale := other.shock_resistance(hit.zone)
 		hit.resolve(bots[i], other)
-		if hit.blocked:
-			other.dynamics.velocity += minf(1.7, hit.impulse * .026)
-		elif hit.impulse > B.BODY_SHOCK * .55:
-			other.dynamics.shock = .09
+		other.dynamics.absorb(other, hit)
 		if bots[i].audit:
 			bots[i].audit.contact(hit)
 		if drill.active and i == drill.side:

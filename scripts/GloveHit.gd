@@ -7,6 +7,7 @@ const B = preload("res://scripts/BalanceConfig.gd")
 var zone := &""
 var impulse := 0.0
 var contact_impulse := 0.0
+var contact_direction := Vector3.ZERO
 var drive := Vector3.ZERO
 var receiver: RigidBody3D
 var source: RigidBody3D
@@ -99,6 +100,7 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 	receiver = state.get_contact_collider_object(index)
 	source = striker
 	contact_impulse = impulse
+	contact_direction = -state.get_contact_local_normal(index)
 	striking_zone = (
 		&"Head" if head_attack else StringName(("Leg" if kick else "Arm") + attacker.hand)
 	)
@@ -109,7 +111,7 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 	)
 	# Releasing trapped arms switches off their drives, not the neck servo.
 	if attacker.dueling and attacker.kit and (head_attack or not attacker.yielding):
-		var direction := -state.get_contact_local_normal(index)
+		var direction := contact_direction
 		if ram:
 			# The legs drive horizontally. Don't launch a rival off a sloped guard.
 			var mass := (

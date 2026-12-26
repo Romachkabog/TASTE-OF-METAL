@@ -331,8 +331,8 @@ func drive_waist(reach: float) -> void:
 				level, minf(1., B.COUNTER_LEAN / maxf(.001, level.get_angle()))
 			)
 		)
-		roll = feet.slip * B.DODGE_ROLL + dynamics.sway
-		twist += dynamics.load_turn(self)
+		roll = feet.slip * B.DODGE_ROLL + dynamics.sway + dynamics.deflection.x
+		twist += dynamics.load_turn(self) + dynamics.deflection.y
 		if power_stroke() and high_target and technique in [Punch.STRAIGHT, Punch.STEP_JAB]:
 			roll += (.13 * reach + .16 * shoulder_drive) * (1 if hand == "R" else -1)
 		if stagger > 0.:
@@ -366,7 +366,7 @@ func drive_waist(reach: float) -> void:
 		if upright() and not (attacking and Punch.uses_head(technique)):
 			gaze = clampf(angle_difference(torso.rotation.y, heading), -.48, .48)
 			if dynamics.active:
-				gaze = dynamics.gaze
+				gaze = clampf(dynamics.gaze + dynamics.deflection.z, -.56, .56)
 				bank += dynamics.threat * .056 * (1. if lead_hand == "R" else -1.)
 			bank -= roll * .15
 		bank += shoulder_entry * .09
@@ -1700,8 +1700,8 @@ func aim(reach: float) -> void:
 		targets["Torso"] -= motion.lean()
 	if stagger > 0:
 		var kick := recoil_angle()
-		targets["Torso"] += kick
-		targets["Head"] += kick * 1.65
+		targets["Torso"] += kick * dynamics.recoil_scale.x
+		targets["Head"] += kick * 1.65 * dynamics.recoil_scale.y
 
 	if gesture.weight > 0.:
 		targets.Torso = lerpf(targets.Torso, gesture.chest, gesture.weight)
@@ -2491,7 +2491,7 @@ func _physics_process(dt: float) -> void:
 		if mobile():
 			feet.tick(
 				dt,
-				Vector2(stride, sidestep),
+				dynamics.foot_request(self, Vector2(stride, sidestep), dt),
 				turn,
 				pelvis.basis.y.angle_to(Vector3.UP),
 				walking_rate(),
