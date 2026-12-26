@@ -33,8 +33,6 @@ func run() -> void:
 	root.add_child(stand)
 	stand.size = Vector2(1110, 1500)
 	var kit := RobotKit.new()
-	kit.welding_mask = true
-	kit.riveter = true
 	stand.display(kit, false)
 	var transforms := {}
 	for link: Node3D in stand.model.get_children():

@@ -21,7 +21,7 @@ func run() -> void:
 	click(g.exhibit.apply)
 	var full := Kit.new()
 	full.models.fill(3)
-	check(g.kit.models == full.models and not g.kit.riveter, "Wrong kit")
+	check(g.kit.models == full.models and not g.kit.uses_riveter(Kit.CORE), "Wrong kit")
 	g.pick_slot(Kit.ARM_L)
 	g.pick_model(0)
 	check(not g.preview.model.has_node("ArmL/ArmL_Plum"), "Replaced arm still present")

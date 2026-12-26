@@ -32,6 +32,31 @@ func bounds(group: Node3D, frame: Node3D) -> AABB:
 	return result
 
 
+# The 001 GLB groups meshes by material. Its five pale plates are in metres,
+# with four stepped knuckles behind the transverse thumb plate.
+func inspect_riveter(palm: Node3D, side: int, half: Vector3, label: String) -> void:
+	var patch: MeshInstance3D = palm.get_node("FistL_Patch" if side < 0 else "Fist_Patch")
+	var plates := {}
+	for point: Vector3 in patch.mesh.get_faces():
+		var z := point.z * side  # index finger to little finger
+		var index := 4 if point.x > .03 else int(z > -.036) + int(z > .002) + int(z > .039)
+		var box: AABB = plates.get(index, AABB(point, Vector3.ZERO))
+		plates[index] = box.expand(point)
+	if plates.size() != 5:
+		check(false, label + " missing digit")
+		return
+	var thumb: AABB = plates[4]
+	check(thumb.size.z > .045 and thumb.get_center().z * side > .01, label + " thumb orientation")
+	for i in 4:
+		var pad: AABB = plates[i]
+		check(pad.size.z > .026 and pad.size.x > .05, label + " missing finger plate")
+		var gap := pad.position.y + half.y
+		var expected: float = [.005, .002, .006, .014][i]
+		check(absf(gap - expected) < .001, label + " knuckle plane mismatch")
+		for j in range(i + 1, 5):
+			check(not pad.intersects(plates[j]), label + " overlapping finger plates")
+
+
 func inspect(hand: Node3D, side: int, label: String) -> void:
 	var palm: Node3D = hand.get_node("Fist")
 	var shape: CollisionShape3D = hand.get_node("Glove")
@@ -39,6 +64,10 @@ func inspect(hand: Node3D, side: int, label: String) -> void:
 	var envelope := AABB(-half, half * 2.)
 	var actual := bounds(palm, shape)
 	check(envelope.grow(.0001).encloses(actual), label + " outside collider")
+	if palm.has_node("FistL_Patch") or palm.has_node("Fist_Patch"):
+		check(actual.size.x > .16 and actual.size.z > .15, label + " missing 001 hand surface")
+		inspect_riveter(palm, side, half, label)
+		return
 	check(
 		actual.size.x > .95 * envelope.size.x and actual.size.z > .95 * envelope.size.z,
 		label + " invisible contact surface"

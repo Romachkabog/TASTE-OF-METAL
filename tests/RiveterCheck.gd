@@ -9,16 +9,21 @@ func mask(root_node: Node) -> MeshInstance3D:
 
 func run() -> void:
 	var legacy := Kit.new().data()
-	legacy.erase("welding_mask")
 	legacy.erase("finish")
-	check(not Kit.decode(legacy).welding_mask, "Legacy kit changed")
+	check(Kit.decode(legacy).uses_riveter(Kit.HEAD), "Pre-001 kit lost mask")
+	legacy.merge({"riveter": false, "welding_mask": false, "finish": 3, "title": "Свой"}, true)
+	var migrated := Kit.decode(legacy)
+	check(migrated.title == "Свой" and migrated.finish == 3, "Lost legacy name or colour")
+	for i in Kit.LABELS.size():
+		check(migrated.uses_riveter(i), "Old switch hid part %d" % i)
+	check(not migrated.data().has("riveter") and not migrated.data().has("welding_mask"), "Obsolete options")
 	var ring = stage()
 	await process_frame
 	ring.open_garage()
 	var g = ring.garage
 	var p = g.preview
 	await process_frame
-	check(not mask(p.model), "Expected procedural default")
+	check(mask(p.model) != null and p.model.has_node("Torso/Torso_Patch"), "Missing default 001")
 	g.toggle_mode()
 	check(not g.slots[4].button.is_visible_in_tree(), "Collapsed glove still visible")
 	click(g.slots[Kit.ARM_L].button)
@@ -49,6 +54,7 @@ func run() -> void:
 	g.pick_slot(6)
 	check(p.inspect == 0, "Opened two pages")
 	click(g.options[3].button)
+	check(not g.paint_button.visible and mask(p.model) == null, "Mask leaked to Phantom")
 	press(KEY_ESCAPE)
 	check(g.kit.models[0] == 2 and g.kit.models[4] == 4, "Cancel overwrote draft")
 	check(g.slots[0].button.has_focus(), "Lost keyboard focus")
@@ -60,7 +66,7 @@ func run() -> void:
 	click(g.options[1].button)
 	click(g.options[2].button)
 	check(g.pair[0].modules.slots[0] == Profile.Rack.RESERVE, "Trial lost original module")
-	click(g.variant_button)
+	check(g.paint_button.is_visible_in_tree() and mask(p.model) != null, "Mask not installed")
 	var old_color: Color = mask(p.model).material_override.albedo_color
 	var zones := {}
 	for item in p.model.get_node("Head").find_children("*", "MeshInstance3D", true, false):
@@ -75,8 +81,8 @@ func run() -> void:
 	check(not p.travel and p.camera.transform.is_equal_approx(saved), "Reduced motion")
 	click(g.apply_button)
 	var loaded := Profile.load_pair(path)
-	check(loaded[0].kit.welding_mask and loaded[0].kit.finish == 1, "Save/reload")
-	check(loaded[0].kit.models[4] == 4 and not loaded[1].kit.welding_mask, "Wrong corner")
+	check(loaded[0].kit.uses_riveter(Kit.HEAD) and loaded[0].kit.finish == 1, "Save/reload")
+	check(loaded[0].kit.models[4] == 4 and loaded[1].kit.finish == 0, "Wrong corner")
 	ring.start_bout(44)
 	var rig = ring.rig
 	var head: RigidBody3D = rig.get_node("Head")

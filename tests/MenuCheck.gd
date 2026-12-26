@@ -53,6 +53,10 @@ func start() -> void:
 
 
 func presets() -> void:
+	var rival := Roster.preset(2)
+	check(rival.kit.title == "Клепальщик" and rival.kit.total() == 114., "Workshop middleweight")
+	check(menu.home.hero.model.has_node("Torso/Torso_Patch"), "Missing home Riveter")
+	check(menu.home.hero.model.find_child("Mask", true, false) != null, "Missing home mask")
 	var chips := []
 	for i in Roster.PRESETS.size():
 		var p := Roster.preset(i)
@@ -199,6 +203,11 @@ func bout() -> void:
 	check(menu.roster.selection[0] == 1, "First corner keys")
 	menu.shuffle_rival()
 	check(menu.roster.selection[1] not in [0, 1, 16], "Random rival repeated")
+	menu.selected(3, 0)
+	var card = menu.cards[0]
+	check(card.select.text.begins_with("Клепальщик"), "Free fight name")
+	check(card.portrait.model.has_node("Torso/Torso_Patch"), "Free fight chest")
+	check(card.portrait.model.find_child("Mask", true, false) != null, "Free fight mask")
 	menu.selected(5, 0)
 	menu.selected(2, 1)
 	for i in 2:
@@ -262,8 +271,8 @@ func bout() -> void:
 
 
 func run() -> void:
-	presets()
 	await start()
+	presets()
 	navigation()
 	garage()
 	await bout()

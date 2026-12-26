@@ -145,6 +145,9 @@ func selection() -> void:
 		var loaded := P.from_data(JSON.parse_string(JSON.stringify(chip.data())))
 		check(loaded != null and loaded.data() == chip.data(), "Invalid example %d" % i)
 		var enemy := Practice.opponent(i)
+		if i == Practice.BODY:
+			check(enemy.kit.title == "Клепальщик", "Wrong first rival")
+			check(menu.exercises.rival.model.has_node("Torso/Torso_Patch"), "Missing 001 in practice")
 		check(
 			Practice.Loadout.decode(JSON.parse_string(JSON.stringify(enemy.data()))) != null,
 			"Invalid opponent"

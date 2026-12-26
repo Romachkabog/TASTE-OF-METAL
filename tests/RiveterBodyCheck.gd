@@ -11,6 +11,7 @@ func run() -> void:
 	g.rename_robot("Старое имя")
 	g.kit.models[4] = 4
 	g.kit.greeting = 3
+	var opponent: Dictionary = g.pair[1].data()
 	var initial: Dictionary = g.pair[0].data()
 	click(g.exhibit_button)
 	check(g.exhibit.visible and g.exhibit.stand.guard, "No model viewer")
@@ -20,15 +21,17 @@ func run() -> void:
 	check(not g.exhibit.visible and g.pair[0].data() == initial, "Inspection changed profile")
 	click(g.exhibit_button)
 	click(g.exhibit.apply)
-	check(g.kit.riveter and g.kit.welding_mask and not g.pair[1].kit.riveter, "Wrong fighter")
+	check(g.kit.uses_riveter(Kit.HEAD) and g.pair[1].data() == opponent, "Wrong fighter")
 	check(g.kit.title == "Старое имя" and g.kit.greeting == 3, "Lost identity")
 	check(g.kit.models == Kit.new().models, "Unexpected loadout")
 	check(not FileAccess.file_exists(path), "Saved before confirmation")
 	g.pick_slot(Kit.CORE)
-	click(g.body_button)
-	check(not g.kit.riveter, "Procedural fallback missing")
+	g.pick_model(4)
+	check(g.preview.model.has_node("Torso/Torso_Iron"), "Baron chest missing")
+	check(not g.preview.model.has_node("Torso/Torso_Patch"), "Old chest still present")
+	check(g.preview.model.has_node("ArmL/ArmL_Plate"), "Changing chest replaced the arm")
 	press(KEY_ESCAPE)
-	check(g.kit.riveter, "Body cancellation")
+	check(g.preview.model.has_node("Torso/Torso_Patch"), "Body cancellation")
 	g.pick_slot(Kit.ARM_L)
 	g.pick_model(1)
 	var model = g.preview.model
@@ -37,7 +40,7 @@ func run() -> void:
 	g.finish(false)
 	click(g.apply_button)
 	var saved := Profile.load_pair(path)
-	check(saved[0].kit.riveter and saved[0].kit.welding_mask, "Riveter not saved")
+	check(saved[0].kit.models == Kit.new().models and saved[0].kit.uses_riveter(Kit.CORE), "Riveter not saved")
 	ring.start_bout(44)
 	var rig = ring.rig
 	check(is_equal_approx(rig.total_mass, Kit.new().total()), "Mass changed")

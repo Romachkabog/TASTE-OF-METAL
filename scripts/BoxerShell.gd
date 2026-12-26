@@ -128,34 +128,17 @@ func face(head: Node3D) -> void:
 
 	if kit:
 		var model: int = kit.models[Kit.HEAD]
-		if model == 4:
-			# Baron: cast moustache and a bolted derby hat.
-			drum(head, Vector3(0, .17, 0), .26, .035, DARK, true)
-			drum(head, Vector3(0, .225, 0), .177, .105, FRAME, true)
-			drum(head, Vector3(0, .198, 0), .181, .026, BRASS, true)
-			for side in [-1, 1]:
-				var wing := BoxMesh.new()
-				wing.size = Vector3(.04, .045, .16)
-				attach(head, wing, Vector3(.222, -.06, side * .079), BRASS).rotation.x = side * .19
-				drum(head, Vector3(.223, -.053, side * .156), .032, .04, BRASS)
-		elif model == 0:
+		if model == 0:
 			bar(head, Vector3(.188, .03, 0), Vector3(.049, .098, .32), DARK)
 			bar(head, Vector3(.217, .03, 0), Vector3(.013, .052, .082), light)
 			drum(head, Vector3(-.10, .164, -.114), .014, .18, STEEL, true)
 		elif model == 1:
 			plate(head, Vector3(-.061, .144, 0), Vector3(.33, .077, .29), accent, .74, -.22)
 			bar(head, Vector3(.19, .03, 0), Vector3(.02, .016, .308), light)
-		elif model == 3:
-			plate(head, Vector3(.126, -.079, 0), Vector3(.175, .151, .30), FRAME, .55, .16)
-			bar(head, Vector3(.19, .03, 0), Vector3(.023, .042, .31), light)
 		elif model == 5:
 			plate(head, Vector3(-.032, .067, 0), Vector3(.396, .22, .435), accent, 1.08, -.14)
 			bar(head, Vector3(.177, .024, 0), Vector3(.052, .073, .374), DARK)
 			bar(head, Vector3(.21, .024, 0), Vector3(.015, .021, .309), light)
-		else:
-			for side in [-1, 1]:
-				bar(head, Vector3(.18, .086, .093 * side), Vector3(.09, .041, .19), STEEL, -.09)
-				drum(head, Vector3(-.038, .015, side * .216), .042, .016, BRASS)
 
 
 func arm(upper: Node3D, fore: Node3D, side: float, width: float) -> void:

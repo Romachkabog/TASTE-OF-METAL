@@ -35,8 +35,6 @@ func open(profile: Loadout, red: bool, index := 2) -> void:
 	series.text = ["001    /    ЦЕХ", "СРЕДНИЙ    /    ЛИГА", "ТЯЖЁЛЫЙ    /    ЦЕХ"][index - 2]
 	trial = profile.copy()
 	trial.kit.models.fill(index)
-	trial.kit.riveter = index == 2
-	trial.kit.welding_mask = index == 2
 	trial.kit.finish = 0
 	var removed := trial.modules.fit(trial.kit)
 	var note := "В черновике заменятся все 10 деталей. Имя, чипы и жесты сохранятся."

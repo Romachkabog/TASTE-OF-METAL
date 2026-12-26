@@ -23,7 +23,7 @@ func run() -> void:
 	click(g.exhibit.apply)
 	var full := Kit.new()
 	full.models.fill(4)
-	check(g.kit.models == full.models and not g.kit.riveter, "Wrong kit")
+	check(g.kit.models == full.models and not g.kit.uses_riveter(Kit.CORE), "Wrong kit")
 	check(is_equal_approx(g.kit.total(), 163.0), "Full set mass")
 	g.pick_slot(Kit.ARM_L)
 	g.pick_model(0)

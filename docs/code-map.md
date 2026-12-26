@@ -9,7 +9,7 @@
 | Гараж и детали | Garage.pick_slot / pick_model / finish, AssemblyPreview (выноски, камера и выбор), KitPreview, RobotKit (слоты, масса, pace), FighterShell и базовый BoxerShell (внешность), WearView | Garage, GarageMenu, Riveter, Fist, Wear |
 | Барон · тяжёлый комплект Цеха | RobotKit.uses_baron, FreeFight, FighterShell, BaronBody, общий с Фантомом загрузчик ArmourModel, RiveterPanel и RiveterStudio. Износ в WearView и ScuffedMetal.gdshader. [Модель и исходники](baron-9.23.7.md) | Baron, Fist, Series, Wear, Replay |
 | Фантом · средний комплект Лиги | RobotKit.uses_phantom, FreeFight, FighterShell, PhantomBody, общий стенд RiveterPanel. Подвеска юбки в PhantomSkirt, её запись в MatchTape. [Модель](phantom-9.23.4.md) | Phantom, Skirt, Fist, Series, Wear, Replay |
-| Клепальщик №001 | RiveterPanel, RiveterStudio, RobotKit.riveter, FighterShell и RiveterBody. [Сборка и проверка](riveter-9.23.2.md) | RiveterBody, Riveter, RiveterRender |
+| Клепальщик №001 | FreeFight.preset(2), Practice.opponent, RobotKit.uses_riveter, FighterShell.welder, RiveterBody, RiveterPanel и RiveterStudio. [Сборка и проверка](riveter-9.23.2.md) | Menu, Practice, RiveterBody, Riveter, Fist, RiveterRender |
 | Физика | ActiveRig — тела, приводы, опора, удар и восстановление. Footwork, MotionClips, PunchMotion, SingleSupport, RingMovement. Коэффициенты в BalanceConfig | Footwork, Motion, Fall, Evasion, SingleSupport |
 | Контакты | GloveHit, CollisionDamage, RingPhysics, DockArena, Sparring.resolve_crashes | Impact, Collision, Ring |
 | Решение ИИ | ChipProgram задаёт правила, ChipScheduler планирует опрос, BoxerAI исполняет действия через ActiveRig. FightMemory, OpponentRead, ComboRun, DecisionLog | ChipCore, Tactics, Adaptation, Combo |

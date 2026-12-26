@@ -28,7 +28,6 @@ var exhibit := preload("res://scripts/RiveterPanel.gd").new()
 var exhibit_button: Button
 var phantom_button: Button
 var baron_button: Button
-var body_button: Button
 var callsign := LineEdit.new()
 var selected_record := 0
 var part_title: Label
@@ -60,7 +59,6 @@ var original: Loadout
 var hover := -1
 var expanded := true
 var mode: Button
-var variant_button: Button
 var paint_button: Button
 var accept_part: Button
 var related: Button
@@ -134,9 +132,7 @@ func _ready() -> void:
 	heading("ПРИМЕРКА", Rect2(229, 15, 235, 48), 20, ORANGE)
 	delta = label("", Rect2(483, 15, 596, 48), 16)
 	delta.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	body_button = action("", Rect2(24, 103, 254, 44), toggle_body)
-	variant_button = action("", Rect2(24, 103, 254, 44), toggle_mask)
-	paint_button = action("", Rect2(24, 155, 254, 44), cycle_finish)
+	paint_button = action("", Rect2(24, 103, 254, 44), cycle_finish)
 	related = action("", Rect2(24, 103, 254, 44), swap_part)
 	for i in 3:
 		angles.append(action(
@@ -516,16 +512,6 @@ func finish(accept: bool) -> void:
 		slots[return_slot].button.grab_focus()
 
 
-func toggle_body() -> void:
-	kit.riveter = not kit.riveter
-	pick_model(kit.models[part])
-
-
-func toggle_mask() -> void:
-	kit.welding_mask = not kit.welding_mask
-	pick_model(kit.models[part])
-
-
 func cycle_finish() -> void:
 	kit.finish = (kit.finish + 1) % Kit.COAT.size()
 	pick_model(kit.models[part])
@@ -596,7 +582,7 @@ func refresh() -> void:
 	cancel_confirmation()
 	for i in slots.size():
 		mark(slots[i], hover == i)
-		slots[i].value.text = "Маска 001" if i == 0 and kit.welding_mask and kit.models[0] == 2 else kit.label(i)
+		slots[i].value.text = kit.label(i)
 		slots[i].value.add_theme_color_override("font_color", SERIES_TINT[kit.series(i)])
 		slots[i].button.tooltip_text = (
 			"%s   /   %s" % [Kit.CLASSES[kit.weight_class(i)], Kit.SERIES[kit.series(i)]]
@@ -643,13 +629,8 @@ func refresh() -> void:
 	metrics[3].text = "%d%%" % roundi(kit.pace() * 100)
 	metrics[4].text = "%.1f / %.1f%%" % [rack.hand_cost(0), rack.hand_cost(1)]
 	summary.text = "%.1f кг   /   %d HP   /   %d МГц" % [kit.total(), kit.total(true), kit.clock()]
-	body_button.visible = part == Kit.CORE
-	body_button.text = "Снять броню 001" if kit.riveter else "Броня 001"
-	body_button.tooltip_text = "Меняет вид всех средних деталей Цеха, кроме головы"
-	variant_button.visible = part == Kit.HEAD and kit.models[0] == 2
-	variant_button.text = "Маска 001   /   Снять" if kit.welding_mask else "Примерить маску 001"
-	paint_button.visible = variant_button.visible and kit.welding_mask
-	paint_button.text = "Броня   /   " + Kit.FINISHES[kit.finish]
+	paint_button.visible = part == Kit.HEAD and kit.uses_riveter(Kit.HEAD)
+	paint_button.text = "Маска 001   /   " + Kit.FINISHES[kit.finish]
 	for angle in angles:
 		angle.visible = expanded and part in [Kit.ARM_L, Kit.ARM_R]
 	related.visible = part >= 2

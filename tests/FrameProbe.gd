@@ -35,7 +35,6 @@ func run() -> void:
 	if "mask" in mode:
 		var pair = stage.Loadout.load_pair(stage.save_path)
 		pair[0].kit = stage.Loadout.Kit.new()
-		pair[0].kit.welding_mask = true
 		if stage.Loadout.save_pair(pair, stage.save_path) != OK:
 			quit(3)
 			return
@@ -45,7 +44,7 @@ func run() -> void:
 	print(root.size, home.hero.viewport.size, RenderingServer.get_video_adapter_name())
 	previous = Time.get_ticks_usec()
 	if "mask" in mode:
-		assert(home.hero.costume.welding_mask)
+		assert(home.hero.model.find_child("Mask", true, false))
 	if "parts" in mode:
 		await parts()
 	elif "fight" in mode:
