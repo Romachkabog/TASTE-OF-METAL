@@ -414,7 +414,8 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 					and bot.stagger <= 0.
 				):
 					bot.committed = true
-					Rig.Motion.push(bot, Vector2(-.2, side).normalized(), 1.1 * bot.step_rate, 0.)
+					var exit_speed := 1.22 if bot.hand != bot.lead_hand else 1.1
+					Rig.Motion.push(bot, Vector2(-.2, side).normalized(), exit_speed * bot.step_rate, 0.)
 				bot.sidestep = 1.05 * side
 				bot.stride = -.23
 		elif (

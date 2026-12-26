@@ -5,6 +5,8 @@ const FighterShell = preload("res://scripts/FighterShell.gd")
 const Punch = preload("res://scripts/PunchMotion.gd")
 const Motion = preload("res://scripts/RingMovement.gd")
 var motion := Motion.new()
+const Dynamics = preload("res://scripts/FighterDynamics.gd")
+var dynamics := Dynamics.new()
 const SingleSupport = preload("res://scripts/SingleSupport.gd")
 var hop := SingleSupport.new()
 var committed := false
@@ -289,14 +291,14 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 # Once the soles are taking the load, fold a shoulder near the ropes
 # across the chest so the elbow won't hook between two rows on the way up.
 func rope_tuck(side: String) -> float:
-	if not kit or phase != Phase.RISING or standing_up <= .12:
+	if not kit or phase != Phase.RISING:
 		return 0.
 	var at := (
 		torso.global_position
 		+ torso.global_basis.z * kit.shoulder_span() * (1 if side == "R" else -1)
 	)
 	var room := minf(B.POST_OFFSET.x - absf(at.x), B.POST_OFFSET.y - absf(at.z))
-	return (1. - smoothstep(.18, .48, room)) * smoothstep(.12, .75, standing_up)
+	return (1. - smoothstep(.18, .48, room)) * smoothstep(.02, .38, phase_time)
 
 
 func drive_waist(reach: float) -> void:
@@ -329,7 +331,8 @@ func drive_waist(reach: float) -> void:
 				level, minf(1., B.COUNTER_LEAN / maxf(.001, level.get_angle()))
 			)
 		)
-		roll = feet.slip * B.DODGE_ROLL
+		roll = feet.slip * B.DODGE_ROLL + dynamics.sway
+		twist += dynamics.load_turn(self)
 		if power_stroke() and high_target and technique in [Punch.STRAIGHT, Punch.STEP_JAB]:
 			roll += (.13 * reach + .16 * shoulder_drive) * (1 if hand == "R" else -1)
 		if stagger > 0.:
@@ -362,7 +365,10 @@ func drive_waist(reach: float) -> void:
 		var bank := 0.
 		if upright() and not (attacking and Punch.uses_head(technique)):
 			gaze = clampf(angle_difference(torso.rotation.y, heading), -.48, .48)
-			bank = -roll * .15
+			if dynamics.active:
+				gaze = dynamics.gaze
+				bank += dynamics.threat * .056 * (1. if lead_hand == "R" else -1.)
+			bank -= roll * .15
 		bank += shoulder_entry * .09
 		var goal := Basis.from_euler(Vector3(bank, gaze, targets.Head - targets.Torso))
 		servo(neck, torso.basis.inverse() * head.basis, goal, B.GUARD_GAIN * drive_rate(&"Head"))
@@ -635,6 +641,7 @@ func reset(
 	if not shell or dueling != (shell is FighterShell):
 		shell = FighterShell.new(opponent) if dueling else Shell.new(opponent)
 	shell.kit = kit
+	dynamics = Dynamics.new()
 	leg_segment = kit.leg_segment() if kit else B.SEGMENT
 	hip_height = B.HIP_HEIGHT + (kit.hip_lift() if kit else 0.)
 	step_rate = kit.pace() if kit else 1.0
@@ -1143,9 +1150,8 @@ func head_impact() -> void:
 	if disabled or head_shock:
 		return
 	head_shock = true
-	# A hard landing can turn a slip into a knockdown without replaying the fall.
-	if upright():
-		knock_down()
+	# A blow to the head interrupts even a controlled landing or a rise.
+	knock_down()
 
 
 func knock_down() -> void:
@@ -1158,11 +1164,60 @@ func knock_down() -> void:
 	stagger = 0
 	# Worn legs, head damage and low reserves delay the first attempt.
 	recovery_delay = B.REST_TIME
-	if dueling:
+	if dueling and head_shock:
 		recovery_delay += (1.0 - stamina / 100.0) * 1.5 + (1.0 - float(hp.Head) / capacity.Head)
 		recovery_delay += 1.0 - float(hp.LegL + hp.LegR) / (capacity.LegL + capacity.LegR)
+	rolling = false
+	standing_up = 0.
+	brace_time = 0.
+	if protected_fall():
+		recovery_delay = 0.
 	change_phase(Phase.FALLING)
-	set_drives(false)
+	set_drives(protected_fall())
+
+
+func protected_fall() -> bool:
+	return kit != null and not head_shock and not disabled
+
+
+# Ignore the feet already on the canvas when balance was lost.
+func landed_on_mat() -> bool:
+	for part in bodies:
+		if part == forward_foot or part == rear_foot or not part.get_contact_count():
+			continue
+		var state := PhysicsServer3D.body_get_direct_state(part.get_rid())
+		for i in state.get_contact_count():
+			var surface := state.get_contact_collider_object(i) as CollisionObject3D
+			if surface and surface.collision_layer & FLOOR_LAYER:
+				return true
+	return false
+
+
+func protect_landing() -> void:
+	# Round the back, tuck the chin, put the forearms between face and floor.
+	var forward := smoothstep(-.25, .35, -torso.basis.x.y)
+	targets.Torso = -.30
+	targets.Head = -.54
+	for side in ["L", "R"]:
+		targets["Arm" + side] = lerpf(.53, 1.27, forward)
+		targets["Fore" + side] = lerpf(2.78, 2.22, forward)
+		targets["Thigh" + side] = .86
+		targets["Shin" + side] = -.56
+		targets["Foot" + side] = 0.
+
+
+func start_rise() -> void:
+	var face := pelvis.basis.x.y + torso.basis.x.y
+	on_back = dueling and face > .0
+	rolling = kit != null and absf(face) < 1.42 and torso.position.y < .60
+	brace_time = 0.
+	brace_side = "R" if pelvis.basis.y.z > 0 else "L"
+	if not working("Arm" + brace_side):
+		brace_side = "L" if brace_side == "R" else "R"
+	standing_up = 0.
+	stable_time = 0.
+	change_phase(Phase.RISING)
+	set_drives(true)
 
 
 func ram_twist(enabled: bool) -> void:
@@ -1181,10 +1236,10 @@ func change_phase(next: Phase) -> void:
 		hop = SingleSupport.new()
 		reset_drive()
 	if kit:
-		# The joints exclude directly linked neighbours. All other links collide
-		# with the chassis until the recovery controller returns to stance.
+		# Keep physical self-contact on impact. Release internal snags as
+		# the motors fold the limbs. External collisions stay enabled.
 		for part in bodies:
-			if next in [Phase.FALLING, Phase.DOWN, Phase.RISING]:
+			if next in [Phase.FALLING, Phase.DOWN]:
 				part.collision_mask |= part.collision_layer
 			else:
 				part.collision_mask &= ~part.collision_layer
@@ -1220,7 +1275,7 @@ func change_phase(next: Phase) -> void:
 # A working shoulder can lead the landing. The gyro can rotate the trunk
 # in the fall but supplies no lift and stops as soon as the chest lands.
 func favor_brace() -> void:
-	if not kit or disabled or working(&"ArmL") == working(&"ArmR"):
+	if not protected_fall() or working(&"ArmL") == working(&"ArmR"):
 		return
 	var right := working(&"ArmR")
 	brace_side = "R" if right else "L"
@@ -1247,36 +1302,30 @@ func update_balance(dt: float) -> void:
 				knock_down()
 		Phase.FALLING:
 			if kit:
-				# A buckled knee is not a landing. Let the torso fall before
-				# starting the rest interval, including on an opponent or a rope.
-				if torso.position.y <= B.DOWN_CHEST_HEIGHT or phase_time >= B.FALL_TIMEOUT:
-					change_phase(Phase.DOWN)
+				var caught := protected_fall() and phase_time > .38 and pelvis.basis.y.y > .88 and Motion.supported(self)
+				var landed := landed_on_mat() if protected_fall() else torso.position.y <= B.DOWN_CHEST_HEIGHT
+				if caught or landed or phase_time >= B.FALL_TIMEOUT:
+					if protected_fall():
+						start_rise()
+					else:
+						change_phase(Phase.DOWN)
 			elif (
 				pelvis.position.y < .7 or (phase_time > 1. and pelvis.linear_velocity.length() < .1)
 			):
 				change_phase(Phase.DOWN)
 		Phase.DOWN:
 			if not disabled and phase_time >= recovery_delay:
-				var face := pelvis.basis.x.y + torso.basis.x.y
-				on_back = dueling and face > .0
-				rolling = kit != null and absf(face) < 1.42 and torso.position.y < .60
-				brace_time = 0.
-				brace_side = "R" if pelvis.basis.y.z > 0 else "L"
-				if not working("Arm" + brace_side):
-					brace_side = "L" if brace_side == "R" else "R"
-				standing_up = 0
-				change_phase(Phase.RISING)
-				set_drives(true)
+				start_rise()
 		Phase.RISING:
 			if rolling:
-				if absf(pelvis.basis.x.y) < .76 and phase_time < 1.06:
+				if absf(pelvis.basis.x.y) < .76 and phase_time < .68:
 					return
 				on_back = pelvis.basis.x.y > 0.
 				rolling = false
 			brace_time += dt
 			if dueling and pelvis.basis.x.y > 0.75:
 				on_back = true
-			if kit and brace_time < .42:
+			if kit and brace_time < .20:
 				stable_time = 0.
 				return
 			if (
@@ -1284,7 +1333,7 @@ func update_balance(dt: float) -> void:
 				or (
 					dueling
 					and pelvis.basis.y.y > 0.88
-					and brace_time > 1.0
+					and brace_time > .50
 					and (foot_down(forward_foot) or foot_down(rear_foot))
 				)
 				or (pelvis.basis.y.y > 0.98 and stance_loaded())
@@ -1523,6 +1572,9 @@ func box_arm(side: String, reach: float) -> void:
 			base,
 			sign_z
 		)
+		# Fold the elbow under the wide chest until the rising glove clears the ribs.
+		if technique == Punch.UPPERCUT and high_target and kit.core_scale().y > 1.2 and release_time < 0.:
+			pose.y += .15 * sin(PI * reach)
 		if release_time >= 0. and technique in Punch.CHAMBERED:
 			# A block can occur halfway along the arc. Blend from the actual
 			# last command instead of jumping to the fully extended return path.
@@ -1758,7 +1810,7 @@ func aim(reach: float) -> void:
 			height -= .142 * step
 			sway[side] = (-.18 if front else .18) * step
 		if dueling and upright():
-			height -= Stance.DIP[boxing.kind] * pose_weight + gesture.sink
+			height -= Stance.DIP[boxing.kind] * pose_weight + gesture.sink + dynamics.sink()
 			var sign_z := 1 if front else -1
 			x += feet.ankle_x(sign_z, relaxed) - stance * feet.sprint * sign_z
 			x -= .047 * walk_load * (1. - feet.sprint)
@@ -1971,6 +2023,14 @@ func measure() -> void:
 		and torso.basis.y.y > 0.99
 		and pelvis.linear_velocity.length() < 0.12
 	)
+	# A fighter can resume with weight on one boot and a small residual sway.
+	if kit and phase == Phase.RISING and standing_up > .65 and planted():
+		balanced = balanced or (
+			pelvis.basis.y.y > .95 and torso.basis.y.y > .92
+			and pelvis.position.y > hip_height + B.ANKLE_Y - .14
+			and pelvis.linear_velocity.length() < .72 and pelvis.angular_velocity.length() < 1.1
+			and (foot_down(forward_foot) or foot_down(rear_foot))
+		)
 	foot_x = forward_foot.position.x - start_x if forward_foot and forward_foot in bodies else 0.
 
 
@@ -2361,7 +2421,7 @@ func _physics_process(dt: float) -> void:
 			if attacking:
 				recoil()
 	update_balance(dt)
-	if phase == Phase.DOWN or phase == Phase.FALLING:
+	if phase == Phase.DOWN or (phase == Phase.FALLING and not protected_fall()):
 		return
 	var reach := 0.0
 	if push != 0 and not pushed:
@@ -2455,11 +2515,14 @@ func _physics_process(dt: float) -> void:
 		if live and not kicking and feet.swing != 0 and feet.swing != old_swing:
 			use_drive(&"LegR" if feet.swing == 1 else &"LegL")
 	aim(reach)
+	dynamics.pose(self)
+	if phase == Phase.FALLING:
+		protect_landing()
 	drive_waist(reach)
 	drive_legs()
 	if stagger > 0:
 		stagger -= dt
-	if dueling or stagger <= 0:
+	if phase != Phase.FALLING and (dueling or stagger <= 0.):
 		stabilize()
 	for motor in motors:
 		var a: RigidBody3D = motor.get_node(motor.node_a)

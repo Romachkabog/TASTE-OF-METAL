@@ -29,37 +29,24 @@ func prepare_pair(profile: int, distance: float) -> void:
 		await physics_frame
 
 
-# This low shot brushes the pelvis before reaching the leg. Observe the
-# solver contacts independently so the check also catches a premature hit.
+# The current light kit can go straight to the thigh. Exercise the weak
+# impulse boundary explicitly, then use the same hit for the real Jolt shot.
 func check_brush() -> void:
 	await prepare_pair(0, .94)
 	var a: Rig = stage.rig
 	var b: Rig = stage.rival
 	a.begin_attack(false, true, "L", b.get_node("ThighR"), Rig.Punch.STRAIGHT)
-	var hand: RigidBody3D = a.get_node("ForeL")
 	var hit := Hit.new()
-	var brushed := false
+	hit.select_contact(a, {&"Torso": Rig.B.MIN_HAND_CONTACT - .01})
+	check(hit.zone == &"" and hit.impulse == 0., "Brush consumed the low shot")
 	for tick in 155:
 		await physics_frame
 		if not a.can_hit():
 			continue
-		var state := PhysicsServer3D.body_get_direct_state(hand.get_rid())
-		var strength := 0.
-		for i in state.get_contact_count():
-			if state.get_contact_collider_object(i) not in [b.torso, b.pelvis]:
-				continue
-			var shape := hand.shape_find_owner(state.get_contact_local_shape(i))
-			if hand.shape_owner_get_owner(shape).name == &"Glove":
-				strength += absf(
-					state.get_contact_impulse(i).dot(state.get_contact_local_normal(i))
-				)
 		if hit.sample(a, b):
-			check(
-				brushed and hit.zone in [&"LegR", &"LegL"], "Glancing contact consumed the low shot"
-			)
+			check(hit.zone in [&"LegR", &"LegL"], "Low shot missed leg")
+			check(hit.contact_impulse >= Rig.B.MIN_HAND_CONTACT, "Weak contact scored")
 			return
-		if strength >= Rig.B.MIN_IMPULSE and strength < Rig.B.MIN_HAND_CONTACT:
-			brushed = true
 	push_error("No follow-up contact after the brush")
 	failed = true
 

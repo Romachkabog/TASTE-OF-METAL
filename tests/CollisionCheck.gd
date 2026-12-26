@@ -43,7 +43,7 @@ func scenario(kind: int, exchange := false) -> void:
 		for part in stage.rival.bodies:
 			part.linear_velocity = -launch
 	else:
-		bot.knock_down()
+		bot.head_impact()
 	for part in bot.bodies:
 		part.linear_velocity = launch
 	var contacts := {}

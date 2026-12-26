@@ -125,7 +125,7 @@ func pad(speed: float) -> float:
 	return peak
 
 
-func recovery(stage, profile: int) -> void:
+func recovery(stage, profile: int, shock: bool) -> void:
 	var spec := Rig.Kit.new()
 	if profile == 6:
 		spec.models = [1, 4, 0, 5, 4, 1, 0, 5, 5, 0]
@@ -141,8 +141,11 @@ func recovery(stage, profile: int) -> void:
 	for i in 95:
 		await physics_frame
 	stage.tape.begin(stage)
-	bot.knock_down()
-	bot.torso.apply_central_impulse(Vector3.FORWARD * bot.total_mass * 1.05)
+	if shock:
+		bot.head_impact()
+	else:
+		bot.knock_down()
+	bot.torso.apply_central_impulse(Vector3.FORWARD * bot.total_mass * (1.4 if shock else 1.05))
 	var ticks := 0
 	while ticks < 1199:
 		await physics_frame
@@ -158,7 +161,10 @@ func recovery(stage, profile: int) -> void:
 			for p: Vector3 in frame.get(2 * View.ROWS + row, []):
 				peak = maxf(peak, -p.z - Hardware.distance(2))
 				sag = maxf(sag, B.ROPE_HEIGHTS[row] - p.y)
-	check(peak > .06 and sag > .06, "No lateral or vertical load recorded on the ropes")
+	if shock:
+		check(peak > .06 and sag > .06, "Unpowered fall did not load the ropes")
+	else:
+		check(peak > .03 and sag > .02 and ticks < 600, "Protected fall or early release failed")
 	check(bot.upright(), "Trapped at the ropes, profile %d" % profile)
 	print(
 		(
@@ -193,5 +199,6 @@ func run() -> void:
 	for profile in [0, 4, 6]:
 		if profile == 4:
 			stage.change_venue()
-		await recovery(stage, profile)
+		await recovery(stage, profile, true)
+		await recovery(stage, profile, false)
 	quit(1 if failed else 0)

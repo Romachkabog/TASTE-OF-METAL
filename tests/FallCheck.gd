@@ -30,7 +30,7 @@ func fall(profile: int, speed: float, broken: StringName = &"") -> void:
 	var front := bot.forward_foot.position
 	var back := bot.rear_foot.position
 	if broken == &"":
-		bot.knock_down()
+		bot.head_impact()
 	else:
 		bot.apply_damage(broken, bot.hp[broken])
 	bot.torso.apply_central_impulse(Vector3.RIGHT * bot.total_mass * speed)

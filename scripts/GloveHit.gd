@@ -91,20 +91,7 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 		if strength > strengths.get(part, 0.):
 			contacts[part] = i
 			strengths[part] = strength
-	# A brush against a passing forearm should neither end the stroke
-	# nor earn a point. Later contact must still pass the same physical test.
-	var threshold := (
-		B.MIN_KICK_CONTACT
-		if attacker.dueling and kick
-		else (B.MIN_HAND_CONTACT if attacker.dueling and not head_attack else B.MIN_IMPULSE)
-	)
-	if ram:
-		# The shoulder has to drive through the surface, never score a sliding brush.
-		threshold = B.MIN_HAND_CONTACT * clampf(sqrt(attacker.total_mass / 114.), .85, 1.2)
-	for part in totals:
-		if totals[part] > impulse and totals[part] >= threshold:
-			zone = part
-			impulse = totals[part]
+	select_contact(attacker, totals)
 	if zone == &"":
 		return false
 	var index: int = contacts[zone]
@@ -242,3 +229,20 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 	recoil_damage = attacker.apply_damage(
 		striking_zone, raw * (B.HEAD_RECOIL if head_attack else wear)
 	)
+
+
+func select_contact(attacker: Rig, totals: Dictionary) -> void:
+	# A brush against a passing forearm should neither end the stroke
+	# nor earn a point. Later contact must still pass the same physical test.
+	var threshold := (
+		B.MIN_KICK_CONTACT
+		if attacker.dueling and kick
+		else (B.MIN_HAND_CONTACT if attacker.dueling and not head_attack else B.MIN_IMPULSE)
+	)
+	if ram:
+		# The shoulder has to drive through the surface, never score a sliding brush.
+		threshold = B.MIN_HAND_CONTACT * clampf(sqrt(attacker.total_mass / 114.), .85, 1.2)
+	for part in totals:
+		if totals[part] > impulse and totals[part] >= threshold:
+			zone = part
+			impulse = totals[part]
