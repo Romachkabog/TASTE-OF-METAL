@@ -4,6 +4,44 @@ const Replay = preload("res://scripts/ReplayView.gd")
 const Roster = preload("res://scripts/FreeFight.gd")
 
 
+# Measure the visible cross-section in link space, independent of stance or camera.
+# X is depth and Z is width. The fixed physics boxes are deliberately excluded.
+func section(link: Node3D, y: float) -> Vector2:
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for node: MeshInstance3D in link.find_children("*", "MeshInstance3D", true, false):
+		var local := link.global_transform.affine_inverse() * node.global_transform
+		var verts := local * node.mesh.get_faces()
+		for i in range(0, verts.size(), 3):
+			for j in 3:
+				var a := verts[i + j]
+				var b := verts[i + (j + 1) % 3]
+				if (a.y < y) == (b.y < y):
+					continue
+				var v := a.lerp(b, (y - a.y) / (b.y - a.y))
+				lo = lo.min(Vector2(v.x, v.z))
+				hi = hi.max(Vector2(v.x, v.z))
+	check(lo.is_finite(), "Missing section on " + link.name)
+	return hi - lo
+
+
+func check_outline(model: Node3D) -> void:
+	var chest := section(model.get_node("Torso"), .12)
+	var waist := section(model.get_node("Torso"), -.245)
+	check(waist.y > .27 and chest.y > 2. * waist.y, "Lost torso taper")
+	for side in ["L", "R"]:
+		var arm := model.get_node("Arm" + side) as Node3D
+		var fore := model.get_node("Fore" + side) as Node3D
+		var biceps := section(arm, -.043)
+		var bracer := section(fore, .04)
+		var wrist := section(fore, -.08)
+		check(biceps.x < .20 and biceps.y < .18, "Shoulder plates too low")
+		check(bracer.x < .20 and bracer.y < .19, "Oversized forearm")
+		check(wrist.x < .9 * bracer.x and wrist.y < .85 * bracer.y, "Lost wrist taper")
+		print(side, " chest, waist, upper arm, forearm, wrist (mm): ",
+				[chest * 1000., waist * 1000., biceps * 1000., bracer * 1000., wrist * 1000.])
+
+
 func run() -> void:
 	var ring = stage()
 	await process_frame
@@ -13,6 +51,7 @@ func run() -> void:
 	click(g.grom_button)
 	check(g.exhibit.visible and g.exhibit.model_id == 5, "Missing heavyweight stand")
 	var stand = g.exhibit.stand
+	check_outline(stand.model)
 	check(stand.model.has_node("Head/Head_Argent"), "Missing helmet")
 	for pose in [false, true]:
 		check(stand.guard == pose, "Wrong stance")

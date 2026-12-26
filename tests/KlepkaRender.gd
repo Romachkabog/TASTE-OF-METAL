@@ -54,6 +54,7 @@ func run() -> void:
 	if DisplayServer.get_name() != "headless":
 		if grom:
 			await shot("Grom", -.42, 1.07, .96)
+			await shot("Front", 0., 1.07, .96)
 		elif igla:
 			await shot("Igla", -.47, 1.105, .95)
 		else:

@@ -7,7 +7,7 @@
 | Матч | Sparring наследует ContactStand и через него PhysicsStand. Начни с _ready, prepare, start_bout, _physics_process, resolve_impacts, advance_round, reveal_result. Referee управляет фазами и счётом | Match, Bell, Sparring |
 | Меню и фон | MatchMenu, Underground.change_site, FighterPortrait, Workshop.build. Тема через SteelUI.select_site, TacticsPanel, GarageStyle и ui/workshop.gdshaderinc | Menu, Steel, Hud |
 | Гараж и детали | Garage.pick_slot / pick_model / finish, AssemblyPreview (выноски, камера и выбор), KitPreview, RobotKit (слоты, масса, pace), FighterShell и базовый BoxerShell (внешность), WearView | Garage, GarageMenu, Riveter, Fist, Wear |
-| Гром · тяжёлый комплект Лиги | FighterShell, GromBody, GromApron, ArmourHinges, MatchTape и RiveterStudio. [Модель и исходники](grom-9.23.12.md) | Grom, GromApron, Fist, Size, Skirt, Wear, Replay |
+| Гром · тяжёлый комплект Лиги | FighterShell, GromBody, GromApron, ArmourHinges, MatchTape и RiveterStudio. [Сечения, модель и исходники](grom-9.23.13.md) | Grom, GromApron, Fist, Size, Skirt, Wear, Replay |
 | Игла · лёгкий комплект Лиги | FighterShell, IglaBody, ArmourModel, RobotKit.core_scale, RiveterPanel и RiveterStudio. [Модель и исходники](igla-9.23.11.md) | Igla, Fist, Size, RiveterBody, Phantom, Replay |
 | Клёпка · лёгкий комплект Цеха | FighterShell, KlepkaBody, ArmourModel, RobotKit.core_scale, RiveterPanel и RiveterStudio. [Модель и исходники](klepka-9.23.10.md) | Klepka, Fist, Size, Garage, Replay |
 | Рост и ширина тяжеловесов | RobotKit.core_scale, head_scale, shoulder_span, arm_width, leg_width. Суставы и коллизии в ActiveRig, броня в FighterShell, осмотр в KitPreview и RiveterStudio | Size, Baron, Charge, Replay |
