@@ -2,7 +2,7 @@ extends "res://scripts/KitPreview.gd"
 
 # A posing stand only. Combat continues to use ActiveRig and the installed chip.
 var guard := true
-var baron := false
+var heavy := false
 var lightweight := false
 var span := .319
 var height := 1.02
@@ -47,7 +47,7 @@ func _ready() -> void:
 
 
 func default_yaw() -> float:
-	return .14 if baron else .39
+	return .14 if heavy else .39
 
 
 func reset_camera() -> void:
@@ -57,12 +57,12 @@ func reset_camera() -> void:
 
 
 func display(build_kit: Kit, red: bool) -> void:
-	baron = build_kit.uses_baron(Kit.CORE)
+	heavy = build_kit.weight_class(Kit.CORE) == 2
 	lightweight = build_kit.weight_class(Kit.CORE) == 0
-	span = build_kit.shoulder_span() if baron or lightweight else .319
+	span = build_kit.shoulder_span() if heavy or lightweight else .319
 	has_crest = build_kit.models[Kit.HEAD] == 1
 	reset_camera()
-	guard = not (baron or lightweight)
+	guard = not (heavy or lightweight)
 	original.clear()
 	build(build_kit, red, -2)
 	for link in model.get_children():
@@ -73,7 +73,7 @@ func display(build_kit: Kit, red: bool) -> void:
 func pose() -> void:
 	for link in model.get_children():
 		link.transform = original[link.name]
-	if not guard and not (baron or lightweight):
+	if not guard and not (heavy or lightweight):
 		Skirt.preview(model)
 		view()
 		return
@@ -108,7 +108,7 @@ func pose() -> void:
 		var ankle := Vector3(-.21 * side, B.ANKLE_Y, side * (.192 if slim else .298))
 		if lightweight and lowered:
 			ankle = Vector3(-.052 * side, B.ANKLE_Y, side * .19)
-		if baron:
+		if heavy:
 			ankle = Vector3(-.018 * side, B.ANKLE_Y, side * .255) if lowered else Vector3(-.21 * side, B.ANKLE_Y, side * .251)
 		var axis := ankle - joint
 		var offset := sqrt(B.SEGMENT * B.SEGMENT - axis.length_squared() * .25)

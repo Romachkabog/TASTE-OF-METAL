@@ -6,13 +6,7 @@ const Body = preload("res://scripts/RiveterBody.gd")
 const B = preload("res://scripts/BalanceConfig.gd")
 const Igla = preload("res://scripts/IglaBody.gd")
 const Klepka = preload("res://scripts/KlepkaBody.gd")
-const INOX := Color("#cbd5da")
-const RUBBER := Color("#13181d")
-var die: CylinderMesh
-
-
-func _init(red: bool) -> void:
-	super(red)
+const Grom = preload("res://scripts/GromBody.gd")
 
 
 func mount(parent: Node3D, at := Vector3.ZERO, stretch := Vector3.ONE) -> Node3D:
@@ -21,21 +15,6 @@ func mount(parent: Node3D, at := Vector3.ZERO, stretch := Vector3.ONE) -> Node3D
 	frame.position = at
 	frame.scale = stretch
 	return frame
-
-
-func dome(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 16 if polished() else 10
-	mesh.rings = 7 if polished() else 4
-	attach(parent, mesh, at, color).scale = size
-
-
-func spar(parent: Node3D, a: Vector3, b: Vector3, w: float, d: float, color: Color) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(d, a.distance_to(b), w)
-	attach(parent, mesh, (a + b) * .5, color).quaternion = Quaternion(
-		Vector3.UP, (b - a).normalized()
-	)
 
 
 func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
@@ -58,7 +37,11 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 		Body.fit(torso, "Torso", Kit.CORE)
 		Body.fit(pelvis, "Pelvis", Kit.CORE)
 	else:
-		procedural_core(pelvis, mount(torso, Vector3.ZERO, kit.core_scale()))
+		Grom.fit(torso, "Torso", Kit.CORE, kit.core_scale())
+		Grom.fit(pelvis, "Pelvis", Kit.CORE)
+		var apron := pelvis.get_node("Skirt") as Grom.Apron
+		for side in 2:
+			apron.baron_leg[side] = kit.uses_baron(Kit.LEG_L + side)
 	if kit.models[Kit.HEAD] == 0:
 		Klepka.fit(head, "Head", Kit.HEAD)
 	elif kit.models[Kit.HEAD] == 1:
@@ -70,50 +53,7 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 	elif kit.uses_riveter(Kit.HEAD):
 		welder(head)
 	else:
-		face(mount(head, Vector3.ZERO, Vector3(.765, .844, .75) * kit.head_scale()))
-
-
-func procedural_core(pelvis: Node3D, torso: Node3D) -> void:
-	slot = Kit.CORE
-	plate(pelvis, Vector3.ZERO, Vector3(.279, .188, .397), FRAME, .74)
-	plate(pelvis, Vector3(.108, .025, 0), Vector3(.108, .146, .204), accent, .54, -.15)
-	drum(torso, Vector3(0, -.17, 0), .108, .298, RUBBER, true)
-	for j in 3:
-		drum(torso, Vector3(0, -.254 + j * .051, 0), .125, .025, STEEL, true)
-	drum(torso, Vector3(0, .294, 0), .083, .165, STEEL, true)
-	drum(torso, Vector3(0, .325, 0), .093, .027, FRAME, true)
-	plate(torso, Vector3(-.011, .254, 0), Vector3(.228, .091, .272), FRAME, 1.22)
-	for side in [-1., 1.]:
-		spar(
-			torso,
-			Vector3(-.026, .298, side * .084),
-			Vector3(-.04, .179, side * .251),
-			.059,
-			.117,
-			STEEL
-		)
-	var trunk := mount(torso, Vector3.ZERO, kit.chest() / kit.core_scale() / Vector3(.38, .54, .50))
-	drum(trunk, Vector3(0, .174, 0), .086, .623, STEEL)
-	plate(trunk, Vector3(-.052, .041, 0), Vector3(.234, .401, .312), FRAME, .71)
-	for side in [-1., 1.]:
-		spar(
-			trunk,
-			Vector3(-.04, -.218, .078 * side),
-			Vector3(-.084, .119, .201 * side),
-			.038,
-			.052,
-			STEEL
-		)
-		drum(trunk, Vector3(-.133, .075, .117 * side), .043, .283, DARK, true)
-	plate(trunk, Vector3(-.044, .076, 0), Vector3(.316, .423, .509), INOX, .76)
-	plate(trunk, Vector3(.072, .058, 0), Vector3(.262, .419, .492), enamel, .47, -.09)
-	drum(trunk, Vector3(-.026, .266, 0), .146, .045, accent, true)
-	for side in [-1., 1.]:
-		spar(
-			trunk, Vector3(.177, .19, .143 * side), Vector3(.185, .126, 0), .04, .04, accent
-		)
-	plate(trunk, Vector3(.189, .066, 0), Vector3(.051, .278, .102), FRAME, .3)
-	bar(trunk, Vector3(.213, .087, 0), Vector3(.02, .165, .029), light)
+		Grom.fit(head, "Head", Kit.HEAD, Vector3.ONE * kit.head_scale())
 
 
 func welder(head: Node3D) -> void:
@@ -166,44 +106,10 @@ func arm(upper: Node3D, fore: Node3D, side: float, width: float) -> void:
 		Body.fit(fore, "Fore", slot, right == 0)
 		build_fist(fore, side, right)
 		return
-	var ratio := width / .137
-	var armature := mount(upper, Vector3.ZERO, Vector3(ratio, 1., ratio))
-	var gauntlet := mount(fore, Vector3.ZERO, Vector3(ratio, 1., ratio))
-	drum(armature, Vector3(0, .172, 0), .089, .16, FRAME)
-	drum(armature, Vector3(0, -.175, 0), .074, .136, FRAME)
-	drum(armature, Vector3(0, -.175, side * .074), .041, .019, STEEL)
-	drum(armature, Vector3.ZERO, .041, .32, RUBBER, true)
-	drum(gauntlet, Vector3(0, .041, 0), .046, .29, STEEL, true)
-	drum(fore, Vector3(0, -.094, 0), .056, .058, FRAME, true)
-	dome(armature, Vector3(-.014, .166, 0), Vector3(.226, .246, .197), enamel)
-	plate(armature, Vector3(0, .092, 0), Vector3(.218, .091, .207), accent, .87)
-	dome(armature, Vector3(.027, -.03, 0), Vector3(.134, .202, .139), INOX)
-	plate(gauntlet, Vector3(0, .059, 0), Vector3(.16, .233, .158), enamel, .69)
-	plate(
-		gauntlet,
-		Vector3(.027, .051, side * .043),
-		Vector3(.111, .207, .089),
-		INOX,
-		.31,
-		.095
-	)
-	drum(gauntlet, Vector3(0, -.047, 0), .064, .023, accent, true)
+	var suffix := "R" if right else "L"
+	Grom.fit(upper, "Arm" + suffix, slot)
+	Grom.fit(fore, "Fore" + suffix, slot)
 	build_fist(fore, side, right)
-
-
-# An octagonal cross-section with flats exactly on the supplied bounds.
-# Reuse one die for the forged segments on both hands.
-func segment(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
-	if not die:
-		die = CylinderMesh.new()
-		die.radial_segments = 8
-		die.rings = 0
-		die.height = 1.
-		die.top_radius = .5 / cos(PI / 8)
-		die.bottom_radius = die.top_radius
-	var part := attach(parent, die, at, color)
-	part.basis = Basis.from_scale(size) * Basis(Vector3.RIGHT, PI / 2) * Basis(Vector3.UP, PI / 8)
-	return part
 
 
 func build_fist(fore: Node3D, side: float, right: int) -> void:
@@ -229,51 +135,7 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 		var suffix := "R" if right else "L"
 		Igla.fit(palm, "Fist" + suffix, slot)
 		return
-	# Glove space is a unit cube. -Y strikes, +X is the curled side.
-	# A narrow palm ends at y=-.17, leaving a separate bay for each digit.
-	drum(palm, Vector3(0, .43, 0), .336, .14, STEEL, true)
-	drum(palm, Vector3(0, .337, 0), .376, .046, FRAME, true)
-	segment(palm, Vector3(-.082, .072, 0), Vector3(.456, .484, .88), RUBBER)
-	for i in 4:
-		var lane := mount(palm, Vector3(0, 0, side * (i - 1.5) * .239))
-		lane.name = "Finger%d" % i
-		var width := .223
-		var drop := .031 if i == 3 else 0.
-		# The first two pads reach the contact plane. Recess the little finger.
-		var face := -.5 + drop
-		var top := face + .045
-		segment(lane, Vector3(-.158, (top - .17) * .5, 0), Vector3(.584, -.17 - top, width), INOX)
-		var tip := mount(lane, Vector3(-.158, face, 0))
-		tip.name = "Knuckle"
-		drum(tip, Vector3(0, .028, 0), .103, .034, FRAME, true)
-		drum(tip, Vector3(0, .0055, 0), .062, .011, light, true)
-		segment(
-			lane,
-			Vector3(.311, -.346 + drop * .5, 0),
-			Vector3(.354, .28 - drop, width),
-			enamel
-		)
-		segment(
-			lane,
-			Vector3(.321, -.109, 0),
-			Vector3(.323, .194, width * .9),
-			STEEL
-		)
-		bar(lane, Vector3(.494, -.336, 0), Vector3(.012, .038, width * .74), light)
-	# The thumb folds across the fingers on the index side. Mirror the
-	# entire joint, including its exposed bearing, for the other wrist.
-	var thumb := mount(palm, Vector3(.32, .153, -side * .173))
-	thumb.name = "Thumb"
-	segment(thumb, Vector3(0, 0, -side * .139), Vector3(.342, .302, .305), enamel)
-	segment(thumb, Vector3(.011, -.021, side * .16), Vector3(.322, .25, .287), INOX)
-	drum(thumb, Vector3(0, 0, -side * .308), .091, .031, FRAME)
-	drum(thumb, Vector3(0, 0, -side * .325), .046, .003, light)
-	# Dorsal armour has its own volume behind the palm, clear of the knuckles.
-	for sign_z in [-1., 1.]:
-		segment(palm, Vector3(-.404, .07, sign_z * .233), Vector3(.188, .475, .45), enamel)
-		drum(palm, Vector3(-.082, .069, sign_z * .462), .222, .044, INOX)
-		drum(palm, Vector3(-.082, .069, sign_z * .49), .161, .012, FRAME)
-		drum(palm, Vector3(-.082, .069, sign_z * .498), .091, .004, light)
+	Grom.fit(palm, "FistR" if right else "FistL", slot)
 
 
 func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -> void:
@@ -308,22 +170,9 @@ func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -
 		Body.fit(shin, "Shin", slot, right == 0)
 		build_boot(foot, side, right)
 		return
-	var scale_xz := Vector3(width / .158, 1., width / .158)
-	var upper := mount(thigh, Vector3.ZERO, scale_xz)
-	var lower := mount(shin, Vector3.ZERO, scale_xz)
-	drum(upper, Vector3(0, .229, 0), .085, .156, FRAME)
-	drum(upper, Vector3(0, .229, side * .08), .049, .016, STEEL)
-	drum(upper, Vector3(0, -.243, 0), .085, .186, FRAME)
-	drum(upper, Vector3(0, -.243, .094 * side), .053, .019, STEEL)
-	drum(upper, Vector3.ZERO, .05, .444, RUBBER, true)
-	drum(lower, Vector3(0, -.238, 0), .061, .152, FRAME)
-	drum(lower, Vector3.ZERO, .045, .434, STEEL, true)
-	drum(lower, Vector3(0, -.176, 0), .061, .042, FRAME, true)
-	plate(upper, Vector3(.015, .021, 0), Vector3(.214, .334, .189), INOX, .77)
-	dome(upper, Vector3(.033, .06, side * .053), Vector3(.182, .282, .122), enamel)
-	plate(lower, Vector3(.009, .001, 0), Vector3(.214, .367, .186), enamel, .52, -.082)
-	dome(lower, Vector3(.063, .185, 0), Vector3(.135, .192, .189), accent)
-	spar(lower, Vector3(.115, .131, 0), Vector3(.061, -.113, 0), .037, .028, INOX)
+	var suffix := "R" if right else "L"
+	Grom.fit(thigh, "Thigh" + suffix, slot)
+	Grom.fit(shin, "Shin" + suffix, slot)
 	build_boot(foot, side, right)
 
 
@@ -348,17 +197,4 @@ func build_boot(foot: Node3D, side: float, right: int) -> void:
 	if kit.uses_riveter(slot):
 		Body.fit(foot, "Foot", slot, right == 0)
 		return
-	var factor := kit.boot(right)
-	var shoe := mount(foot, Vector3.ZERO, Vector3(factor, 1., factor))
-	bar(shoe, Vector3(-.05, -.012, 0), Vector3(.213, .065, .141), RUBBER)
-	bar(shoe, Vector3(0, -.038, 0), Vector3(.368, .044, .229), FRAME)
-	plate(shoe, Vector3(.023, .011, 0), Vector3(.297, .104, .198), accent, 1.12)
-	for j in 3:
-		plate(
-			shoe,
-			Vector3(.139 - .055 * j, .004 + .025 * j, 0),
-			Vector3(.074, .073, .224 - .012 * j),
-			enamel,
-			1.01,
-			-.16
-		)
+	Grom.fit(foot, "FootR" if right else "FootL", slot)

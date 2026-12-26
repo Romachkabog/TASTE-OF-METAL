@@ -1,8 +1,7 @@
-extends Node3D
+extends "res://scripts/ArmourHinges.gd"
 
 # Ten damped pendulums in pelvis space. The thighs can lift the plates,
 # but accessory contacts never apply impulses to the fighting bodies.
-const B = preload("res://scripts/BalanceConfig.gd")
 const PANELS := ["Front", "Side", "Back", "Apron", "Rear"]
 const RADII := [.133, .089, .133, .098, .098]
 const DIRECTIONS := [Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT,
@@ -17,60 +16,14 @@ const PHANTOM_PROFILE := [Vector2(.025, .076), Vector2(.137, .085), Vector2(.21,
 # Armour sits 28 mm inside the hip joint, 21 mm inside the knee.
 const INSET := .028
 var slim := [false, false]
-var angles := PackedFloat32Array()
-var rates := PackedFloat32Array()
-var hinges: Array[Node3D] = []
-var last_velocity := Vector3.ZERO
 
 
 func _init() -> void:
-	name = "Skirt"
+	var names := []
 	for side in ["L", "R"]:
 		for panel in PANELS:
-			var hinge := Node3D.new()
-			hinge.name = panel + side
-			hinges.append(hinge)
-			add_child(hinge)
-	angles.resize(hinges.size())
-	rates.resize(hinges.size())
-	process_physics_priority = -10
-
-
-func _ready() -> void:
-	# Godot enables callbacks when a script enters the tree. Replay links
-	# use plain Node3D parents and must only move on a tape sample.
-	set_physics_process(get_parent() is RigidBody3D)
-
-
-func start() -> void:
-	var pelvis := get_parent() as RigidBody3D
-	last_velocity = pelvis.linear_velocity
-	var rig := pelvis.get_parent()
-	align(rig.get_node_or_null("ThighL"), rig.get_node_or_null("ThighR"))
-	set_physics_process(true)
-
-
-func _physics_process(dt: float) -> void:
-	var pelvis := get_parent() as RigidBody3D
-	var rig := pelvis.get_parent()
-	var accel := (pelvis.linear_velocity - last_velocity) / dt
-	last_velocity = pelvis.linear_velocity
-	var gravity := pelvis.global_basis.inverse() * (Vector3.DOWN * B.GRAVITY - accel.limit_length(22.))
-	step(rig.get_node_or_null("ThighL"), rig.get_node_or_null("ThighR"), dt, gravity)
-
-
-# Preview rigs are discarded once their geometry has been reparented.
-func align(left: Node3D, right: Node3D) -> void:
-	set_physics_process(false)
-	angles.fill(0.)
-	rates.fill(0.)
-	step(left, right, 0., Vector3.DOWN * B.GRAVITY)
-
-
-static func preview(model: Node3D) -> void:
-	var skirt := model.get_node_or_null("Pelvis/Skirt")
-	if skirt:
-		skirt.align(model.get_node_or_null("ThighL"), model.get_node_or_null("ThighR"))
+			names.append(panel + side)
+	setup(names)
 
 
 func step(left: Node3D, right: Node3D, dt: float, gravity: Vector3) -> void:
@@ -140,9 +93,3 @@ func step(left: Node3D, right: Node3D, dt: float, gravity: Vector3) -> void:
 				shift = maxf(shift, p.dot(normal) + section.y)
 		var translation := pivot - rotation_basis * (pivot - Vector3.UP * slide) + shift * normal
 		hinges[i].transform = Transform3D(rotation_basis, translation)
-
-
-func playback(left: Node3D, right: Node3D, data: PackedFloat32Array, a: int, b: int, t: float) -> void:
-	for i in angles.size():
-		angles[i] = lerpf(data[a * angles.size() + i], data[b * angles.size() + i], t)
-	step(left, right, 0., Vector3.ZERO)

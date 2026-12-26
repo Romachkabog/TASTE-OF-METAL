@@ -126,13 +126,6 @@ func face(head: Node3D) -> void:
 	bar(head, Vector3(.076, .124, 0), Vector3(.13, .092, .073), accent, -.06)
 	bar(head, Vector3(.181, .002, 0), Vector3(.045, .089, .041), STEEL)
 
-	if kit:
-		var model: int = kit.models[Kit.HEAD]
-		if model == 5:
-			plate(head, Vector3(-.032, .067, 0), Vector3(.396, .22, .435), accent, 1.08, -.14)
-			bar(head, Vector3(.177, .024, 0), Vector3(.052, .073, .374), DARK)
-			bar(head, Vector3(.21, .024, 0), Vector3(.015, .021, .309), light)
-
 
 func arm(upper: Node3D, fore: Node3D, side: float, width: float) -> void:
 	slot = Kit.ARM_L + int(side > 0)

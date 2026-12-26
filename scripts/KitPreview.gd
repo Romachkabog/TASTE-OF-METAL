@@ -3,7 +3,7 @@ extends SubViewportContainer
 const B = preload("res://scripts/BalanceConfig.gd")
 const Rig = preload("res://scripts/ActiveRig.gd")
 const Kit = preload("res://scripts/RobotKit.gd")
-const Skirt = preload("res://scripts/PhantomSkirt.gd")
+const Skirt = preload("res://scripts/ArmourHinges.gd")
 var viewport := SubViewport.new()
 var turntable := Node3D.new()
 var model := Node3D.new()
