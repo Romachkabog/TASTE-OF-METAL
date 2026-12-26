@@ -6,7 +6,8 @@
 |---|---|---|
 | Матч | Sparring наследует ContactStand и через него PhysicsStand. Начни с _ready, prepare, start_bout, _physics_process, resolve_impacts, advance_round, reveal_result. Referee управляет фазами и счётом | Match, Bell, Sparring |
 | Меню и фон | MatchMenu, Underground.change_site, FighterPortrait, Workshop.build. Тема через SteelUI.select_site, TacticsPanel, GarageStyle и ui/workshop.gdshaderinc | Menu, Steel, Hud |
-| Гараж и детали | Garage.pick_slot / pick_model, KitPreview, RobotKit (слоты, масса, pace), FighterShell и базовый BoxerShell (внешность), WearView | Garage, GarageMenu, Fist, Wear |
+| Гараж и детали | Garage.pick_slot / pick_model / finish, AssemblyPreview (выноски, камера и выбор), KitPreview, RobotKit (слоты, масса, pace), FighterShell и базовый BoxerShell (внешность), WearView | Garage, GarageMenu, Riveter, Fist, Wear |
+| Клепальщик №001 | RiveterPanel, RiveterStudio, RobotKit.riveter, FighterShell и RiveterBody. [Сборка и проверка](riveter-9.23.2.md) | RiveterBody, Riveter, RiveterRender |
 | Физика | ActiveRig — тела, приводы, опора, удар и восстановление. Footwork, MotionClips, PunchMotion, SingleSupport, RingMovement. Коэффициенты в BalanceConfig | Footwork, Motion, Fall, Evasion, SingleSupport |
 | Контакты | GloveHit, CollisionDamage, RingPhysics, DockArena, Sparring.resolve_crashes | Impact, Collision, Ring |
 | Решение ИИ | ChipProgram задаёт правила, ChipScheduler планирует опрос, BoxerAI исполняет действия через ActiveRig. FightMemory, OpponentRead, ComboRun, DecisionLog | ChipCore, Tactics, Adaptation, Combo |
@@ -18,6 +19,7 @@
 ## Где легко сломать совместимость
 
 - Сохранения начинаются с ChipLoadout.FILE. При изменении слотов проверь старый профиль, библиотеку, запас чипов и локальный PvP. Позиция в алфавитном списке отличается от ID действия.
+- Голова №001 — FighterShell.welder, RobotKit.welding_mask и finish. Пересборка из корня через `blender -b -t 2 -P art/source/riveter.py`, затем импорт Godot. Папка art/source исключена из импорта.
 - Для новой детали проверь гараж, меню, физическое тело, отрыв и повтор. У MatchTape фиксированы список частей и зоны урона. Вторая голова потребует отдельного изменения формата.
 - Цвета бойцов и тревоги должны читаться во всех мастерских. Проверяй также выпадающие окна и возврат после смены фона.
 - Для звука боя сохраняй моно PCM WAV 16 бит, 22050 Гц. Проверяй микс в бою и экспорт. Вариации звуков не должны менять случайность боя.

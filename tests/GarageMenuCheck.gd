@@ -65,10 +65,11 @@ func run() -> void:
 	var g = stage.garage
 	tap(menu.home.items[1])
 	check(g.visible and g.assembly.visible and not g.records.visible, "Assembly tab")
+	tap(g.slots[0].button)
 	tap(g.diagnostics)
 	check(g.detail_page.visible and not g.model_page.visible, "Diagnostics")
 	press(KEY_ESCAPE)
-	check(g.visible and g.model_page.visible, "Back from diagnostics")
+	check(g.visible and g.overview.visible and not g.fitting.visible, "Back from diagnostics")
 	tap(g.sections[2])
 	var panel = g.presentation
 	check(

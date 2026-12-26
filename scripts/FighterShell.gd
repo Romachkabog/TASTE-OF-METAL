@@ -1,5 +1,6 @@
 extends "res://scripts/BoxerShell.gd"
 
+const Body = preload("res://scripts/RiveterBody.gd")
 const B = preload("res://scripts/BalanceConfig.gd")
 const COPPER := Color("#b6653d")
 const INOX := Color("#cbd5da")
@@ -44,6 +45,18 @@ func dial(parent: Node3D, at: Vector3, radius: float, color: Color) -> void:
 
 
 func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
+	if kit.uses_riveter(Kit.CORE):
+		Body.fit(torso, "Torso", Kit.CORE)
+		Body.fit(pelvis, "Pelvis", Kit.CORE)
+	else:
+		procedural_core(pelvis, torso)
+	if kit.models[Kit.HEAD] == 2 and kit.welding_mask:
+		welder(head)
+	else:
+		face(mount(head, Vector3.ZERO, Vector3(.765, .844, .75)))
+
+
+func procedural_core(pelvis: Node3D, torso: Node3D) -> void:
 	slot = Kit.CORE
 	plate(pelvis, Vector3.ZERO, Vector3(.279, .188, .397), FRAME, .74)
 	plate(pelvis, Vector3(.108, .025, 0), Vector3(.108, .146, .204), accent, .54, -.15)
@@ -211,12 +224,32 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 				)
 			plate(trunk, Vector3(.189, .066, 0), Vector3(.051, .278, .102), FRAME, .3)
 			bar(trunk, Vector3(.213, .087, 0), Vector3(.02, .165, .029), light)
-	face(mount(head, Vector3.ZERO, Vector3(.765, .844, .75)))
+
+
+func welder(head: Node3D) -> void:
+	var helmet := preload("res://art/riveter/riveter.glb").instantiate()
+	head.add_child(helmet)
+	for piece: MeshInstance3D in helmet.find_children("*", "MeshInstance3D", true, false):
+		piece.set_meta("slot", Kit.HEAD)
+		var paint := piece.get_active_material(0) as StandardMaterial3D
+		if piece.name == &"Mask":
+			paint = paint.duplicate()
+			paint.albedo_color = Kit.COAT[kit.finish]
+		elif piece.name == &"Optics":
+			paint = paint.duplicate()
+			paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			paint.albedo_color = Color("#ffb54d")
+		piece.material_override = paint
 
 
 func arm(upper: Node3D, fore: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.ARM_L + right
+	if kit.uses_riveter(slot):
+		Body.fit(upper, "Arm", slot, right == 0)
+		Body.fit(fore, "Fore", slot, right == 0)
+		build_fist(fore, side, right)
+		return
 	var ratio := width / .137
 	var armature := mount(upper, Vector3.ZERO, Vector3(ratio, 1., ratio))
 	var gauntlet := mount(fore, Vector3.ZERO, Vector3(ratio, 1., ratio))
@@ -335,6 +368,11 @@ func segment(parent: Node3D, at: Vector3, size: Vector3, color: Color) -> MeshIn
 func build_fist(fore: Node3D, side: float, right: int) -> void:
 	slot = Kit.FIST_L + right
 	var model: int = kit.models[slot]
+	if kit.uses_riveter(slot):
+		var hand := mount(fore, Vector3.DOWN * B.LOWER_ARM * .5)
+		hand.name = "Fist"
+		Body.fit(hand, "Fist", slot, right == 0)
+		return
 	var palm := mount(fore, Vector3(0, -B.LOWER_ARM * .5, 0), Vector3.ONE * kit.fist_width(right))
 	palm.name = "Fist"
 	# Glove space is a unit cube. -Y strikes, +X is the curled side.
@@ -441,6 +479,11 @@ func build_fist(fore: Node3D, side: float, right: int) -> void:
 func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -> void:
 	var right := int(side > 0)
 	slot = Kit.LEG_L + right
+	if kit.uses_riveter(slot):
+		Body.fit(thigh, "Thigh", slot, right == 0)
+		Body.fit(shin, "Shin", slot, right == 0)
+		build_boot(foot, side, right)
+		return
 	var scale_xz := Vector3(width / .158, 1., width / .158)
 	var upper := mount(thigh, Vector3.ZERO, scale_xz)
 	var lower := mount(shin, Vector3.ZERO, scale_xz)
@@ -544,6 +587,9 @@ func leg(thigh: Node3D, shin: Node3D, foot: Node3D, side: float, width: float) -
 
 func build_boot(foot: Node3D, side: float, right: int) -> void:
 	slot = Kit.FOOT_L + right
+	if kit.uses_riveter(slot):
+		Body.fit(foot, "Foot", slot, right == 0)
+		return
 	var factor := kit.boot(right)
 	var shoe := mount(foot, Vector3.ZERO, Vector3(factor, 1., factor))
 	bar(shoe, Vector3(-.05, -.012, 0), Vector3(.213, .065, .141), RUBBER)

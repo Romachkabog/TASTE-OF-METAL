@@ -1,0 +1,65 @@
+# Optional studio captures, without changing a player's robot.
+# godot --script tests/RiveterRender.gd -- /absolute/output/directory
+# Use --headless for just the Blender pose, with art/source as the output directory.
+extends SceneTree
+
+var stand := preload("res://scripts/RiveterStudio.gd").new()
+var output: String
+
+
+func _initialize() -> void:
+	call_deferred("run")
+
+
+func shot(id: String, angle: float, center: float, scale: float) -> void:
+	stand.yaw = angle
+	stand.height = center
+	stand.zoom = scale
+	stand.view()
+	for i in 2:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var image := stand.viewport.get_texture().get_image()
+	if image.save_png(output.path_join(id + ".png")) != OK:
+		push_error("Cannot save " + id)
+
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or not DirAccess.dir_exists_absolute(args[0]):
+		quit(2)
+		return
+	output = args[0]
+	root.add_child(stand)
+	stand.size = Vector2(1110, 1500)
+	var kit := RobotKit.new()
+	kit.welding_mask = true
+	kit.riveter = true
+	stand.display(kit, false)
+	var transforms := {}
+	for link: Node3D in stand.model.get_children():
+		var matrix := link.transform
+		for row in ["FistR", "FistL"]:
+			if link.name == "Fore" + row.right(1):
+				transforms[row] = rows(matrix * link.get_node("Fist").transform)
+		transforms[link.name] = rows(matrix)
+	var file := FileAccess.open(output.path_join("guard.json"), FileAccess.WRITE)
+	if not file:
+		quit(3)
+		return
+	file.store_string(JSON.stringify(transforms, "  ") + "\n")
+	file.close()
+	if DisplayServer.get_name() != "headless":
+		await shot("Riveter", .39, 1.02, 1.)
+		await shot("Guard", 0., 1.02, 1.)
+		await shot("Back", 3.7, 1.02, 1.)
+		stand.size = Vector2(1500, 1090)
+		await shot("Portrait", .52, 1.56, 1.99)
+	quit()
+
+
+func rows(t: Transform3D) -> Array:
+	var result := []
+	for i in 3:
+		result.append([t.basis.x[i], t.basis.y[i], t.basis.z[i], t.origin[i]])
+	return result

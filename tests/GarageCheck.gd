@@ -56,7 +56,10 @@ func run() -> void:
 		current_scene == ring and ring.judge.phase == ring.Phase.READY,
 		"Fight controls leaked into garage"
 	)
+	click(g.slots[0].button)
 	click(g.options[4].button)
+	press(KEY_ESCAPE)
+	check(g.visible and g.kit.models[0] == 2, "Back should discard only the fitting")
 	press(KEY_ESCAPE)
 	check(
 		not g.visible and ring.rig.kit.models[0] == 2 and not FileAccess.file_exists(path),
@@ -68,6 +71,7 @@ func run() -> void:
 	for i in 10:
 		click(g.slots[i].button)
 		click(g.options[desired[i]].button)
+		click(g.accept_part)
 	check(g.kit.models == desired, "Slot edits were not independent")
 	g.callsign.text = "Барон"
 	g.callsign.text_changed.emit(g.callsign.text)
@@ -75,7 +79,9 @@ func run() -> void:
 	check(g.archive[0].kit.title == "Барон", "Archive name")
 	click(g.tabs[1])
 	g.load_record()
+	click(g.slots[9].button)
 	click(g.options[2].button)
+	click(g.accept_part)
 	g.rename_robot("Вектор")
 	check(
 		(

@@ -9,6 +9,7 @@ const IRON := Color("#343d44")
 const RUBBER := Color("#141a20")
 const WHITE := Color("#e0e5e8")
 const LAYER := 2
+var assets := {}
 var batches := {}
 var surfaces := {}
 var accent: Color
@@ -73,15 +74,22 @@ func build(site: int) -> void:
 	surfaces.clear()
 
 
+# Keep imported resources alive across rebuilds without retaining scene nodes.
+func asset_file(file: String) -> Resource:
+	if not assets.has(file):
+		assets[file] = load(SOURCE + file)
+	return assets[file]
+
+
 func surface(paint: Variant, lit := false) -> StandardMaterial3D:
 	var key := str(paint) + str(lit)
 	if surfaces.has(key):
 		return surfaces[key]
 	var mat := StandardMaterial3D.new()
 	if paint is String:
-		mat.albedo_texture = load(SOURCE + paint + "_Diffuse.jpg")
+		mat.albedo_texture = asset_file(paint + "_Diffuse.jpg")
 		mat.normal_enabled = true
-		mat.normal_texture = load(SOURCE + paint + "_nor_gl.jpg")
+		mat.normal_texture = asset_file(paint + "_nor_gl.jpg")
 		mat.uv1_triplanar = true
 		mat.uv1_scale = (
 			Vector3.ONE * (.74 if paint in ["rusty_painted_metal", "dark_brick_wall"] else .32)
@@ -127,7 +135,7 @@ func disc(center: Vector3, radius: float, height: float, paint: Variant, lit := 
 
 
 func prop(asset: String, pos: Vector3, angle := 0., factor := 1.) -> Node3D:
-	var scene := load(SOURCE + asset + ".glb") as PackedScene
+	var scene := asset_file(asset + ".glb") as PackedScene
 	var item := scene.instantiate() as Node3D
 	item.position = pos
 	item.rotation.y = angle

@@ -250,6 +250,7 @@ func interface_check() -> void:
 		"Missing weight preview"
 	)
 	g.pick_model(4)
+	g.finish(true)
 	g.open_modules()
 	var m = g.module_panel
 	check(m.pick == 2 and m.choices()[0] == Rack.DRILL, "Garage focused wrong socket")
@@ -259,6 +260,7 @@ func interface_check() -> void:
 	m.select(0)
 	m.catalogue[1].button.pressed.emit()
 	m.confirm()
+	g.pick_slot(Kit.FIST_L)
 	g.pick_model(5)
 	check(g.pair[0].modules.slots[2] == Rack.DRILL, "Series change removed valid specialist")
 	g.pick_model(2)
@@ -269,12 +271,14 @@ func interface_check() -> void:
 		),
 		"Invalidation spread across paired sockets"
 	)
+	g.finish(true)
 	g.pick_slot(Kit.HEAD)
 	g.pick_model(3)
 	check(
 		g.pair[0].modules.slots[0] == 0 and g.rates[0].text.contains("17.6"),
 		"Changed series retained standby"
 	)
+	g.finish(true)
 	g.open_modules()
 	m.choose(1)
 	m.confirm()

@@ -58,8 +58,10 @@ func clear_room() -> void:
 
 
 func location(index: int) -> void:
+	var room_assets := room.assets if room else {}
 	clear_room()
 	room = Room.new()
+	room.assets = room_assets
 	viewport.add_child(room)
 	room.build(index)
 	camera.environment.ambient_light_color = [Color("#dbb69a"), Color("#b1bfde"), Color("#c9e6ff")][index]

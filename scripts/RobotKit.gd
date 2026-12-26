@@ -50,6 +50,11 @@ const RATE := [1.12, 1.18, 1.0, 1.06, 0.87, 0.92]
 const BOOT := [0.90, 0.87, 1.0, 0.98, 1.17, 1.13]
 var models: Array
 var title := ""
+const FINISHES := ["Сталь", "Охра", "Бордовый", "Кобальт"]
+const COAT := [Color("#aca29b"), Color("#f39c40"), Color("#ad4340"), Color("#487ca8")]
+var riveter := false
+var welding_mask := false
+var finish := 0
 var greeting := 0
 var celebration := 0
 
@@ -62,6 +67,9 @@ func copy() -> RobotKit:
 	var result := new()
 	result.models = models.duplicate()
 	result.title = title
+	result.riveter = riveter
+	result.welding_mask = welding_mask
+	result.finish = finish
 	result.greeting = greeting
 	result.celebration = celebration
 	return result
@@ -83,6 +91,11 @@ static func decode(data: Variant) -> RobotKit:
 			and move == floor(move)
 		):
 			kit.set(key, int(move))
+	kit.riveter = data.get("riveter") is bool and data.riveter
+	kit.welding_mask = data.get("welding_mask") is bool and data.welding_mask
+	var paint: Variant = data.get("finish")
+	if (paint is int or paint is float) and paint >= 0 and paint < COAT.size() and paint == floor(paint):
+		kit.finish = int(paint)
 	kit.title = data.title.strip_edges().left(16)
 	for i in parts.size():
 		var id: Variant = parts[i]
@@ -99,6 +112,9 @@ static func decode(data: Variant) -> RobotKit:
 
 func data() -> Dictionary:
 	return {
+		"riveter": riveter,
+		"welding_mask": welding_mask,
+		"finish": finish,
 		"greeting": greeting,
 		"celebration": celebration,
 		"title": title,
@@ -220,3 +236,7 @@ func duration(right: int, lead := 1) -> float:
 
 func pace() -> float:
 	return clampf(0.5 * (speed(LEG_L) + speed(LEG_R)) * sqrt(114.0 / total()), 0.76, 1.18)
+
+
+func uses_riveter(index: int) -> bool:
+	return riveter and models[index] == 2
