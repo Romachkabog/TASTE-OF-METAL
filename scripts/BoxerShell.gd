@@ -128,10 +128,7 @@ func face(head: Node3D) -> void:
 
 	if kit:
 		var model: int = kit.models[Kit.HEAD]
-		if model == 1:
-			plate(head, Vector3(-.061, .144, 0), Vector3(.33, .077, .29), accent, .74, -.22)
-			bar(head, Vector3(.19, .03, 0), Vector3(.02, .016, .308), light)
-		elif model == 5:
+		if model == 5:
 			plate(head, Vector3(-.032, .067, 0), Vector3(.396, .22, .435), accent, 1.08, -.14)
 			bar(head, Vector3(.177, .024, 0), Vector3(.052, .073, .374), DARK)
 			bar(head, Vector3(.21, .024, 0), Vector3(.015, .021, .309), light)

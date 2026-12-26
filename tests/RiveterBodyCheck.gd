@@ -32,11 +32,14 @@ func run() -> void:
 	check(g.preview.model.has_node("ArmL/ArmL_Plate"), "Changing chest replaced the arm")
 	press(KEY_ESCAPE)
 	check(g.preview.model.has_node("Torso/Torso_Patch"), "Body cancellation")
+	var riveter_plate = g.preview.model.get_node("ArmL/ArmL_Plate").mesh
+	var riveter_fist = g.preview.model.get_node("ForeL/Fist/FistL_Plate").mesh
 	g.pick_slot(Kit.ARM_L)
 	g.pick_model(1)
 	var model = g.preview.model
-	check(not model.get_node("ArmL").has_node("ArmL_Plate"), "Mixed arm")
-	check(model.has_node("ForeL/Fist/FistL_Plate"), "Changing arm also replaced fist")
+	check(model.has_node("ArmL/ArmL_Crimson"), "Missing Igla arm")
+	check(model.get_node("ArmL/ArmL_Plate").mesh != riveter_plate, "Mixed arm")
+	check(model.get_node("ForeL/Fist/FistL_Plate").mesh == riveter_fist, "Changing arm also replaced fist")
 	g.finish(false)
 	click(g.apply_button)
 	var saved := Profile.load_pair(path)

@@ -62,9 +62,7 @@ func flip() -> void:
 
 
 func reset_view() -> void:
-	stand.yaw = stand.default_yaw()
-	stand.zoom = 1.
-	stand.height = 1.02
+	stand.reset_camera()
 	stand.view()
 
 

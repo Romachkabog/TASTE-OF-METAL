@@ -29,6 +29,7 @@ var exhibit_button: Button
 var phantom_button: Button
 var baron_button: Button
 var klepka_button: Button
+var igla_button: Button
 var callsign := LineEdit.new()
 var selected_record := 0
 var part_title: Label
@@ -116,6 +117,7 @@ func _ready() -> void:
 	callsign.text_changed.connect(rename_robot)
 	place(callsign, Rect2(24, 94, 252, 39))
 	callsign.tooltip_text = "Имя робота, до 16 символов"
+	igla_button = action("Игла", Rect2(284, 94, 89, 39), open_exhibit.bind(1), true)
 	klepka_button = action("Клёпка", Rect2(644, 94, 93, 39), open_exhibit.bind(0), true)
 	exhibit_button = action("Клепальщик", Rect2(742, 94, 134, 39), open_exhibit, true)
 	phantom_button = action("Фантом", Rect2(881, 94, 98, 39), open_exhibit.bind(3), true)
@@ -243,7 +245,7 @@ func close_exhibit(install: bool) -> void:
 		pair[selected] = exhibit.trial
 		show_profile(selected)
 	if visible:
-		var buttons := {0: klepka_button, 2: exhibit_button, 3: phantom_button, 4: baron_button}
+		var buttons := {0: klepka_button, 1: igla_button, 2: exhibit_button, 3: phantom_button, 4: baron_button}
 		buttons[exhibit.model_id].grab_focus()
 
 

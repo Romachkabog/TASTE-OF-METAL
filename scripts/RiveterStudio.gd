@@ -3,9 +3,10 @@ extends "res://scripts/KitPreview.gd"
 # A posing stand only. Combat continues to use ActiveRig and the installed chip.
 var guard := true
 var baron := false
-var klepka := false
+var lightweight := false
 var span := .319
 var height := 1.02
+var has_crest := false
 var key := DirectionalLight3D.new()
 var original := {}
 
@@ -49,14 +50,19 @@ func default_yaw() -> float:
 	return .14 if baron else .39
 
 
+func reset_camera() -> void:
+	yaw = default_yaw()
+	zoom = .95 if has_crest else 1.
+	height = 1.105 if has_crest else 1.02
+
+
 func display(build_kit: Kit, red: bool) -> void:
 	baron = build_kit.uses_baron(Kit.CORE)
-	klepka = build_kit.models[Kit.CORE] == 0
-	span = build_kit.shoulder_span() if baron or klepka else .319
-	yaw = default_yaw()
-	zoom = 1.
-	height = 1.02
-	guard = not (baron or klepka)
+	lightweight = build_kit.weight_class(Kit.CORE) == 0
+	span = build_kit.shoulder_span() if baron or lightweight else .319
+	has_crest = build_kit.models[Kit.HEAD] == 1
+	reset_camera()
+	guard = not (baron or lightweight)
 	original.clear()
 	build(build_kit, red, -2)
 	for link in model.get_children():
@@ -67,7 +73,7 @@ func display(build_kit: Kit, red: bool) -> void:
 func pose() -> void:
 	for link in model.get_children():
 		link.transform = original[link.name]
-	if not guard and not (baron or klepka):
+	if not guard and not (baron or lightweight):
 		Skirt.preview(model)
 		view()
 		return
@@ -84,23 +90,23 @@ func pose() -> void:
 		model.get_node("Pelvis").transform = Transform3D(Basis.IDENTITY, hip)
 		model.get_node("Torso").transform = chest
 		model.get_node("Head").transform = Transform3D(Basis.IDENTITY, chest * Vector3(.034, .448 * rise, 0))
-	var slim := model.has_node("Pelvis/Skirt") or klepka
+	var slim := model.has_node("Pelvis/Skirt") or lightweight
 	for suffix in ["R", "L"]:
 		var right: bool = suffix == "R"
 		var side := 1. if right else -1.
 		var shoulder := chest * Vector3(0, .18 * rise, side * span)
 		var upper := Basis(Vector3.RIGHT, -.19 * side) * Basis(Vector3.BACK, .66 if right else .38)
 		if lowered:
-			upper = Basis(Vector3.RIGHT, (-.11 if klepka else -.23) * side)
+			upper = Basis(Vector3.RIGHT, (-.11 if lightweight else -.23) * side)
 		var elbow := shoulder - upper.y * B.UPPER_ARM
 		var lower := Basis(Vector3.RIGHT, .31 * -side) * Basis(Vector3.BACK, 2.94 if right else 2.12)
 		if lowered:
-			lower = Basis(Vector3.RIGHT, -.038 * side) * Basis(Vector3.BACK, .22 if klepka else .055)
+			lower = Basis(Vector3.RIGHT, -.038 * side) * Basis(Vector3.BACK, .22 if lightweight else .055)
 		model.get_node("Arm" + suffix).transform = Transform3D(upper, (shoulder + elbow) * .5)
 		model.get_node("Fore" + suffix).transform = Transform3D(lower * Basis(Vector3.UP, (2.21 if lowered else .47) * side), elbow - lower.y * B.LOWER_ARM * .5)
 		var joint := hip + Vector3(0, 0, side * B.HIP_SPAN)
 		var ankle := Vector3(-.21 * side, B.ANKLE_Y, side * (.192 if slim else .298))
-		if klepka and lowered:
+		if lightweight and lowered:
 			ankle = Vector3(-.052 * side, B.ANKLE_Y, side * .19)
 		if baron:
 			ankle = Vector3(-.018 * side, B.ANKLE_Y, side * .255) if lowered else Vector3(-.21 * side, B.ANKLE_Y, side * .251)
@@ -134,11 +140,9 @@ func _gui_input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			dragging = event.pressed
 			if event.double_click:
-				yaw = default_yaw()
-				zoom = 1.
-				height = 1.02
+				reset_camera()
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			zoom = clampf(zoom + (.2 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -.2), 1., 3.8)
+			zoom = clampf(zoom + (.2 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -.2), .95 if has_crest else 1., 3.8)
 	elif event is InputEventMouseMotion and dragging:
 		yaw += event.relative.x * .012
 		height = clampf(height + event.relative.y * .004 / zoom, .24, 1.86)

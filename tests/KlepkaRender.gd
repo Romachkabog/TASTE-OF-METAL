@@ -1,5 +1,5 @@
 # Optional studio captures, without changing a player's robot.
-# godot --script tests/KlepkaRender.gd -- /absolute/output/directory
+# godot --script tests/KlepkaRender.gd -- /absolute/output/directory [igla]
 # Use --headless for just the Blender pose, with art/source as the output directory.
 extends SceneTree
 
@@ -33,7 +33,8 @@ func run() -> void:
 	root.add_child(stand)
 	stand.size = Vector2(1110, 1500)
 	var kit := RobotKit.new()
-	kit.models.fill(0)
+	var igla := "igla" in args
+	kit.models.fill(1 if igla else 0)
 	stand.display(kit, false)
 	var transforms := {}
 	for link: Node3D in stand.model.get_children():
@@ -42,22 +43,25 @@ func run() -> void:
 			if link.name == "Fore" + row.right(1):
 				transforms[row] = rows(matrix * link.get_node("Fist").transform)
 		transforms[link.name] = rows(matrix)
-	var file := FileAccess.open(output.path_join("klepka-rest.json"), FileAccess.WRITE)
+	var file := FileAccess.open(output.path_join("igla-rest.json" if igla else "klepka-rest.json"), FileAccess.WRITE)
 	if not file:
 		quit(3)
 		return
 	file.store_string(JSON.stringify(transforms, "  ") + "\n")
 	file.close()
 	if DisplayServer.get_name() != "headless":
-		await shot("Klepka", -.58, 1.04, .99)
+		if igla:
+			await shot("Igla", -.47, 1.105, .95)
+		else:
+			await shot("Klepka", -.58, 1.04, .99)
 		await shot("Side", 1.05, 1.02, 1.)
 		stand.size = Vector2(1440, 1050)
-		await shot("Visor", -.35, 1.76, 3.25)
+		await shot("Visor", -.44 if igla else -.35, 1.76, 2.46 if igla else 3.25)
 		stand.size = Vector2(1110, 1500)
 		await shot("Back", 3.47, 1.02, 1.)
 		stand.guard = true
 		stand.pose()
-		await shot("Guard", -.32, 1.02, 1.)
+		await shot("Guard", -.32, 1.06 if igla else 1.02, .97 if igla else 1.)
 	quit()
 
 

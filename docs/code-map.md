@@ -7,6 +7,7 @@
 | Матч | Sparring наследует ContactStand и через него PhysicsStand. Начни с _ready, prepare, start_bout, _physics_process, resolve_impacts, advance_round, reveal_result. Referee управляет фазами и счётом | Match, Bell, Sparring |
 | Меню и фон | MatchMenu, Underground.change_site, FighterPortrait, Workshop.build. Тема через SteelUI.select_site, TacticsPanel, GarageStyle и ui/workshop.gdshaderinc | Menu, Steel, Hud |
 | Гараж и детали | Garage.pick_slot / pick_model / finish, AssemblyPreview (выноски, камера и выбор), KitPreview, RobotKit (слоты, масса, pace), FighterShell и базовый BoxerShell (внешность), WearView | Garage, GarageMenu, Riveter, Fist, Wear |
+| Игла · лёгкий комплект Лиги | FighterShell, IglaBody, ArmourModel, RobotKit.core_scale, RiveterPanel и RiveterStudio. [Модель и исходники](igla-9.23.11.md) | Igla, Fist, Size, RiveterBody, Phantom, Replay |
 | Клёпка · лёгкий комплект Цеха | FighterShell, KlepkaBody, ArmourModel, RobotKit.core_scale, RiveterPanel и RiveterStudio. [Модель и исходники](klepka-9.23.10.md) | Klepka, Fist, Size, Garage, Replay |
 | Рост и ширина тяжеловесов | RobotKit.core_scale, head_scale, shoulder_span, arm_width, leg_width. Суставы и коллизии в ActiveRig, броня в FighterShell, осмотр в KitPreview и RiveterStudio | Size, Baron, Charge, Replay |
 | Барон · тяжёлый комплект Цеха | RobotKit.uses_baron, FreeFight, FighterShell, BaronBody, общий с Фантомом загрузчик ArmourModel, RiveterPanel и RiveterStudio. Износ в WearView и ScuffedMetal.gdshader. [Модель и исходники](baron-9.23.7.md) | Baron, Fist, Series, Wear, Replay |
