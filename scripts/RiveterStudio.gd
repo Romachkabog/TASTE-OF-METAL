@@ -68,6 +68,7 @@ func pose() -> void:
 	model.get_node("Head").transform = Transform3D(
 		Basis(Vector3.UP, .07) * Basis(Vector3.BACK, -.17), chest * Vector3(.034, .448, 0)
 	)
+	var phantom := model.has_node("Pelvis/Skirt")
 	for suffix in ["R", "L"]:
 		var right: bool = suffix == "R"
 		var side := 1. if right else -1.
@@ -78,10 +79,10 @@ func pose() -> void:
 		model.get_node("Arm" + suffix).transform = Transform3D(upper, (shoulder + elbow) * .5)
 		model.get_node("Fore" + suffix).transform = Transform3D(lower * Basis(Vector3.UP, .47 * side), elbow - lower.y * B.LOWER_ARM * .5)
 		var joint := hip + Vector3(0, 0, side * B.HIP_SPAN)
-		var ankle := Vector3(-.21 * side, B.ANKLE_Y, side * .298)
+		var ankle := Vector3(-.21 * side, B.ANKLE_Y, side * (.192 if phantom else .298))
 		var axis := ankle - joint
 		var offset := sqrt(B.SEGMENT * B.SEGMENT - axis.length_squared() * .25)
-		var bend := Vector3(1, 0, .38 * side).slide(axis.normalized()).normalized()
+		var bend := Vector3(1, 0, (.040 if phantom else .38) * side).slide(axis.normalized()).normalized()
 		var knee := (joint + ankle) * .5 + bend * offset
 		for bone in [["Thigh", joint, knee], ["Shin", knee, ankle]]:
 			var direction: Vector3 = bone[1].direction_to(bone[2])

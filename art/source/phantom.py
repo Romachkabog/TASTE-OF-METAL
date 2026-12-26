@@ -11,7 +11,7 @@ from mathutils import Vector as V, Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from forge import (begin, skin, panel, hull, turned, tube, hinge, conduit, phalanx,
+from forge import (pieces, begin, skin, panel, hull, turned, tube, hinge, conduit, phalanx,
                    bake, pose_links, studio, out, convert, silver, dark, black, steel, bronze)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -202,9 +202,9 @@ for s in (-1,1):
     tube(dark,(0,106*s,0),(0,187*s,0),94)
     phalanx(plum,(157,s*6,72),(138,s*91,81),22,14,(1,0,0))
 # Ten independently suspended kusazuri. Rest geometry in pelvis space.
-# The skirts start at the belt. The inner surface flares at least 0.14 mm
+# The skirts start at the belt. The inner surface flares at least 0.06 mm
 # per mm of drop, matching the contact planes in PhantomSkirt.gd.
-hull(ink,[(19,155,274),(47,157,273),(66,146,223)],.42,24)
+hull(ink,[(19,150,222),(47,151,218),(66,146,201)],.42,24)
 for s,side in [(-1,'R'),(1,'L')]:
     for kind in ['Front','Side','Back','Apron','Rear']:
         lateral=kind=='Side'
@@ -212,15 +212,16 @@ for s,side in [(-1,'R'),(1,'L')]:
         sign=-1 if kind in ['Back','Rear'] else 1
         direction=V((0 if lateral else sign,s if lateral or corner else 0,0)).normalized()
         tangent=V((direction.y*s,-direction.x*s,0)) if corner else V((1,0,0)) if lateral else V((0,s,0))
-        origin=V((0,174*s,42))+direction*(117 if corner else 119 if lateral else 150)
+        origin=V((0,146*s,42))+direction*(98 if corner else 89 if lateral else 133)
         def pt(u,h,depth):
             if corner:
-                span=(69+.205*h)*u
+                span=(62+.083*h)*u
             elif lateral:
-                span=(107+h*.13)*u
+                span=(101+h*.048)*u
             else:
-                span=6+(.5+.5*u)*(252+.144*h)-174
-            return origin+tangent*span+direction*(depth+.157*h+14*(1-u*u))+V((0,0,-h))
+                # Slit at the centre, with a slight taper toward each knee.
+                span=4+.076*h+(.5+.5*u)*(206-.032*h)-146
+            return origin+tangent*span+direction*(depth+.071*h+9*(1-u*u))+V((0,0,-h))
         def strip(mat,u0,u1,start,end,top,bottom,thickness,n=10):
             rows=[]
             for i in range(n+1):
@@ -230,7 +231,7 @@ for s,side in [(-1,'R'),(1,'L')]:
                     (start,top),(end,bottom),(end,bottom-thickness),(start,top-thickness)]])
             skin(mat+'_'+kind+side,rows)
         layers=6
-        step=47 if corner else 53 if lateral else 50
+        step=44 if corner else 47 if lateral else 46
         strip(ink,-.98,.98,0,step*layers-3,6,6,5)
         for i in range(layers):
             h=i*step
@@ -347,7 +348,7 @@ for s,side in [(-1,'R'),(1,'L')]:
     bolt((0,s*113,-245),(0,s,0),11,silver)
     for i in range(2,5):
         a,b=(-35,119) if s==1 else (-135,-17)
-        armour(85-i*61,62,107+4*i,106+i*4,a,b,11,11,-11)
+        armour(85-i*61,62,124-2*i,123-i*2,a,b,11,11,-11)
     begin('Shin'+side)
     tube(black,(0,0,-235),(0,0,241),53,18)
     for a in range(0,360,60):
@@ -378,6 +379,19 @@ for s,side in [(-1,'R'),(1,'L')]:
         tube(ink,(174,y,3),(130,y,32),3)
     for x in (-123,112):
         bolt((x,104*s,-7),(0,s,0),6)
+
+# Shape the armour around the unchanged rig. Follow the inboard edge of the
+# hip carrier, match both halves of each knee and return to the ankle centre.
+sizes={'Thigh':(.84,.80),'Shin':(.88,.82),'Foot':(1.,.88)}
+def contour(part,side,x,y,z):
+    depth,width=sizes[part]
+    t=max(0,min(1,(z+.245)/.49))
+    inset={'Thigh':.021+.007*t,'Shin':.021*t,'Foot':0}[part]
+    return (x*depth,y*width-inset*(1 if side=='L' else -1),z)
+
+for (link,mat),(vertices,faces) in pieces.items():
+    if link[:-1] in sizes:
+        vertices[:]=[contour(link[:-1],link[-1],*v) for v in vertices]
 
 # Cool, brushed lacquer. One shared tile on the rolled plates.
 rng=np.random.default_rng(9234)
@@ -428,6 +442,10 @@ bpy.ops.export_scene.gltf(filepath=str(out.parent/'phantom'/'phantom.glb'),expor
 pose_links(objects)
 # Reproduce Godot's guard in Blender without baking the swing into the game meshes.
 suspension=json.loads((out/'suspension.json').read_text())
+# Only Phantom has this narrower stance. Keep Riveter's guard unchanged.
+for part in locations:
+    if part in suspension:
+        bpy.data.objects[part].matrix_world=convert @ Matrix(suspension[part]+[[0,0,0,1]]) @ convert.inverted()
 pivots={}
 for ob in objects:
     labels=ob.name.split('_')

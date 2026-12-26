@@ -41,7 +41,7 @@ func inspect(skirt: Skirt, left: Node3D, right: Node3D) -> void:
 		var dir: Vector3 = Skirt.DIRECTIONS[panel.get_index() % Skirt.PANELS.size()].normalized()
 		if not is_left:
 			dir.z *= -1.
-		var axis := (dir + Vector3.UP * .14).normalized()
+		var axis := (dir + Vector3.UP * tan(Skirt.FLARE)).normalized()
 		var inner := -support(panel, -axis)
 		var outer := support(thigh, local.basis.transposed() * axis) + local.origin.dot(axis)
 		smallest_gap = minf(smallest_gap, inner - outer)
@@ -59,6 +59,14 @@ func run() -> void:
 	var left := stand.model.get_node("ThighL") as Node3D
 	var right := stand.model.get_node("ThighR") as Node3D
 	check(skirt.hinges.size() == 10 and not skirt.is_physics_processing(), "Stand hinge count")
+	# Keep the guard narrow in the same model frame as the studio camera.
+	var across := pelvis.basis.inverse() * Vector3.BACK
+	var width := support(skirt, across) + support(skirt, -across)
+	check(width < .72, "Skirt too wide in guard")
+	for leg in [left, right]:
+		check(support(leg, Vector3.BACK) + support(leg, Vector3.FORWARD) < .20, "Thigh too wide")
+	check(skirt.slim == [true, true], "Wrong thigh profile")
+	print("Guard width %.1f cm" % (width * 100.))
 	inspect(skirt, left, right)
 	stand.guard = false
 	stand.pose()
@@ -83,5 +91,9 @@ func run() -> void:
 		skirt.step(null, right, dt, gravity)
 	check(skirt.angles[0] < .001, "Plate did not settle after leg loss")
 	print("Checked 10 plates in 15 poses, minimum projected gap %.2f mm" % (smallest_gap * 1000.))
+	kit.models[RobotKit.LEG_L] = 4
+	stand.display(kit, false)
+	var mixed := stand.model.get_node("Pelvis/Skirt") as Skirt
+	check(mixed.slim == [false, true], "Mixed kit should retain the larger left thigh profile")
 	stand.free()
 	quit(1 if failed else 0)

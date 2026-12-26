@@ -49,6 +49,9 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 	if kit.uses_phantom(Kit.CORE):
 		Phantom.fit(torso, "Torso", Kit.CORE)
 		Phantom.fit(pelvis, "Pelvis", Kit.CORE)
+		var skirt := pelvis.get_node("Skirt") as Phantom.Skirt
+		for side in 2:
+			skirt.slim[side] = kit.uses_phantom(Kit.LEG_L + side)
 	elif kit.uses_riveter(Kit.CORE):
 		Body.fit(torso, "Torso", Kit.CORE)
 		Body.fit(pelvis, "Pelvis", Kit.CORE)
