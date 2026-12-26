@@ -58,6 +58,7 @@ func pose() -> void:
 	for link in model.get_children():
 		link.transform = original[link.name]
 	if not guard:
+		Skirt.preview(model)
 		view()
 		return
 	var hip := Vector3(0, 1.016, 0)
@@ -89,6 +90,7 @@ func pose() -> void:
 		model.get_node("Foot" + suffix).transform = Transform3D(
 			Basis(Vector3.UP, -.35 if right else .08), ankle - Vector3.UP * B.ANKLE_Y / 2
 		)
+	Skirt.preview(model)
 	view()
 
 

@@ -768,6 +768,8 @@ func reset(
 		connect_parts(torso, head, hip + Vector3.UP * .68, -0.6, 0.6)
 	build_side("L", -1)
 	build_side("R", 1)
+	if pelvis.has_node("Skirt"):
+		pelvis.get_node("Skirt").start()
 	start_x = forward_foot.position.x if forward_foot else 0.
 	measure()
 	peak = com_x

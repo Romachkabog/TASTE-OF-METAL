@@ -46,6 +46,8 @@ func run() -> void:
 	gloves.inspect(rig.get_node("ForeR"), 1, "Phantom medium")
 	check(not gloves.failed, "Roster glove clearance")
 	gloves.free()
+	var live_skirt = rig.get_node("Pelvis/Skirt")
+	check(live_skirt.is_physics_processing(), "Suspension inactive in bout")
 	rig.live = true
 	rig.guarding = true
 	for i in 52:
@@ -63,6 +65,23 @@ func run() -> void:
 	ring.tape.pose(replay.parts, 0.)
 	check(replay.parts[1].has_node("Torso_Plum"), "No chest in replay")
 	check(replay.parts[4].has_node("Fist/FistL_Plum"), "No hand in replay")
+	var skirt = replay.parts[0].get_node("Skirt")
+	check(not skirt.is_physics_processing(), "Replay running live simulation")
+	var last: int = ring.tape.board.size() - 1
+	var stream: PackedFloat32Array = ring.tape.skirt_angles[0]
+	check(stream.size() == (last + 1) * 10, "Missing suspension samples")
+	check(ring.tape.skirt_angles[1].is_empty(), "Recorded plates for a different kit")
+	for frame in [last, 0, last / 2, last]:
+		ring.tape.pose(replay.parts, frame)
+		for i in 10:
+			check(absf(skirt.angles[i] - stream[frame * 10 + i]) < .0001, "Seek changed plate pose")
+	ring.tape.pose(replay.parts, .5)
+	var mid: PackedFloat32Array = skirt.angles.duplicate()
+	ring.tape.pose(replay.parts, last)
+	ring.tape.pose(replay.parts, .5)
+	check(skirt.angles == mid, "Non-deterministic subframe")
+	await physics_frame
+	check(skirt.angles == mid, "Paused replay drift")
 	replay.free()
 	ring.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

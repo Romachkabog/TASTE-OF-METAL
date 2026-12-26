@@ -27,6 +27,9 @@ const Hardware = preload("res://scripts/RingPhysics.gd")
 var hardware: Hardware
 var ring_frames: Array[Dictionary] = []
 var tracks: Array[Node] = []
+# One optional stream per side, sampled with the rigid bodies for random seeking.
+var skirts: Array[Node] = []
+var skirt_angles: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
 var positions := PackedVector3Array()
 var rotations := PackedVector4Array()
 # Per frame and side: six HP values, stamina, CPU heat, actual damage this round.
@@ -70,9 +73,11 @@ func begin(stage) -> void:
 func bind_round(bots: Array) -> void:
 	fighters = bots.duplicate()
 	tracks.clear()
+	skirts.clear()
 	var mask := 0
 	rounds.append(board.size())
 	for bot in bots:
+		skirts.append(bot.get_node_or_null("Pelvis/Skirt"))
 		for id in PARTS:
 			var body: Node = bot.get_node_or_null(NodePath(id))
 			if body:
@@ -103,6 +108,9 @@ func capture(judge, final := false) -> void:
 		telemetry.append(bot.stamina)
 		telemetry.append(bot.cpu_heat)
 		telemetry.append(bot.round_damage)
+	for side in skirts.size():
+		if skirts[side]:
+			skirt_angles[side].append_array(skirts[side].angles)
 	for bone in tracks:
 		if bone:
 			var pose: Transform3D = bone.global_transform
@@ -171,6 +179,7 @@ func finish(judge) -> void:
 	hardware = null
 	fighters.clear()
 	tracks.clear()
+	skirts.clear()
 	verdict = judge.verdict
 	winner = judge.winner
 	# Highest priority first. Exclude overlapping moments and never cross a round cut.
@@ -219,3 +228,11 @@ func pose(parts: Array[Node3D], frame: float) -> void:
 		var p := rotations[right]
 		var rot := Quaternion(q.x, q.y, q.z, q.w).slerp(Quaternion(p.x, p.y, p.z, p.w), t)
 		part.transform = Transform3D(Basis(rot), positions[left].lerp(positions[right], t))
+	for side in 2:
+		if skirt_angles[side].is_empty():
+			continue
+		var offset := side * PARTS.size()
+		var skirt := parts[offset].get_node_or_null("Skirt")
+		if skirt:
+			skirt.playback(parts[offset + PARTS.find("ThighL")], parts[offset + PARTS.find("ThighR")],
+					skirt_angles[side], a, b, t)

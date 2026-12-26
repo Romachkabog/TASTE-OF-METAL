@@ -3,6 +3,7 @@ extends SubViewportContainer
 const B = preload("res://scripts/BalanceConfig.gd")
 const Rig = preload("res://scripts/ActiveRig.gd")
 const Kit = preload("res://scripts/RobotKit.gd")
+const Skirt = preload("res://scripts/PhantomSkirt.gd")
 var viewport := SubViewport.new()
 var turntable := Node3D.new()
 var model := Node3D.new()
@@ -101,6 +102,7 @@ func build(kit: Kit, red: bool, index: int) -> void:
 		for child in body.get_children():
 			if child is MeshInstance3D or child.get_class() == "Node3D":
 				child.reparent(link, false)
+	Skirt.preview(model)
 	rig.free()
 	highlight(index)
 

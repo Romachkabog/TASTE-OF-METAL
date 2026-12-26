@@ -4,6 +4,7 @@ extends RefCounted
 const GLOVE_WIDTH := .1715
 # Blender exports the shared brush texture without the MixRGB multiplier.
 const TINT := {"Ink": Color("#2f2836"), "Plum": Color("#644669"), "Plate": Color("#797980")}
+const Skirt = preload("res://scripts/PhantomSkirt.gd")
 static var links := {}
 
 
@@ -22,7 +23,7 @@ static func prepare() -> void:
 			links[id[0]] = []
 		links[id[0]].append({
 			"mesh": node.mesh, "material": mat, "name": node.name,
-			"digit": id[2] if id.size() > 2 else ""
+			"group": id[2] if id.size() > 2 else ""
 		})
 	source.free()
 
@@ -30,13 +31,19 @@ static func prepare() -> void:
 static func fit(parent: Node3D, link: String, slot: int, width := 1.) -> void:
 	if links.is_empty():
 		prepare()
+	var skirt: Skirt
+	if link == "Pelvis":
+		skirt = Skirt.new()
+		parent.add_child(skirt)
 	for surface in links[link]:
 		var anchor := parent
-		if surface.digit != "":
+		if skirt and surface.group != "":
+			anchor = skirt.get_node(surface.group)
+		elif surface.group != "":
 			anchor = Node3D.new()
-			anchor.name = surface.digit
+			anchor.name = surface.group
 			parent.add_child(anchor)
-			if surface.digit != "Thumb":
+			if surface.group != "Thumb":
 				var pad := Node3D.new()
 				pad.name = "Knuckle"
 				anchor.add_child(pad)

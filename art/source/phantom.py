@@ -4,14 +4,15 @@ Local +X faces the opponent. +Y is the robot's left. No weapon or grip.
 from pathlib import Path
 from math import sin, cos, pi, radians
 import sys
+import json
 import bpy
 import numpy as np
-from mathutils import Vector as V
+from mathutils import Vector as V, Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from forge import (begin, skin, panel, hull, turned, tube, hinge, conduit, phalanx,
-                   bake, pose_links, studio, out, silver, dark, black, steel, bronze)
+                   bake, pose_links, studio, out, convert, silver, dark, black, steel, bronze)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 plum, ink, edge, light, iris = 'Plum','Ink','Trim','Lens','Iris'
@@ -62,14 +63,13 @@ def armour(z,step,rx,ry,a,b,count,flare=9,bow=0):
         tube(edge,point(rx+flare,ry+flare,t,z),point(rx,ry,t,z+step+4),2.1,6)
 
 begin('Head')
-# Blackened metal bowl, ridges and crown button.
-dome=[(39,142,146,-9),(74,136,138,-9),(117,119,123,-9),
-      (144,91,97,-9),(160,49,53,-9),(164,23,26,-9)]
-hull(ink,dome,1,40)
-for a in range(0,360,18):
+# Riveted kabuto, with a low, folded crown and a hard break at the temples.
+dome=[(39,146,147,-9),(89,132,142,-9),(137,102,119,-13),(154,68,76,-16)]
+hull(ink,dome,1,12)
+for a in range(0,360,30):
     strand(dark,[point(x,y,a,z)+V((dx,0,0)) for z,x,y,dx in dome],2.65)
-tube(dark,(-9,0,163),(-9,0,169),25)
-tube(steel,(-9,0,168),(-9,0,171),15)
+hull(dark,[(153,66,74,-16),(159,46,53,-16)],.81,8)
+tube(steel,(-16,0,158),(-16,0,163),18,8)
 # The rear skirt wraps round the ears but leaves a clear opening for the visor.
 for z,rx,ry,start in [(-110,186,228,58),(-60,168,200,54),(-14,148,171,50)]:
     panel(ink,[(z,rx,ry,start,360-start,-16),(z+18,rx-8,ry-8,start,360-start,-16),
@@ -78,20 +78,44 @@ for z,rx,ry,start in [(-110,186,228,58),(-60,168,200,54),(-14,148,171,50)]:
                 (z+5,rx,ry,start,360-start,-16)],4,32,bow=16)
     for a in [start+6,360-start-6,124,236]:
         bolt(point(rx-4,ry-5,a,z+13+16*sin(pi*(a-start)/(360-2*start)))-V((16,0,0)),polar(a),4)
-hull(black,[(-124,72,74,9),(-78,109,108,11),(-30,127,120,14),
-            (32,129,124,14),(70,111,118,10)],.54,28)
-# Narrow cheek rims and separate jaw / chin, with a dark slit between them.
-hull(steel,[(-145,49,56,39),(-128,80,74,34),(-99,102,90,25),(-83,111,101,21)],.58,20)
-hull(dark,[(-86,108,99,19),(-72,120,112,16),(-44,127,119,15),(-38,126,118,15)],.54,20)
+# Recessed optics sit behind a split menpo. Each folded half has a high
+# cheek, a diagonal jaw return and a toothed breathing grille at the keel.
+hull(black,[(-137,49,44,32),(-102,79,78,26),(-36,110,111,12),
+            (32,129,124,14),(70,111,118,10)],.54,16)
+def facet(mat,outline,depth=7):
+    skin(mat,[[(x-d,y,z) for x,y,z in outline] for d in (0,depth)])
+
 for s in (-1,1):
-    tube(steel,(5,105*s,-18),(5,136*s,-18),47,20)
-    tube(black,(5,136*s,-18),(5,143*s,-18),34,20)
+    tube(steel,(5,105*s,-18),(5,136*s,-18),47,12)
+    tube(black,(5,136*s,-18),(5,143*s,-18),34,12)
     tube(edge,(5,142*s,-18),(5,145*s,-18),19,8)
-    strand(silver,[(142,0,-38),(138,s*68,-35),(115,s*104,-20),(78,s*119,19)],3)
-    strand(steel,[(130,0,-79),(131,s*58,-72),(100,s*97,-59),(74,s*110,-33)],4)
-    phalanx(steel,(93,s*103,-14),(81,s*95,-72),9,15)
+    def plate(mat,points,d=7):
+        facet(mat,[(x,y*s,z) for x,y,z in points],d)
+    # Broken silhouette from the temple to the point of the chin.
+    plate(dark,[(89,122,5),(21,114,-29),(30,99,-83),(96,70,-124),
+                (142,61,-110),(146,91,-47)],15)
+    plate(steel,[(161,0,-36),(142,72,-46),(126,85,-69),(143,52,-110),
+                 (171,0,-137)],14)
+    plate(ink,[(162,0,-41),(142,55,-55),(146,50,-101),(169,0,-129)],8)
+    plate(steel,[(77,125,23),(121,115,-13),(153,69,-46),(127,84,-76),
+                 (85,108,-63)],10)
+    plate(dark,[(77,125,23),(38,125,5),(38,114,-33),(85,108,-63)],9)
+    plate(silver,[(156,0,-34),(146,73,-40),(120,114,-12),(146,77,-49),
+                  (162,0,-42)],5)
+    plate(dark,[(139,87,-70),(95,104,-69),(86,84,-100),(125,57,-126),
+                (159,44,-111)],10)
+    plate(steel,[(170,0,-121),(157,46,-101),(103,78,-108),(116,49,-138),
+                 (153,0,-158)],12)
+    plate(silver,[(174,0,-120),(160,44,-105),(154,42,-113),(172,0,-131)],6)
+    plate(steel,[(164,0,-18),(152,19,-43),(174,0,-108)],6)
+    for i in range(4):
+        z=-57-13*i
+        w=52-4*i
+        plate(dark,[(171,6,z),(153+i*2,w,z+8),(154+i*2,w-1,z+14),(172,6,z+5)],7)
+    bolt((96,117*s,-27),(.58,.8*s,0),4,silver)
+    bolt((119,85*s,-90),(.68,.72*s,0),4)
 # Asymmetric optical cluster. A faceted socket, pink bezel and hot centre.
-for y,z,r in [(48,3,33),(-25,13,11),(-62,4,10),(-35,-16,10)]:
+for y,z,r in [(48,3,33),(-25,8,11),(-62,4,10),(-35,-17,10)]:
     p=V((142-abs(y)*.075,y,z))
     w=V((1,y*.003,0)).normalized()
     turned(ink,p-15*w,p+5*w,[(0,1.38*r),(.72,1.38*r),(1,1.21*r)],24)
@@ -99,11 +123,16 @@ for y,z,r in [(48,3,33),(-25,13,11),(-62,4,10),(-35,-16,10)]:
     turned(light,p+6*w,p+15*w,[(0,r),(.58,r*.98),(1,r*.69)],24)
     tube(iris,p+14*w,p+16*w,r*.67,24)
 # Raised peak and small silver emblem.
-panel(ink,[(15,192,163,-88,88,-6),(28,182,161,-90,90,-7),
-           (60,142,146,-100,100,-9)],10,26,bow=18)
-panel(steel,[(14,193,164,-88,88,-6),(19,191,164,-88,88,-6)],5,26,bow=18)
-for a in (-60,-29,0,29,60):
-    bolt(point(161,154,a,45+17*cos(radians(a)))-V((8,0,0)),polar(a),4,silver)
+# Peak slopes down towards a central beak.
+for s in (-1,1):
+    plate_top=[(192,0,25),(167,88*s,41),(91,146*s,29),(6,161*s,7)]
+    plate_base=[(138,0,70),(115,77*s,71),(61,131*s,59),(4,148*s,46)]
+    skin(ink,[[a,b,(b[0]-6,b[1],b[2]-4),(a[0]-8,a[1],a[2]-6)]
+              for a,b in zip(plate_top,plate_base)])
+    strand(steel,plate_top,2.4)
+for s in (-1,1):
+    for x,y,z in [(154,46,56),(106,110,50)]:
+        bolt((x,y*s,z),(.68,.55*s,.48),4,silver)
 for s in (-1,1):
     strand(silver,[(139,0,76),(130,46*s,86),(122,43*s,116),(130,0,105)],2.6)
 for z in [87,100]:
@@ -172,9 +201,54 @@ for z in (44,71,98):
 for s in (-1,1):
     tube(dark,(0,106*s,0),(0,187*s,0),94)
     phalanx(plum,(157,s*6,72),(138,s*91,81),22,14,(1,0,0))
-for i in range(4):
-    for a,b in [(-38,-2),(2,38),(43,112),(117,177),(183,243),(248,317)]:
-        armour(-3-43*i,43,156+10*i,219+17*i,a,b,4 if b-a<40 else 6,14,-4)
+# Ten independently suspended kusazuri. Rest geometry in pelvis space.
+# The skirts start at the belt. The inner surface flares at least 0.14 mm
+# per mm of drop, matching the contact planes in PhantomSkirt.gd.
+hull(ink,[(19,155,274),(47,157,273),(66,146,223)],.42,24)
+for s,side in [(-1,'R'),(1,'L')]:
+    for kind in ['Front','Side','Back','Apron','Rear']:
+        lateral=kind=='Side'
+        corner=kind in ['Apron','Rear']
+        sign=-1 if kind in ['Back','Rear'] else 1
+        direction=V((0 if lateral else sign,s if lateral or corner else 0,0)).normalized()
+        tangent=V((direction.y*s,-direction.x*s,0)) if corner else V((1,0,0)) if lateral else V((0,s,0))
+        origin=V((0,174*s,42))+direction*(117 if corner else 119 if lateral else 150)
+        def pt(u,h,depth):
+            if corner:
+                span=(69+.205*h)*u
+            elif lateral:
+                span=(107+h*.13)*u
+            else:
+                span=6+(.5+.5*u)*(252+.144*h)-174
+            return origin+tangent*span+direction*(depth+.157*h+14*(1-u*u))+V((0,0,-h))
+        def strip(mat,u0,u1,start,end,top,bottom,thickness,n=10):
+            rows=[]
+            for i in range(n+1):
+                u=u0+(u1-u0)*i/n
+                dh=7*(1-u*u)
+                rows.append([pt(u,h+dh,d) for h,d in [
+                    (start,top),(end,bottom),(end,bottom-thickness),(start,top-thickness)]])
+            skin(mat+'_'+kind+side,rows)
+        layers=6
+        step=47 if corner else 53 if lateral else 50
+        strip(ink,-.98,.98,0,step*layers-3,6,6,5)
+        for i in range(layers):
+            h=i*step
+            strip(plum,-1,1,h,h+step+2,10,19,7)
+            strip(ink,-1,1,h+step-3,h+step+3,19,20,4)
+            strip(edge,-1,1,h+step-3,h+step-1,20,21,2)
+            for u in [-.94,.94]:
+                strip(ink,u-.036,u+.036,h+1,h+step-3,11,20,3,2)
+            count=6 if corner else 8
+            for j in range(count):
+                u=(j-(count-1)*.5)*1.72/count
+                strip(black,u-.065,u+.065,h+10,h+31,15,19,4,2)
+                if j%2==0:
+                    strip(ink,u-.025,u+.025,h,h+step,17,23,4,2)
+        for u in ([-.58,.58] if not corner else [0.]):
+            start=pt(u,3,14)
+            tube(steel+'_'+kind+side,start-21*tangent,start+21*tangent,9,10)
+            tube(ink+'_'+kind+side,start-8*tangent,start+8*tangent,11,10)
 
 locations={'Head':(34,0,1938),'Torso':(0,0,1490),'Pelvis':(0,0,1100)}
 for s,side in [(-1,'R'),(1,'L')]:
@@ -271,7 +345,7 @@ for s,side in [(-1,'R'),(1,'L')]:
     tube(steel,(0,s*106,-245),(0,s*110,-245),30,16)
     tube(dark,(0,s*109,-245),(0,s*114,-245),23,12)
     bolt((0,s*113,-245),(0,s,0),11,silver)
-    for i in range(5):
+    for i in range(2,5):
         a,b=(-35,119) if s==1 else (-135,-17)
         armour(85-i*61,62,107+4*i,106+i*4,a,b,11,11,-11)
     begin('Shin'+side)
@@ -352,4 +426,20 @@ for name,(color,metal,rough) in palette.items():
 objects=bake(materials,locations,[plum,ink,steel],.00145,1)
 bpy.ops.export_scene.gltf(filepath=str(out.parent/'phantom'/'phantom.glb'),export_format='GLB')
 pose_links(objects)
+# Reproduce Godot's guard in Blender without baking the swing into the game meshes.
+suspension=json.loads((out/'suspension.json').read_text())
+pivots={}
+for ob in objects:
+    labels=ob.name.split('_')
+    if labels[0]!='Pelvis' or len(labels)!=3:
+        continue
+    key=labels[2]
+    if key not in pivots:
+        pivot=bpy.data.objects.new(key,None)
+        bpy.context.collection.objects.link(pivot)
+        pivot.parent=ob.parent
+        pivot.matrix_basis=convert @ Matrix(suspension[key]+[[0,0,0,1]]) @ convert.inverted()
+        pivot.empty_display_size=.02
+        pivots[key]=pivot
+    ob.parent=pivots[key]
 studio('phantom.blend')
