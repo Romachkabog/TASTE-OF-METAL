@@ -35,6 +35,9 @@ var next_hand := "R"
 var last_lead := ""
 var reaction := 0.0
 var clear_time := 0.0
+var escape_axis := Vector2.ZERO
+var retreat_stride := 0.
+var escape_time := 0.
 var exit_time := 0.0
 var orbit_time := 0.0
 var orbit_delay := 0.0
@@ -95,6 +98,8 @@ func opening_hand(fallback: String) -> String:
 
 
 func stop(bot: Rig) -> void:
+	clear_time = 0.
+	escape_time = 0.
 	bait_exit = false
 	combo.stop("Бой остановлен")
 	cpu.samples.fill(false)
@@ -308,6 +313,57 @@ func burst(bot: Rig, action: int) -> bool:
 
 
 func decide(bot: Rig, other: Rig, dt: float) -> void:
+	# The AI retains its range command between sensor updates.
+	if escape_time > 0.:
+		bot.stride = retreat_stride
+	choose_move(bot, other, dt)
+	retreat_stride = bot.stride
+	escape_time = maxf(0., escape_time - dt)
+	if (not bot.upright() or not bot.mobile() or bot.attacking or bot.running
+			or bot.evading or bot.motion.active or bot.yielding or bot.stride > 0.):
+		escape_time = 0.
+		return
+	if bot.stride < 0. or escape_time > 0. or clear_time > 0.:
+		steer_retreat(bot, other)
+
+
+# Replace a blocked retreat with an ordinary step along the ropes.
+# Keep the chosen side through toe-off, even when the opponent turns.
+func steer_retreat(bot: Rig, other: Rig) -> void:
+	var at := bot.pelvis.global_position
+	var pos := Vector2(at.x, at.z)
+	var gap := B.RING_HALF_SIZE - pos.abs()
+	if gap.x > .48 and gap.y > .48:
+		escape_time = 0.
+		return
+	var front := Rig.Motion.world_axis(bot, Vector2.RIGHT)
+	var forward := Vector2(front.x, front.z)
+	var lateral := Vector2(-forward.y, forward.x)
+	var request := forward * bot.stride + lateral * bot.sidestep
+	var blocked_x := gap.x < .48 and request.x * signf(pos.x) > .08
+	var blocked_z := gap.y < .48 and request.y * signf(pos.y) > .08
+	if escape_time <= 0.:
+		if not blocked_x and not blocked_z:
+			return
+		var tangent := Vector2.DOWN if blocked_x and (not blocked_z or absf(request.x) >= absf(request.y)) else Vector2.RIGHT
+		var delta := other.pelvis.global_position - at
+		var rival := Vector2(delta.x, delta.z)
+		var prefer := -pos.dot(tangent) * .55 - rival.dot(tangent) * 1.4
+		if absf(prefer) <= .12:
+			prefer = lateral.dot(tangent) * direction
+		escape_axis = tangent if prefer >= 0. else -tangent
+		escape_time = .57
+	if pos.dot(escape_axis) + .54 > B.RING_HALF_SIZE.dot(escape_axis.abs()) - .22:
+		escape_axis = -escape_axis
+	var normal := escape_axis.orthogonal()
+	var clearance := gap.dot(normal.abs())
+	var inward := clampf((.29 - clearance) * 2., 0., .48)
+	var travel := escape_axis * 1.12 - normal * signf(pos.dot(normal)) * inward
+	bot.stride = travel.dot(forward)
+	bot.sidestep = travel.dot(lateral)
+
+
+func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 	trick_delay = maxf(0., trick_delay - dt)
 	if last_lead != bot.lead_hand:
 		if last_lead != "" or bot.lead_hand != "R":
@@ -454,11 +510,13 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		clear_time = .30
 	if clear_time > 0.0:
 		clear_time = maxf(0.0, clear_time - dt)
-		guard_time = 0.0
-		bot.guarding = false
-		bot.stride = -0.96 if distance < 1.08 else 0.0
+		bot.guarding = guard_time > 0. and bot.can_guard()
+		bot.stride = -.96 if distance < 1.08 else 0.
 		bot.sidestep = direction * .75
-		return
+		if (bot.guarding or bot.evading or bot.yielding or other.unbalanced_air
+				or reaction > 0. or distance < .60 or combo.active):
+			return
+
 	bot.guarding = guard_time > 0 and bot.can_guard()
 	if bot.evading:
 		bot.stride = 0
@@ -473,13 +531,13 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		bot.stride = 0
 		bot.sidestep *= .70
 		return
-	if bait_exit:
+	if bait_exit and clear_time <= 0.:
 		bait_exit = false
 		if not Program.at_ropes(bot):
 			if burst(bot, Action.BOUNCE):
 				return
 			exit_time = .48
-	if exit_time > 0:
+	if exit_time > 0 and clear_time <= 0.:
 		exit_time = maxf(0, exit_time - dt)
 		if distance < 1.29 and not other.attacking and not opening:
 			bot.stride = -.48 if absf(bot.sidestep) > .5 else -.80
@@ -498,6 +556,15 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 		and bot.pelvis.basis.y.y > 0.95
 	)
 	var index := program.choose(bot, other, distance, ready, timers, cpu.samples)
+	if clear_time > 0.:
+		# Ordinary punches still require the normal minimum reach.
+		if index < 0 or program.slots[index].action not in [
+			Action.COVER_HIGH, Action.COVER_LOW, Action.BLOCK,
+			Action.HEADBUTT, Action.HOOK, Action.UPPERCUT, Action.RIBS
+		]:
+			return
+		clear_time = 0.
+		bot.sidestep = 0.
 	if combo.active:
 		var source := combo.source
 		var origin: Dictionary = program.slots[source]
@@ -654,6 +721,7 @@ func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> 
 			defended = true
 			evade_high(bot, other)
 		Action.LEFT, Action.RIGHT:
+			escape_time = 0.
 			direction = -1. if action == Action.LEFT else 1.
 			orbit_time = .69
 			orbit_delay = 1.12

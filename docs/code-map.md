@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Выход из угла](ropes-9.23.18.md) | BoxerAI.decide, choose_move и steer_retreat, RingMovement.world_axis, Footwork | RopeExitCheck, PressureCheck, RingCheck |
 | [Связность серий](link-9.23.17.md) | BoxerAI.launch, ActiveRig.attack_motion, FighterDynamics.load_link и fade_link | LinkCheck, ComboCheck |
 | [Удар и перенос веса](impact-9.23.16.md) | GloveHit, Sparring.resolve_impacts, FighterDynamics.absorb и foot_request, ActiveRig | Response, Impact, Drive, Punch, Motion, Footwork |
 | [Падения и динамика](recovery-9.23.15.md) | ActiveRig, FighterDynamics, Sparring, CollisionDamage, Referee | Recovery, Fall, Ring, Bell, SingleSupport, Motion, Footwork |
