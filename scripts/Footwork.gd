@@ -6,7 +6,6 @@ const B = preload("res://scripts/BalanceConfig.gd")
 # Right ankle offset in the pelvis frame (+x forward, +y to the right).
 # The left has the opposite offset. Only change support after touchdown.
 var offset := Vector2.ZERO
-# Enabled on the stage 2 rig during ordinary steps.
 var load_step := false
 var intent := Vector2.ZERO
 var start := Vector2.ZERO
@@ -137,7 +136,10 @@ func tick(
 			# close it on the next beat. Never cross the two soles.
 			finish = Vector2(.121 * signf(turn), .079)
 			if load_step:
-				finish = Vector2(.025 * signf(turn), .025)
+				# The rear boot opens sideways. Pulling it forward here
+				# shortens the stance and drags the pelvis past the pivot.
+				var advance := .025 * swing if swing * split > 0. else 0.
+				finish = Vector2(advance, .025)
 		if moving:
 			var pace := clampf(minf(goal.length(), intent.length() + .45), .71, 1.05)
 			var travel := intent.normalized() * pace * swing
@@ -145,7 +147,6 @@ func tick(
 			if not running:
 				travel *= lerpf(.55, 1., reserve)
 				if load_step and goal.x < 0.:
-					# Leave knee travel for braking under a slow chassis.
 					travel.x *= minf(rate, 1.)
 			finish = Vector2(
 				(
@@ -180,9 +181,13 @@ func tick(
 		if braking_step or reversing:
 			finish = finish.move_toward(start, dt * reserve * .85)
 	var tempo := 1. if not braking_step else 1. + .25 * reserve
-	if load_step and braking_step and finish.is_zero_approx() and absf(start.y) > absf(start.x):
-		# Bring the trailing boot under the hips before the lateral rebound.
-		tempo += .24 * reserve
+	if load_step and braking_step:
+		# On slow drives, start braking during the backward stride itself.
+		# Keep the landing check before handing support to the other foot.
+		if finish.is_zero_approx() and absf(start.y) > absf(start.x):
+			tempo += .24 * reserve
+		elif finish.is_zero_approx() or (finish.x - start.x) * swing < 0.:
+			tempo += clampf(1. - rate, 0., .24) * reserve
 	phase = minf(1., phase + dt * tempo / duration)
 	if relaxed > 0.:
 		offset = start.lerp(finish, smoothstep(.095, .905, phase))

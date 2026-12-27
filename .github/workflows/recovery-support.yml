@@ -1,0 +1,56 @@
+name: Godot 4.8 support stand
+on:
+  push:
+    branches: [experiment/9.23.27-integrated]
+    paths:
+      - 'scripts/**'
+      - "art/motion/**"
+      - 'tests/**'
+      - 'project.godot'
+      - '.github/workflows/recovery-support.yml'
+permissions:
+  contents: read
+concurrency:
+  group: integrated-support
+  cancel-in-progress: true
+jobs:
+  stand:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install official Godot 4.8 stable
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          release=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+          archive=Godot_v4.8-stable_linux.x86_64.zip
+          curl -fsSL --retry 2 "$release/$archive" -o "$archive"
+          curl -fsSL --retry 2 "$release/SHA512-SUMS.txt" -o sums
+          grep -F "$archive" sums | sha512sum -c -
+          unzip -q "$archive"
+          echo "GODOT=$RUNNER_TEMP/${archive%.zip}" >> "$GITHUB_ENV"
+      - name: Compare controllers at 120 Hz
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a python3 tests/run_support.py --capture --full --output "$RUNNER_TEMP/results"
+      - name: Encode side-by-side video
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/results"
+          test -f step-191.jpg || exit 0
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -v error -framerate 30 -i step-%03d.jpg -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart support.mp4
+          ffprobe -v error -show_entries stream=width,height,nb_frames,duration support.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: support-report
+          path: ${{ runner.temp }}/results
+          retention-days: 7
+          if-no-files-found: warn

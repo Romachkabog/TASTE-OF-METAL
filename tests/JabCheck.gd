@@ -44,13 +44,16 @@ func check_clip() -> void:
 func run() -> void:
 	check(Engine.physics_ticks_per_second == 120, "Requires 120 Hz")
 	var args := OS.get_cmdline_user_args()
+	var support := args.has("--support")
+	if support:
+		args.remove_at(args.find("--support"))
 	if args.size():
 		file = FileAccess.open(args[0], FileAccess.WRITE)
 		if not file:
 			quit(2)
 			return
 	ring = load("res://scenes/Sparring.tscn").instantiate()
-	ring.get_node("RobotRig").set_script(Controller)
+	ring.get_node("RobotRig").set_script(preload("res://scripts/SupportRig.gd") if support else Controller)
 	ring.save_path = "user://jab-%d.json" % Time.get_ticks_usec()
 	root.add_child(ring)
 	for profile in [2, 0, 4]:

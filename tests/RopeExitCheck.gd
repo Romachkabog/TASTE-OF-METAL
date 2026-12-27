@@ -95,6 +95,9 @@ func directions() -> void:
 
 func run() -> void:
 	stage = load("res://scenes/Sparring.tscn").instantiate()
+	if OS.get_cmdline_user_args().has("--support"):
+		stage.get_node("RobotRig").set_script(preload("res://scripts/SupportRig.gd"))
+		print("Rope exit with SupportRig")
 	stage.save_path = "user://rope_exit_%d.json" % OS.get_process_id()
 	root.add_child(stage)
 	stage.set_physics_process(false)
