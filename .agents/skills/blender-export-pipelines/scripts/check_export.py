@@ -206,8 +206,13 @@ def _resources():
     images = [im for im in bpy.data.images if im.source == "FILE"]
     missing = [im.name for im in images if not im.packed_file and
                not os.path.isfile(bpy.path.abspath(im.filepath, library=im.library))]
-    actions = [a for a in bpy.data.actions if any(cb.fcurves for layer in a.layers for strip in layer.strips
-                                                 for cb in strip.channelbags)]
+    def animated(action):
+        if not hasattr(action, "layers"):  # Legacy Blender 4.3 actions
+            return bool(action.fcurves)
+        return any(cb.fcurves for layer in action.layers for strip in layer.strips
+                   for cb in strip.channelbags)
+
+    actions = [a for a in bpy.data.actions if animated(a)]
     clips = sorted(actions, key=lambda a: a.name)[:30]
     render = bpy.context.scene.render
     return {"images": len(images), "missing_images": missing[:20],

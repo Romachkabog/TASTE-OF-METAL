@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Первый джеб](jab-9.23.27.md) | art/source/jab.py, art/motion/jab.glb, StepJabRig, GloveHit.receiver_shape | JabCheck, JabViews, encode_jab.py |
 | [Живые роботы, этап 0](living-robots.md) | ActiveRig.joint_probe, DecisionLog, GloveHit, тестовые сценарии BoutBaseline и BoutViews | EvasionCheck, MotionCheck, ImpactCheck, повтор записи с тем же зерном |
 | [Условия приводов](energy.md) | ChipProgram.local_value, triple_ready, threshold_max, ChipEditor, DecisionLog, TacticText | DriveSensorCheck, TacticsCheck, CpuCheck, PerceptionCheck, LocalDuelCheck |
 | [Прогноз в гараже](energy.md) | SeriesForecast, Garage.toggle_forecast и update_forecast | ForecastCheck, GarageMenuCheck |
