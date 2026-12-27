@@ -393,7 +393,7 @@ func report_energy(robot: Rig, label: Label, bar: ProgressBar) -> void:
 	bar.value = robot.stamina
 	var mode := "Стамина"
 	if robot.overheated:
-		mode = "ПЕРЕГРЕВ"
+		mode = "Низкий заряд" if robot.kit else "ПЕРЕГРЕВ"
 	elif robot.guarding:
 		mode = "Блок"
 	label.text = "%s   %d%%" % [mode, robot.stamina]

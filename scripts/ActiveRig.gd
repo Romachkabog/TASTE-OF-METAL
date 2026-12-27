@@ -99,6 +99,8 @@ var hp := {}
 var capacity := {}
 const DriveEnergy = preload("res://scripts/DriveEnergy.gd")
 var energy := DriveEnergy.new()
+const JointHeat = preload("res://scripts/JointHeat.gd")
+var thermal := JointHeat.new(null)
 var stamina := 100.0
 var regen_delay := 0.0
 var overheated: bool:
@@ -268,6 +270,12 @@ func ball_drive(
 	return joint
 
 
+func motor_rate(part: StringName) -> float:
+	if not live or not kit or not upright() or relaxed > 0. or (guarding and overheated):
+		return 1.
+	return thermal.rate(part)
+
+
 func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: float) -> void:
 	var error := (target * relative.inverse()).get_rotation_quaternion()
 	var command := -2.0 * gain * Vector3(error.x, error.y, error.z) * signf(error.w)
@@ -289,11 +297,27 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 	if kit and phase == Phase.RISING:
 		# Take up slack from the actual landing pose before loading the joints.
 		command = command.limit_length(4.6) * smoothstep(0., .34, phase_time)
+	if kit:
+		var part := joint.node_b.get_name(joint.node_b.get_name_count() - 1)
+		var factor := motor_rate(part)
+		command *= factor
+		if factor < 1. or joint.has_meta("limited"):
+			var torque := B.WAIST_TORQUE
+			if joint.has_meta("arm_bind"):
+				torque = 54. if yielding else kit.shoulder_torque()
+			for axis in ["x", "y", "z"]:
+				if relaxed > 0. and part in [&"ThighL", &"ThighR"] and axis != "y":
+					continue
+				joint.set("angular_drive_%s/torque_limit" % axis, torque * factor)
+			if factor < 1.:
+				joint.set_meta("limited", true)
+			else:
+				joint.remove_meta("limited")
 	if metering():
 		var parent_body: RigidBody3D = joint.get_node(joint.node_a)
 		var child_body: RigidBody3D = joint.get_node(joint.node_b)
 		var speed := (child_body.angular_velocity - parent_body.angular_velocity).length()
-		energy.sample(zones[child_body.name], command.length(), speed, hand, attacking)
+		energy.sample(thermal, child_body.name, zones[child_body.name], command.length(), speed, hand, attacking)
 	joint.set("angular_motor_x/target_velocity", command.x)
 	joint.set("angular_motor_y/target_velocity", command.y)
 	joint.set("angular_motor_z/target_velocity", command.z)
@@ -710,6 +734,7 @@ func reset(
 	heading = 0
 	recovery_delay = B.REST_TIME
 	energy = DriveEnergy.new()
+	thermal = JointHeat.new(kit)
 	stamina = 100.0
 	regen_delay = 0.0
 	capacity = {&"Head": B.HEAD_HP, &"Torso": B.TORSO_HP}
@@ -2285,7 +2310,7 @@ func attack_motion(dt: float) -> float:
 	var tempo := 1.
 	if kit and technique in [Punch.STRAIGHT, Punch.STEP_JAB, Punch.HOOK, Punch.UPPERCUT, Punch.OVERHAND]:
 		if release_time < 0. or strike_time - release_time > B.CONTACT_HOLD:
-			tempo = shoulder_rates[hand]
+			tempo = shoulder_rates[hand] * minf(motor_rate("Arm" + hand), motor_rate("Fore" + hand))
 	strike_time += (
 		dt * tempo
 		* drive_rate(
@@ -2459,6 +2484,8 @@ func walking_rate() -> float:
 
 
 func _physics_process(dt: float) -> void:
+	if kit:
+		thermal.cool(dt, live and upright())
 	counter_window = maxf(0., counter_window - dt) if upright() else 0.
 	if live and guarding and not held_guard:
 		use_drive(&"ArmL")
@@ -2631,7 +2658,7 @@ func _physics_process(dt: float) -> void:
 			gain = B.STRIKE_GAIN if kit else B.PUNCH_GAIN
 		if kit and upright() and zones[b.name] in [&"LegL", &"LegR"]:
 			gain *= 1. + .38 * feet.sprint
-		var efficiency := drive_rate(zones[b.name])
+		var efficiency := drive_rate(zones[b.name]) * motor_rate(b.name)
 		var limit := B.DRIVE_LIMIT
 		if kit:
 			if zones[b.name] in [&"LegL", &"LegR"]:
@@ -2647,6 +2674,6 @@ func _physics_process(dt: float) -> void:
 		motor.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, rate)
 		if metering():
 			var speed := absf((b.angular_velocity - a.angular_velocity).dot(a.basis.z))
-			energy.sample(zones[b.name], absf(rate), speed, hand, attacking)
+			energy.sample(thermal, b.name, zones[b.name], absf(rate), speed, hand, attacking)
 	if metering():
 		energy.consume(self, dt)

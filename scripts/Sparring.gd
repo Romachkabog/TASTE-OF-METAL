@@ -734,6 +734,8 @@ func build_controls() -> void:
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var drops := caption(heading, "", 13, WHITE)
 		var setup := caption(board, "", 13, Color("#b4c5d5"))
+		var heat := caption(board, "", 13, MINT)
+		heat.hide()
 		var chip_status := caption(board, "", 13, tint)
 		chip_status.mouse_filter = Control.MOUSE_FILTER_PASS
 		var telemetry := caption(board, "", 13, MINT)
@@ -759,6 +761,7 @@ func build_controls() -> void:
 				"nameplate": title,
 				"drops": drops,
 				"setup": setup,
+				"heat": heat,
 				"chip": chip_status,
 				"telemetry": telemetry,
 				"meters": meters,
@@ -1265,6 +1268,12 @@ func update_panel(i: int) -> void:
 	board.setup.add_theme_color_override(
 		"font_color", RED if bot.cpu_heat >= 70. else Color("#b4c5d5")
 	)
+	board.heat.visible = training and judge.phase == Phase.FIGHT
+	if board.heat.visible:
+		var joint := bot.thermal.hottest()
+		var level: float = bot.thermal.heat[joint]
+		board.heat.text = "Приводы   ·   %s  %d%%" % [bot.thermal.LABELS[joint], roundi(level)] if level >= 1. else "Приводы   ·   холодные"
+		board.heat.add_theme_color_override("font_color", RED if level >= 65. else (GOLD if level >= 40. else MINT))
 	board.chip.text = board.summary
 	board.telemetry.visible = training and judge.phase == Phase.FIGHT
 	if judge.phase == Phase.FIGHT:

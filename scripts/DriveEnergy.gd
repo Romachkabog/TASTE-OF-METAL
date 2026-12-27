@@ -20,15 +20,20 @@ func begin(price: float) -> float:
 	return price - remaining
 
 
-func sample(zone: StringName, demand: float, speed: float, hand: String, striking: bool) -> void:
+func sample(thermal, joint: StringName, zone: StringName, demand: float, speed: float, hand: String, striking: bool) -> void:
 	# Bounded effort estimate from motor command and measured relative speed.
 	# Holding against resistance draws current even at zero velocity.
 	var effort := clampf(demand / 6., 0., 1.)
 	var work := effort * (.65 * effort + minf(speed, 14.))
+	# The off hand mostly follows the rotating chest during a strike.
+	# Its corrective work heats the motor but is outside the stroke budget.
+	if striking and zone in [&"ArmL", &"ArmR"] and zone != StringName("Arm" + hand):
+		thermal.sample(joint, work * .14)
+		return
+	work = thermal.sample(joint, work)
 	match zone:
 		&"ArmL", &"ArmR":
-			if not striking or zone == StringName("Arm" + hand):
-				arms += work
+			arms += work
 		&"LegL", &"LegR":
 			legs += work
 		&"Torso":
