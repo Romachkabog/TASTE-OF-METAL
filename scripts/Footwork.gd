@@ -178,10 +178,13 @@ func tick(
 		if braking_step or reversing:
 			finish = finish.move_toward(start, dt * reserve * .85)
 	var tempo := 1. if not braking_step else 1. + .25 * reserve
-	if load_step and braking_step and finish.is_zero_approx():
-		# Return the trailing foot before the pelvis swings past the stance.
-		var catch_up := .24 if absf(start.y) > absf(start.x) else clampf(1. - rate, 0., .24)
-		tempo += catch_up * reserve
+	if load_step and braking_step:
+		# On slow drives, start braking during the backward stride itself.
+		# Keep the landing check before handing support to the other foot.
+		if finish.is_zero_approx() and absf(start.y) > absf(start.x):
+			tempo += .24 * reserve
+		elif finish.is_zero_approx() or (finish.x - start.x) * swing < 0.:
+			tempo += clampf(1. - rate, 0., .24) * reserve
 	phase = minf(1., phase + dt * tempo / duration)
 	if relaxed > 0.:
 		offset = start.lerp(finish, smoothstep(.095, .905, phase))

@@ -47,6 +47,10 @@ func trial(profile: int) -> void:
 		var overrun := 0.
 		for tick in (96 if phase in ["stop", "brake"] else 144):
 			await physics_frame
+			if phase == "stop" and tick % 12 == 0:
+				print("  braking ", profile, " tick ", tick, " swing ", bot.feet.swing,
+					" phase %.2f vx %.2f speed %.2f" % [bot.feet.phase,
+					bot.pelvis.linear_velocity.x, bot.pelvis.linear_velocity.length()])
 			var loaded := false
 			var support_mask := 0
 			for foot: RigidBody3D in [bot.forward_foot, bot.rear_foot]:
