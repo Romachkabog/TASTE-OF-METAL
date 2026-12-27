@@ -888,6 +888,10 @@ func foot_down(foot: RigidBody3D) -> bool:
 	return foot in bodies and working(zones[foot.name]) and foot.get_contact_count() > 0
 
 
+func step_contact(foot: RigidBody3D) -> bool:
+	return foot.get_contact_count() > 0
+
+
 func stance_loaded() -> bool:
 	if mobile():
 		return foot_down(forward_foot) and foot_down(rear_foot)
@@ -2618,8 +2622,8 @@ func _physics_process(dt: float) -> void:
 				pelvis.basis.y.angle_to(Vector3.UP),
 				walking_rate(),
 				relaxed,
-				forward_foot.get_contact_count() > 0,
-				rear_foot.get_contact_count() > 0,
+				step_contact(forward_foot),
+				step_contact(rear_foot),
 				running and not short_entry,
 				0. if attacking else angle_difference(pelvis.rotation.y, heading),
 				foot_split,
