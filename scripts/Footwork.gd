@@ -69,7 +69,8 @@ func tick(
 	left: bool,
 	running := false,
 	turn := 0.,
-	split := 1.
+	split := 1.,
+	reserve := 1.
 ) -> void:
 	sprint = move_toward(sprint, 1. if running else 0., dt * (5. if running else 4.))
 	compression = 0.
@@ -84,7 +85,7 @@ func tick(
 	var control := (1. - smoothstep(.15, .51, error)) * (1. - smoothstep(.14, .36, lean))
 	var goal := request.limit_length(1.55) * control if dodge_time <= 0. else Vector2.ZERO
 	var braking := goal.dot(intent) < intent.length_squared()
-	intent = intent.move_toward(goal, dt * (6. if braking else 4.))
+	intent = intent.move_toward(goal, dt * reserve * (6. if braking else 4.))
 	if swing != 0 and phase >= 1.:
 		waiting += dt
 		# Do not restart the same leg because the landing ran late.
@@ -129,6 +130,9 @@ func tick(
 		if moving:
 			var pace := clampf(minf(goal.length(), intent.length() + .45), .71, 1.05)
 			var travel := intent.normalized() * pace * swing
+			# Plan reach with the available drive at the start of weight transfer.
+			if not running:
+				travel *= lerpf(.55, 1., reserve)
 			finish = Vector2(
 				(
 					B.RUN_LENGTH * swing
@@ -156,7 +160,7 @@ func tick(
 			lift = 0.
 			transfer = 0.
 			return
-	var tempo := 1. if not braking_step else 1.25
+	var tempo := 1. if not braking_step else 1. + .25 * reserve
 	phase = minf(1., phase + dt * tempo / duration)
 	if relaxed > 0.:
 		offset = start.lerp(finish, smoothstep(.095, .905, phase))

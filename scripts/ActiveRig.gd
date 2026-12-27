@@ -151,6 +151,7 @@ var neck: Generic6DOFJoint3D
 const Kit = preload("res://scripts/RobotKit.gd")
 var kit: Kit
 var step_rate := 1.0
+var leg_reserve := Vector2.ONE
 var sidestep := 0.0
 var leg_drives := {}
 var knees := {}
@@ -655,6 +656,7 @@ func reset(
 	leg_segment = kit.leg_segment() if kit else B.SEGMENT
 	hip_height = B.HIP_HEIGHT + (kit.hip_lift() if kit else 0.)
 	step_rate = kit.pace() if kit else 1.0
+	leg_reserve = Vector2(kit.leg_reserve(0), kit.leg_reserve(1)) if kit else Vector2.ONE
 	airborne = 0.0
 	yielding = false
 	release_guard = 0.0
@@ -1428,7 +1430,7 @@ func stabilize() -> void:
 			var forward := pelvis.global_basis.x.slide(Vector3.UP).normalized()
 			var speed := pelvis.linear_velocity.dot(forward)
 			var pace := 1.12 if short_entry else B.RUN_PACE
-			var traction := clampf((pace * step_rate - speed) * 7., 0., B.RUN_ACCEL)
+			var traction := clampf((pace * step_rate - speed) * 7., 0., B.RUN_ACCEL * support_reserve())
 			var support_factor := 1. - smoothstep(.16, .33, tilt.length())
 			pelvis.apply_central_force(forward * total_mass * traction * support_factor)
 		var turn := wrapf(heading - pelvis.rotation.y, -PI, PI)
@@ -1454,6 +1456,8 @@ func stabilize() -> void:
 		# Large soles resist yaw. A pivot unloads alternating heels while the
 		# drive budget scales with the weight supported by the remaining foot.
 		var scale_turn := clampf(total_mass / 106., .87, 1.58)
+		if not attacking:
+			scale_turn *= support_reserve()
 		if feet.pivot and feet.swing != 0:
 			scale_turn *= 1.55
 		var turn_limit := B.TURN_LIMIT * (1.0 + relaxed + absf(feet.intent.y) * .58) * scale_turn
@@ -2386,6 +2390,14 @@ func remember(result: Outcome) -> void:
 	memory_time = 2.5
 
 
+func support_reserve() -> float:
+	if relaxed > 0. or not mobile():
+		return 1.
+	if feet.swing != 0:
+		return leg_reserve.x if feet.swing == 1 else leg_reserve.y
+	return .5 * (leg_reserve.x + leg_reserve.y)
+
+
 func walking_rate() -> float:
 	if running or attacking or relaxed > 0. or not live:
 		return step_rate * (B.RUN_SPEED if running and not short_entry else 1.)
@@ -2528,7 +2540,8 @@ func _physics_process(dt: float) -> void:
 				rear_foot.get_contact_count() > 0,
 				running and not short_entry,
 				0. if attacking else angle_difference(pelvis.rotation.y, heading),
-				foot_split
+				foot_split,
+				support_reserve()
 			)
 		elif support_side() != 0:
 			hop.tick(self, dt, support_side(), turn)
@@ -2539,7 +2552,7 @@ func _physics_process(dt: float) -> void:
 			and feet.swing != old_swing
 			and Motion.supported(self)
 		):
-			Motion.push(self, Vector2.RIGHT, 0., B.TOE_OFF / step_rate)
+			Motion.push(self, Vector2.RIGHT, 0., B.TOE_OFF / maxf(.76, step_rate))
 		if live and not kicking and feet.swing != 0 and feet.swing != old_swing:
 			use_drive(&"LegR" if feet.swing == 1 else &"LegL")
 	aim(reach)

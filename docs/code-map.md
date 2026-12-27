@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Нагрузка на ноги](energy.md) | RobotKit.leg_load, leg_reserve и pace, ActiveRig.support_reserve, Footwork.tick, Garage.refresh | LegLoadCheck, MotionCheck, RecoveryCheck |
 | [Плечевые приводы](energy.md) | RobotKit.shoulder_load, shoulder_rate и shoulder_torque, ActiveRig.build_arm, yield_arms и attack_motion, Garage.refresh | ShoulderCheck, ImpactCheck, DriveCheck |
 | [Аккумулятор](energy.md) | RobotKit.battery_capacity, strike_energy и recovery_percent, ModuleRack.hand_cost, ActiveRig, Garage.refresh | BatteryCheck, SeriesCheck, GarageMenuCheck |
 | [Выход из угла](ropes-9.23.18.md) | BoxerAI.decide, choose_move и steer_retreat, RingMovement.world_axis, Footwork | RopeExitCheck, PressureCheck, RingCheck |

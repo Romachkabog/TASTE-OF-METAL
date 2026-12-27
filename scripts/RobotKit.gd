@@ -306,8 +306,26 @@ func duration(right: int, lead := 1) -> float:
 	return extension * (0.84 if right == lead else 1.03)
 
 
+# A stance leg carries the whole machine during single support. Use the
+# mass of its original complete build as the reference for that drive.
+func leg_load(right: int) -> float:
+	var model: int = models[LEG_L + right]
+	var rated := 0.
+	for kind in TYPE:
+		rated += KG[kind][model]
+	return total() / rated
+
+
+func leg_reserve(right: int) -> float:
+	return clampf(pow(leg_load(right), -.72), .68, 1.)
+
+
 func pace() -> float:
-	return clampf(0.5 * (speed(LEG_L) + speed(LEG_R)) * sqrt(114.0 / total()), 0.76, 1.18)
+	var base := clampf(0.5 * (speed(LEG_L) + speed(LEG_R)) * sqrt(114.0 / total()), .76, 1.18)
+	# The stronger leg can share the load between steps. Single support
+	# still uses the individual reserve of the planted leg.
+	var capacity_ratio := .5 * (1. / leg_load(0) + 1. / leg_load(1))
+	return maxf(.69, base * clampf(pow(capacity_ratio, .72), .68, 1.))
 
 
 func uses_riveter(index: int) -> bool:
