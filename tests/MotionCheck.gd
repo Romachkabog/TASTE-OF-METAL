@@ -198,6 +198,14 @@ func bouts() -> void:
 
 func run() -> void:
 	ring = load("res://scenes/Sparring.tscn").instantiate()
+	if OS.get_cmdline_user_args().has("--support"):
+		for id in ["RobotRig", "Opponent"]:
+			var actor := ring.get_node(id) as Node3D
+			actor.set_script(preload("res://scripts/SupportRig.gd"))
+			actor.set("opponent", id == "Opponent")
+			# Test movement in isolation. Keep all hand strikes on ActiveRig.
+			actor.set("clip_enabled", false)
+		print("SupportRig on both sides, stock hand strikes")
 	ring.save_path = "user://motion_%d.json" % Time.get_ticks_usec()
 	root.add_child(ring)
 	check(hz == 120, "Motion checks require the project tick rate")

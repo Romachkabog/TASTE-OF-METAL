@@ -69,6 +69,7 @@ def main():
     run("rope-support", *headless, "tests/RopeExitCheck.gd", "--", "--support")
     if args.full:
         run("MotionCheck", *headless, "tests/MotionCheck.gd")
+        run("motion-support", *headless, "tests/MotionCheck.gd", "--", "--support")
     print("Failed:", failed)
     return int(bool(failed))
 

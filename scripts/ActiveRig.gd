@@ -1524,6 +1524,11 @@ func stabilize() -> void:
 			scale_turn *= support_reserve()
 		if feet.pivot and feet.swing != 0:
 			scale_turn *= 1.55
+			if feet.load_step:
+				# Use the unloaded part of the pivot to close the remaining angle.
+				# Leave the torque cap and angular damping unchanged.
+				var lift_weight := smoothstep(.015, .09, feet.lift)
+				turn += clampf(turn * .65, -.10, .10) * lift_weight
 		var turn_limit := B.TURN_LIMIT * (1.0 + relaxed + absf(feet.intent.y) * .58) * scale_turn
 		torque.y = clampf(
 			(
