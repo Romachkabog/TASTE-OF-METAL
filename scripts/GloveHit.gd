@@ -201,6 +201,8 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 			cost += 7.
 		if defender.modules.has(zone, Rack.PARRY):
 			received *= .50
+		if defender.kit and defender.guarding and defender.stamina < cost:
+			defender.energy.cover(cost - defender.stamina)
 		defender.spend(cost)
 		if defender.dueling:
 			defender.regen_delay = B.DEFENSE_REGEN_DELAY

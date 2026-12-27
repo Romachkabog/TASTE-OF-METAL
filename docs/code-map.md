@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Аварийный запас](energy.md) | DriveEnergy.reserve, cover, ActiveRig.power_rate, travel_request, start_rise, GloveHit | ReserveCheck, RecoveryCheck, RopeExitCheck |
 | [Расход в движении](energy.md) | DriveEnergy.begin, sample и consume, ActiveRig.servo, begin_attack и _physics_process | BatteryCheck, SeriesCheck, SystemsCheck |
 | [Нагрузка на ноги](energy.md) | RobotKit.leg_load, leg_reserve и pace, ActiveRig.support_reserve, Footwork.tick, Garage.refresh | LegLoadCheck, MotionCheck, RecoveryCheck |
 | [Плечевые приводы](energy.md) | RobotKit.shoulder_load, shoulder_rate и shoulder_torque, ActiveRig.build_arm, yield_arms и attack_motion, Garage.refresh | ShoulderCheck, ImpactCheck, DriveCheck |

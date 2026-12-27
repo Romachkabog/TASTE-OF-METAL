@@ -3,6 +3,10 @@ extends RefCounted
 # All costs are percentages of the installed pack. The AI and garage quote
 # the maximum, including the cable discount, before committing to a punch.
 const START := .58
+# Separate from stamina and the CPU module that prevents a drive fault.
+const CAPACITY := 12.
+const SAFETY := 6.
+var reserve := CAPACITY
 var budget := 0.
 var remaining := 0.
 var arms := 0.
@@ -31,6 +35,14 @@ func sample(zone: StringName, demand: float, speed: float, hand: String, strikin
 			trunk += work
 
 
+func can_cover() -> bool:
+	return reserve > SAFETY
+
+
+func cover(cost: float) -> void:
+	reserve = maxf(SAFETY, reserve - cost) if can_cover() else reserve
+
+
 func consume(bot, dt: float) -> void:
 	var cost := 0.
 	if bot.attacking:
@@ -40,17 +52,26 @@ func consume(bot, dt: float) -> void:
 		remaining -= cost
 	elif bot.upright():
 		if bot.guarding:
-			cost += dt * (.85 + .21 * arms)
+			if bot.overheated:
+				cover(dt * (3. + .21 * arms))
+				if not can_cover():
+					bot.guarding = false
+			else:
+				cost += dt * (.85 + .21 * arms)
 		# Runs, dodges and bursts already have their own launch costs.
 		if not (bot.evading or bot.running or bot.motion.active):
 			if bot.feet.intent.length_squared() > .001 or bot.feet.swing or bot.stagger > 0.:
 				var load: float = bot.total_mass / bot.kit.battery_capacity()
 				cost += dt * .32 * (legs + .35 * trunk) * load / bot.support_reserve()
-	elif bot.phase == bot.Phase.RISING:
-		cost = dt * .14 * (legs + arms + trunk)
+	elif bot.phase == bot.Phase.RISING or bot.protected_fall():
+		var support := dt * .14 * (legs + arms + trunk)
+		if bot.overheated:
+			reserve = maxf(0., reserve - support)
+		elif bot.phase == bot.Phase.RISING:
+			cost = support
 	if cost > 0.:
 		bot.stamina = maxf(0., bot.stamina - cost)
-		if bot.overheated:
+		if bot.overheated and not can_cover():
 			bot.guarding = false
 	arms = 0.
 	legs = 0.

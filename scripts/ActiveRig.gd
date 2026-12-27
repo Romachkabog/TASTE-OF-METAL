@@ -135,6 +135,7 @@ var stable_time := 0.0
 var recovery_time := 0.0
 var standing_up := 0.0
 var brace_side := "R"
+var rope_rise := false
 var rebrace := Vector3.ZERO
 # Time after the roll, measured independently from the referee's count.
 var brace_time := 0.
@@ -288,7 +289,7 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 	if kit and phase == Phase.RISING:
 		# Take up slack from the actual landing pose before loading the joints.
 		command = command.limit_length(4.6) * smoothstep(0., .34, phase_time)
-	if live and kit:
+	if metering():
 		var parent_body: RigidBody3D = joint.get_node(joint.node_a)
 		var child_body: RigidBody3D = joint.get_node(joint.node_b)
 		var speed := (child_body.angular_velocity - parent_body.angular_velocity).length()
@@ -369,7 +370,7 @@ func drive_waist(reach: float) -> void:
 		waist,
 		pelvis.basis.inverse() * torso.basis,
 		target,
-		(B.CHEST_GAIN if kit else B.DRIVE_GAIN) * (B.HOT_RATE if overheated else 1.0)
+		(B.CHEST_GAIN if kit else B.DRIVE_GAIN) * power_rate(&"Torso")
 	)
 	if is_instance_valid(neck):
 		# The visor can lead a turn and counter-rotate the moving shoulder girdle.
@@ -476,7 +477,7 @@ func drive_legs() -> void:
 			gain *= 1.08 + .31 * feet.sprint
 		servo(leg_drives[side][0], pelvis.basis.inverse() * thigh.basis, target, gain)
 		var ankle := (hip_roll * Basis(Vector3.BACK, targets["Shin" + side])).inverse()
-		if upright() or (phase == Phase.RISING and standing_up > 1.65):
+		if upright() or (phase == Phase.RISING and (standing_up > 1.65 or (rope_rise and brace_time > .85 and standing_up == 0.))):
 			# Keep the sole parallel to the canvas through a hip roll or push at the ropes.
 			ankle = shin.basis.inverse() * Basis(Vector3.UP, shin.rotation.y)
 			if moving:
@@ -815,12 +816,29 @@ func strike() -> void:
 func spend(cost: float) -> void:
 	stamina = maxf(0, stamina - cost)
 	regen_delay = B.MATCH_REGEN_DELAY if dueling else B.REGEN_DELAY
-	if overheated:
+	if overheated and not (kit and energy.can_cover()):
 		guarding = false
 
 
+func metering() -> bool:
+	# Fight time pauses for a referee count. Safety drives still work.
+	return kit != null and (live or (overheated and phase in [Phase.FALLING, Phase.RISING]))
+
+
+func power_rate(limb: StringName) -> float:
+	if not kit:
+		return B.HOT_RATE if overheated else 1.
+	# Support and righting have priority even after emergency cover runs out.
+	if not upright() or limb in [&"LegL", &"LegR", &"Head"]:
+		return 1.
+	if guarding and energy.can_cover():
+		return 1.
+	var minimum := .72 if limb == &"Torso" else B.HOT_RATE
+	return lerpf(minimum, 1., smoothstep(0., 40., stamina))
+
+
 func drive_rate(limb: StringName) -> float:
-	var speed := B.HOT_RATE if overheated else 1.0
+	var speed := power_rate(limb)
 	if hp.has(limb) and hp[limb] * 2 < capacity[limb]:
 		speed *= B.WORN_RATE
 	# Both legs must follow the same walking cadence after the bell.
@@ -1043,7 +1061,9 @@ func can_kick() -> bool:
 
 
 func can_guard() -> bool:
-	return upright() and not yielding and not overheated and (working(&"ArmL") or working(&"ArmR"))
+	return upright() and not yielding and (
+		not overheated or (kit != null and energy.can_cover())
+	) and (working(&"ArmL") or working(&"ArmR"))
 
 
 func hit_zone(part: RigidBody3D) -> StringName:
@@ -1228,6 +1248,10 @@ func protect_landing() -> void:
 
 
 func start_rise() -> void:
+	# Keep the release motion active while the head moves back inside the ropes.
+	var pos := pelvis.global_position
+	var gap := B.RING_HALF_SIZE - Vector2(absf(pos.x), absf(pos.z))
+	rope_rise = kit != null and minf(gap.x, gap.y) < .48
 	var face := pelvis.basis.x.y + torso.basis.x.y
 	on_back = dueling and face > .0
 	rolling = kit != null and absf(face) < 1.42 and torso.position.y < .60
@@ -1325,6 +1349,9 @@ func update_balance(dt: float) -> void:
 			if kit:
 				var caught := protected_fall() and phase_time > .38 and pelvis.basis.y.y > .88 and Motion.supported(self)
 				var landed := landed_on_mat() if protected_fall() else torso.position.y <= B.DOWN_CHEST_HEIGHT
+				# A seated robot can be supported by the ropes with its chest above the mat.
+				if head_shock and phase_time > .65 and pelvis.position.y < .22 and landed_on_mat():
+					landed = true
 				if caught or landed or phase_time >= B.FALL_TIMEOUT:
 					if protected_fall():
 						start_rise()
@@ -1698,6 +1725,11 @@ func aim(reach: float) -> void:
 			# Carry the shoulder forward on a body shot as the knees load.
 			targets["Torso"] -= .067 * reach
 	targets["Head"] = 0.0
+	var escape := 0.
+	if rope_rise and phase == Phase.RISING and on_back:
+		escape = smoothstep(.55, 1.15, brace_time) * (1. - smoothstep(0., .65, standing_up))
+		targets["Torso"] -= .38 * escape
+		targets["Head"] = targets["Torso"] - .5 * escape
 	if kit and upright():
 		if running:
 			targets["Torso"] -= .13 if short_entry else .355 * feet.sprint + .14 * shoulder_entry
@@ -1809,6 +1841,7 @@ func aim(reach: float) -> void:
 			B.BOXING_STANCE * foot_split * (1. - relaxed) if kit and upright() else B.STANCE
 		)
 		var x := stance + advance if front else -stance
+		x -= .29 * escape
 		var height := (
 			hip_height
 			- (0.34 if low_target else 0.26) * tuck
@@ -2076,6 +2109,8 @@ func begin_attack(
 	kind := Punch.STRAIGHT,
 	trick := Stance.NONE
 ) -> void:
+	if live and kit and (stamina <= 5. or not upright()):
+		return
 	reset_drive()
 	failure_time = -1.
 	var draw := Punch.draw(kind, side == lead_hand)
@@ -2403,6 +2438,13 @@ func support_reserve() -> float:
 	return .5 * (leg_reserve.x + leg_reserve.y)
 
 
+func travel_request() -> Vector2:
+	var request := Vector2(stride, sidestep)
+	if live and kit and not (attacking or running or motion.active):
+		request *= lerpf(.62, 1., smoothstep(0., 25., stamina))
+	return request
+
+
 func walking_rate() -> float:
 	if running or attacking or relaxed > 0. or not live:
 		return step_rate * (B.RUN_SPEED if running and not short_entry else 1.)
@@ -2433,6 +2475,8 @@ func _physics_process(dt: float) -> void:
 		if live and kit and (feet.intent.length_squared() > .001 or running or motion.active):
 			rate *= .18
 		stamina = minf(100, stamina + dt * rate)
+		if kit and stamina >= 40. and upright() and not running and feet.swing == 0:
+			energy.reserve = minf(DriveEnergy.CAPACITY, energy.reserve + dt * 3.)
 	measure()
 	if grip_left > 0.:
 		grip_left -= dt
@@ -2538,7 +2582,7 @@ func _physics_process(dt: float) -> void:
 		if mobile():
 			feet.tick(
 				dt,
-				dynamics.foot_request(self, Vector2(stride, sidestep), dt),
+				dynamics.foot_request(self, travel_request(), dt),
 				turn,
 				pelvis.basis.y.angle_to(Vector3.UP),
 				walking_rate(),
@@ -2601,8 +2645,8 @@ func _physics_process(dt: float) -> void:
 		if kit and phase == Phase.RISING:
 			rate = clampf(rate, -4.8, 4.8) * smoothstep(0., .32, phase_time)
 		motor.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, rate)
-		if live and kit:
+		if metering():
 			var speed := absf((b.angular_velocity - a.angular_velocity).dot(a.basis.z))
 			energy.sample(zones[b.name], absf(rate), speed, hand, attacking)
-	if live and kit:
+	if metering():
 		energy.consume(self, dt)
