@@ -71,7 +71,7 @@ func slab(world: Node3D, at: Vector3, size: Vector3, color: Color) -> void:
 func panel(index: int) -> void:
 	var view := SubViewport.new()
 	view.size = Vector2i(636, 480)
-	view.own_world_3d = true
+	view.world_3d = World3D.new()
 	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	root.add_child(view)
 	var image := TextureRect.new()
@@ -182,6 +182,9 @@ func run() -> void:
 	caption(Vector2(22, 648), "Пробел — пауза     ← → — кадр     S — скорость     V — ракурс     Esc — выход", 17, Color("b4cbe0"))
 	for side in 2:
 		panel(side)
+		if parts.size() != side + 1:
+			quit(2)
+			return
 	set_view()
 	if args.size() == 3:
 		# Render only recorded transforms. The cameras share the same fixed framing.

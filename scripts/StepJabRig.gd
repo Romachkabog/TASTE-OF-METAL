@@ -11,6 +11,7 @@ var ik_weight := 0.
 var blend := 0.
 var interrupted := false
 var travel := 0.
+var stride_weight := 0.
 var sample_time := 0.
 
 
@@ -70,6 +71,7 @@ func glove_offset() -> Vector3:
 func attack_motion(dt: float) -> float:
 	blend = 0.
 	travel = 0.
+	stride_weight = 0.
 	var before := strike_time
 	if before == 0.:
 		interrupted = false
@@ -91,18 +93,22 @@ func attack_motion(dt: float) -> float:
 	var root := skeleton.find_bone("Pelvis") if is_instance_valid(skeleton) else -1
 	var last := skeleton.get_bone_pose_position(root).x if root >= 0 else 0.
 	sample_clip(seconds)
+	var grounded := Motion.supported(self)
+	stride_weight = (1. if grounded else .25) * smoothstep(0., .065, seconds) * (1. - smoothstep(.44, .64, seconds))
 	if root >= 0:
-		var grounded := Motion.supported(self)
 		if strike_time < draw + duration and grounded:
 			travel = clampf((skeleton.get_bone_pose_position(root).x - last) / dt, 0., .85)
-		blend = (1. if grounded else .25) * smoothstep(0., .065, seconds) * (1. - smoothstep(.44, .64, seconds))
+		blend = stride_weight
+	elif grounded and strike_time < draw + duration:
+		# Without root keys, build pressure gradually and brake before extension.
+		travel = .85 * smoothstep(.02, .10, seconds) * (1. - smoothstep(.21, .30, seconds))
 	return reach
 
 
 func travel_request() -> Vector2:
 	var request := super()
-	if blend > 0. and request.x >= 0.:
-		request.x = lerpf(request.x, travel, blend) * minf(1., step_rate / shoulder_rates["R"])
+	if stride_weight > 0. and request.x >= 0.:
+		request.x = lerpf(request.x, travel, stride_weight) * minf(1., step_rate / shoulder_rates["R"])
 	return request
 
 
@@ -119,6 +125,10 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 		elif part in [&"ThighL", &"ThighR", &"FootL", &"FootR"]:
 			weight = .12 if feet.swing != 0 else 0.
 		target = target.slerp(rotation_goal(part), blend * weight)
+	if joint == waist and stride_weight > 0. and blend == 0.:
+		var drive := smoothstep(.12, .29, sample_time)
+		var chest := Basis.from_euler(Vector3(.10 * drive, lerpf(-.14, .48, drive), -.08 - .09 * drive))
+		target = target.slerp(chest, stride_weight * .39)
 	if ik_weight > 0. and joint == shoulders.get("R"):
 		var frame: Basis = joint.get_meta("arm_bind") * relative.inverse()
 		var axes := Basis.IDENTITY.slerp(frame, ik_weight)

@@ -35,6 +35,17 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a python3 tests/run_support.py --capture --output "$RUNNER_TEMP/results"
+      - name: Encode side-by-side video
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/results"
+          test -f step-191.jpg || exit 0
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -v error -framerate 30 -i step-%03d.jpg -c:v libx264 -crf 17 -pix_fmt yuv420p -movflags +faststart support.mp4
+          ffprobe -v error -show_entries stream=width,height,nb_frames,duration support.mp4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
