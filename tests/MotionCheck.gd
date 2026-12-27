@@ -6,6 +6,8 @@ const ASYMMETRIC := [1, 4, 0, 5, 4, 1, 0, 5, 5, 0]
 var ring
 var failed := false
 var samples := {}
+var slides := {}
+var planted := {}
 var feet := {}
 var hz := Engine.physics_ticks_per_second
 
@@ -56,11 +58,58 @@ func report(group: String) -> Dictionary:
 	return means
 
 
-func contact(foot: RigidBody3D, measuring := true) -> void:
-	track(foot, foot.global_position, foot.get_contact_count() > 0, measuring)
+func report_slides(profile: int) -> void:
+	for phase in slides:
+		var speeds: Array = slides[phase]
+		speeds.sort()
+		print("Slide %d %s %d mean %.2f p95 %.2f peak %.2f" % [
+			profile, phase, speeds.size(), speeds.reduce(sum_speed, 0.) / speeds.size(),
+			speeds[int(.95 * speeds.size())], speeds.back()])
+	slides.clear()
 
 
-func track(foot: RigidBody3D, at: Vector3, touching: bool, measuring: bool) -> void:
+func sum_speed(total: float, speed: float) -> float:
+	return total + speed
+
+
+# Measure the same material point on consecutive floor contacts.
+# Ignore the first interval after flight or an excluded action.
+func sole(bot, foot: RigidBody3D, phase: String) -> void:
+	var state := PhysicsServer3D.body_get_direct_state(foot.get_rid())
+	var count := 0
+	var distance := 0.
+	for i in state.get_contact_count():
+		var surface := state.get_contact_collider_object(i)
+		if not (surface is StaticBody3D and surface.collision_layer & bot.FLOOR_LAYER):
+			continue
+		if state.get_contact_local_normal(i).y <= .65:
+			continue
+		count += 1
+		if planted.has(foot):
+			var point := state.get_contact_local_position(i)
+			var old: Transform3D = planted[foot]
+			var delta := point - old * foot.to_local(point)
+			distance += delta.slide(Vector3.UP).length()
+	if count == 0:
+		planted.erase(foot)
+		return
+	if planted.has(foot):
+		var speed := distance * hz * 100. / count
+		note("sole_cm_s", speed)
+		var key := "sole_" + phase
+		if not slides.has(key):
+			slides[key] = []
+		slides[key].append(speed)
+	planted[foot] = foot.global_transform
+
+
+func contact(foot: RigidBody3D, measuring := true, phase := "") -> void:
+	if not measuring:
+		planted.erase(foot)
+	track(foot, foot.global_position, foot.get_contact_count() > 0, measuring, phase)
+
+
+func track(foot: RigidBody3D, at: Vector3, touching: bool, measuring: bool, phase := "") -> void:
 	var point := at.slide(Vector3.UP)
 	var down := at.y < .075 and touching
 	if not feet.has(foot):
@@ -78,7 +127,12 @@ func track(foot: RigidBody3D, at: Vector3, touching: bool, measuring: bool) -> v
 		return
 	if down:
 		if state.down:
-			note("slide_cm_s", point.distance_to(state.last) * hz * 100.)
+			var speed := point.distance_to(state.last) * hz * 100.
+			note("slide_cm_s", speed)
+			if phase != "":
+				if not slides.has(phase):
+					slides[phase] = []
+				slides[phase].append(speed)
 		if state.ticks >= 5:
 			var distance := point.distance_to(state.off)
 			note("step_cm", distance * 100.)
@@ -127,11 +181,28 @@ func sample(bot, other = null) -> void:
 			note("moving_yaw", yaw)
 		elif speed < .12:
 			note("slow_yaw", yaw)
-	contact(bot.forward_foot)
-	contact(bot.rear_foot)
+	var phase := ""
+	if other:
+		var gait = bot.feet
+		if gait.swing == 0:
+			phase = "stance"
+		elif gait.pivot:
+			phase = "pivot"
+		elif gait.phase >= 1.:
+			phase = "landing"
+		else:
+			phase = "rise" if gait.phase < .5 else "lower"
+		sole(bot, bot.forward_foot, phase)
+		sole(bot, bot.rear_foot, phase)
+	contact(bot.forward_foot, true, phase)
+	contact(bot.rear_foot, true, phase)
 
 
-func paths() -> void:
+func paths(diagonal := false) -> void:
+	var directions := [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]
+	if diagonal:
+		for i in directions.size():
+			directions[i] = directions[i].rotated(PI / 4.)
 	for profile in [0, 2, 4, 6]:
 		configure(profile)
 		var bot = ring.rig
@@ -139,7 +210,7 @@ func paths() -> void:
 		ring.rival.position.x = 4
 		for tick in 90:
 			await physics_frame
-		for direction in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+		for direction: Vector2 in directions:
 			var start: Vector3 = bot.pelvis.global_position
 			bot.stride = direction.x
 			bot.sidestep = direction.y
@@ -152,10 +223,14 @@ func paths() -> void:
 				await physics_frame
 			var delta: Vector3 = bot.pelvis.global_position - start
 			var travel := Vector2(delta.x, delta.z).dot(direction)
+			if diagonal:
+				print("Diagonal ", profile, " ", direction, " displacement ", delta)
+				check(delta.x * direction.x > 0. and delta.z * direction.y > 0.,
+					"Lost diagonal component for %d %s" % [profile, direction])
 			note("travel_m", travel)
 			note("speed_after_800ms_cm_s", bot.pelvis.linear_velocity.length() * 100.)
 			check(travel > .18, "No travel for %d %s" % [profile, direction])
-	var means := report("Walking")
+	var means := report("Diagonal walking" if diagonal else "Walking")
 	check(means.get("step_cm", 0.) > 22 and means.get("short_pct", 100.) < 6., "Incomplete steps")
 	check(means.slide_cm_s < 13. and means.tilt < 6., "Unstable stance during walking")
 
@@ -163,6 +238,7 @@ func paths() -> void:
 func bouts() -> void:
 	var dodges := 0
 	for index in PROFILES.size():
+		planted.clear()
 		configure(PROFILES[index])
 		ring.start_bout(index + 8)
 		var ticks := 0
@@ -171,6 +247,7 @@ func bouts() -> void:
 			if ring.judge.phase == ring.Phase.FINISHED:
 				break
 			if ring.judge.phase != ring.Phase.FIGHT:
+				planted.clear()
 				feet.clear()
 				continue
 			for side in 2:
@@ -186,6 +263,8 @@ func bouts() -> void:
 			ticks += 1
 			if ticks >= 12 * hz:
 				break
+		check(slides.has("sole_rise"), "Missing floor samples in profile %d" % PROFILES[index])
+		report_slides(PROFILES[index])
 		check(ring.landed[0] + ring.landed[1] > 0, "No exchanges in profile %d" % PROFILES[index])
 	var means := report("Sparring")
 	check(dodges > 0, "No defensive movement in live bouts")
@@ -210,6 +289,9 @@ func run() -> void:
 	root.add_child(ring)
 	check(hz == 120, "Motion checks require the project tick rate")
 	check_landing()
-	await paths()
-	await bouts()
+	if OS.get_cmdline_user_args().has("--diagonal"):
+		await paths(true)
+	else:
+		await paths()
+		await bouts()
 	quit(1 if failed else 0)

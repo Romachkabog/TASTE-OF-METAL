@@ -72,6 +72,7 @@ def main():
     if args.full:
         run("MotionCheck", *headless, "tests/MotionCheck.gd")
         run("motion-support", *headless, "tests/MotionCheck.gd", "--", "--support")
+        run("diagonal-support", *headless, "tests/MotionCheck.gd", "--", "--support", "--diagonal")
     print("Failed:", failed)
     return int(bool(failed))
 
