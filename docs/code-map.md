@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Живые роботы, этап 0](living-robots.md) | ActiveRig.joint_probe, DecisionLog, GloveHit, тестовые сценарии BoutBaseline и BoutViews | EvasionCheck, MotionCheck, ImpactCheck, повтор записи с тем же зерном |
 | [Условия приводов](energy.md) | ChipProgram.local_value, triple_ready, threshold_max, ChipEditor, DecisionLog, TacticText | DriveSensorCheck, TacticsCheck, CpuCheck, PerceptionCheck, LocalDuelCheck |
 | [Прогноз в гараже](energy.md) | SeriesForecast, Garage.toggle_forecast и update_forecast | ForecastCheck, GarageMenuCheck |
 | [Нагрев приводов](energy.md) | JointHeat, DriveEnergy.sample, ActiveRig.motor_rate и servo, Sparring.update_panel | HeatCheck, BatteryCheck, ReserveCheck |

@@ -200,6 +200,8 @@ var start_x := 0.0
 var bodies: Array[RigidBody3D] = []
 var motors: Array[HingeJoint3D] = []
 var targets := {}
+# Optional observer for the 120 Hz baseline recorder.
+var joint_probe: Callable
 var pelvis: RigidBody3D
 var torso: RigidBody3D
 var forward_foot: RigidBody3D
@@ -277,6 +279,8 @@ func motor_rate(part: StringName) -> float:
 
 
 func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: float) -> void:
+	if joint_probe.is_valid():
+		joint_probe.call(joint.node_b.get_name(joint.node_b.get_name_count() - 1), target, relative)
 	var error := (target * relative.inverse()).get_rotation_quaternion()
 	var command := -2.0 * gain * Vector3(error.x, error.y, error.z) * signf(error.w)
 	if (
@@ -2652,6 +2656,8 @@ func _physics_process(dt: float) -> void:
 		var bend: float = targets[String(b.name)] - targets[String(a.name)]
 		if brace_time_left > 0. and b.name == StringName(("Shin" if kicking else "Fore") + hand):
 			bend = lerpf(bend, brace_bend, brace_weight())
+		if joint_probe.is_valid():
+			joint_probe.call(b.name, Basis(Vector3.BACK, bend), a.basis.inverse() * b.basis)
 		var error := bend - (a.basis.inverse() * b.basis).get_euler().z
 		var gain := B.GUARD_GAIN if kit and upright() else B.DRIVE_GAIN
 		if sparring and zones[b.name] == StringName("Arm" + hand):

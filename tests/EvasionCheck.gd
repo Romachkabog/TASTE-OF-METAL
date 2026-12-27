@@ -57,7 +57,7 @@ func switch_flank(profile: int) -> void:
 			break
 
 
-func avoid(hand: String, threat: bool) -> bool:
+func avoid(profile: int, hand: String, threat: bool) -> bool:
 	ring.prepare()
 	var bot = ring.rig
 	var other = ring.rival
@@ -71,22 +71,39 @@ func avoid(hand: String, threat: bool) -> bool:
 	var lateral := 0.
 	var dip := 0.
 	var zone := &""
+	var slip_tick := -1
+	var head_tick := -1
+	var contact_tick := -1
+	var command_z := 0.
+	const COMMAND_TICK := 3
 	if threat:
 		other.begin_attack(true, false, hand, head)
 	for tick in 135:
-		if tick == 3:
+		if tick == COMMAND_TICK:
+			command_z = head.position.z
 			bot.evade(side)
 			bot.evade(-side)
 			check(
 				bot.evading and bot.stamina == 100. - B.DODGE_COST, "Missing dodge cost or cooldown"
 			)
 		await physics_frame
+		if threat and tick >= COMMAND_TICK:
+			if slip_tick < 0 and absf(bot.feet.slip) > .0001:
+				slip_tick = tick + 1
+			if head_tick < 0 and side * (head.position.z - command_z) >= .01:
+				head_tick = tick + 1
 		lateral = maxf(lateral, side * (head.position.z - start.z))
 		dip = maxf(dip, 1.03 - bot.pelvis.position.y)
 		if threat and zone == &"" and other.can_hit():
 			var hit := Hit.new()
 			if hit.sample(other, bot):
 				zone = hit.zone
+				contact_tick = tick + 1
+	if threat:
+		print(
+			"Evade profile=%d hand=%s command=%d slip=%d head_1cm=%d contact=%d zone=%s"
+			% [profile, hand, COMMAND_TICK, slip_tick, head_tick, contact_tick, zone]
+		)
 	if not threat:
 		check(lateral > .18 and dip > .065, "Head or knee motion missing")
 		check(
@@ -110,8 +127,8 @@ func run() -> void:
 		ring.loadouts[0].kit = kit
 		await switch_flank(profile)
 		for hand in ["R", "L"]:
-			await avoid(hand, false)
-			if await avoid(hand, true):
+			await avoid(profile, hand, false)
+			if await avoid(profile, hand, true):
 				misses += 1
 	print("Early slips with no glove contact: %d/6" % misses)
 	check(misses >= 2, "High shots followed the head after commitment")
