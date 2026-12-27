@@ -186,7 +186,7 @@ func _ready() -> void:
 		if i >= 3:
 			mount = detail_page
 		label(
-			["Масса", "Прочность", "Нагрузка ЦПУ", "Темп шага", "Удар Л / П", "Аккумулятор", "Плечи Л / П", "Ноги Л / П"][i],
+			["Масса", "Прочность", "Нагрузка ЦПУ", "Темп шага", "Макс. удар Л / П", "Аккумулятор", "Плечи Л / П", "Ноги Л / П"][i],
 			Rect2(784 if i < 3 else 0, y, 134, 25),
 			15,
 			ASH
@@ -635,6 +635,8 @@ func refresh() -> void:
 	metrics[2].add_theme_color_override("font_color", RED if cost > kit.clock() else MINT)
 	metrics[3].text = "%d%%" % roundi(kit.pace() * 100)
 	metrics[4].text = "%.1f / %.1f%%" % [rack.hand_cost(0), rack.hand_cost(1)]
+	metrics[4].tooltip_text = "Предельный расход заряда на удар левой и правой рукой. Фактический расход зависит от движения приводов."
+	metrics[4].mouse_filter = Control.MOUSE_FILTER_STOP
 	metrics[5].text = "%d ед.  ·  +%d%%/с" % [kit.battery_capacity(), kit.recovery_percent()]
 	metrics[6].text = "%d%% / %d%%" % [roundi(100 * kit.shoulder_load(0)), roundi(100 * kit.shoulder_load(1))]
 	metrics[6].tooltip_text = "Нагрузка относительно штатной руки корпуса. Выше 100%% — замедление. Момент плеча %d Н·м." % kit.shoulder_torque()

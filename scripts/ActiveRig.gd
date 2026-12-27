@@ -97,6 +97,8 @@ var gesture := preload("res://scripts/ShowMove.gd").new()
 var relaxed := 0.0
 var hp := {}
 var capacity := {}
+const DriveEnergy = preload("res://scripts/DriveEnergy.gd")
+var energy := DriveEnergy.new()
 var stamina := 100.0
 var regen_delay := 0.0
 var overheated: bool:
@@ -286,6 +288,11 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 	if kit and phase == Phase.RISING:
 		# Take up slack from the actual landing pose before loading the joints.
 		command = command.limit_length(4.6) * smoothstep(0., .34, phase_time)
+	if live and kit:
+		var parent_body: RigidBody3D = joint.get_node(joint.node_a)
+		var child_body: RigidBody3D = joint.get_node(joint.node_b)
+		var speed := (child_body.angular_velocity - parent_body.angular_velocity).length()
+		energy.sample(zones[child_body.name], command.length(), speed, hand, attacking)
 	joint.set("angular_motor_x/target_velocity", command.x)
 	joint.set("angular_motor_y/target_velocity", command.y)
 	joint.set("angular_motor_z/target_velocity", command.z)
@@ -701,6 +708,7 @@ func reset(
 	tracking_error = 0.0
 	heading = 0
 	recovery_delay = B.REST_TIME
+	energy = DriveEnergy.new()
 	stamina = 100.0
 	regen_delay = 0.0
 	capacity = {&"Head": B.HEAD_HP, &"Torso": B.TORSO_HP}
@@ -2123,21 +2131,18 @@ func begin_attack(
 	attacking = true
 	if live and turbo_active():
 		cpu_heat += Rack.TURBO_HEAT
-	spend(
-		(
-			attack_cost(side) * .32
-			if feint
-			else (
-				leap_cost()
-				if Punch.jumping(technique)
-				else (
-					kick_cost()
-					if kicking
-					else (B.HEAD_COST if Punch.charge(technique) else attack_cost(side))
-				)
-			)
-		)
-	)
+	energy.remaining = 0.
+	if feint:
+		spend(attack_cost(side) * .32)
+	elif Punch.jumping(technique):
+		spend(leap_cost())
+	elif kicking:
+		spend(kick_cost())
+	elif Punch.charge(technique):
+		spend(B.HEAD_COST)
+	else:
+		var price := attack_cost(side)
+		spend(energy.begin(price) if live and kit else price)
 	strike_time = 0
 	extension = 0.
 	release_time = -1
@@ -2425,6 +2430,8 @@ func _physics_process(dt: float) -> void:
 		regen_delay -= dt
 	elif not attacking and not guarding:
 		var rate := kit.recovery_percent() if kit else B.REGEN_RATE
+		if live and kit and (feet.intent.length_squared() > .001 or running or motion.active):
+			rate *= .18
 		stamina = minf(100, stamina + dt * rate)
 	measure()
 	if grip_left > 0.:
@@ -2594,3 +2601,8 @@ func _physics_process(dt: float) -> void:
 		if kit and phase == Phase.RISING:
 			rate = clampf(rate, -4.8, 4.8) * smoothstep(0., .32, phase_time)
 		motor.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, rate)
+		if live and kit:
+			var speed := absf((b.angular_velocity - a.angular_velocity).dot(a.basis.z))
+			energy.sample(zones[b.name], absf(rate), speed, hand, attacking)
+	if live and kit:
+		energy.consume(self, dt)
