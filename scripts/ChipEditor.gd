@@ -868,8 +868,19 @@ func refresh_inspector() -> void:
 	logic.select(slot.link)
 	extra_sensor.select(extra_sensor.get_item_index(slot.secondary))
 	var tip := "Оценка соперника. Оптика уточняет повреждения и отказы, тепловизор — стамину и нагрев."
-	sensor_pick.tooltip_text = tip if slot.sensor in Program.ESTIMATES else ""
-	extra_sensor.tooltip_text = tip if slot.secondary in Program.ESTIMATES else ""
+	for pick in [sensor_pick, extra_sensor]:
+		var id: int = slot.sensor if pick == sensor_pick else slot.secondary
+		pick.tooltip_text = tip if id in Program.ESTIMATES else ""
+		if id in Program.LOADS:
+			pick.tooltip_text = "100% соответствует штатной нагрузке. Выше 100% привод перегружен."
+		elif id == Program.Sensor.TRIPLE_READY:
+			pick.tooltip_text = "Две рабочие руки, плечи и локти ниже 65%, хватает заряда на джеб, кросс и джеб. Дистанция проверяется отдельно."
+		elif id == Program.Sensor.RECHARGED:
+			pick.tooltip_text = "Заряд достиг порога возврата в бой для выбранного стиля."
+		elif id == Program.Sensor.SAFETY_CHARGE:
+			pick.tooltip_text = "До 50% включительно запас доступен только для опоры и подъёма."
+		elif Program.local_meter(id):
+			pick.tooltip_text = "С 40% растут потери, с 65% падает мощность. Для ноги берётся самый горячий сустав."
 	for option in [sensor_pick, logic, extra_sensor, action_pick]:
 		paint(option, DARK, MINT if option == action_pick else TEXT)
 	extra_sensor.visible = slot.link != Program.Link.SINGLE
@@ -890,7 +901,7 @@ func refresh_inspector() -> void:
 		compare[i].text = "≥" if (slot.above if i == 0 else slot.above2) else "<"
 		input.set_block_signals(true)
 		input.suffix = "см" if sensor == Program.Sensor.DISTANCE else "%"
-		input.max_value = 500 if sensor == Program.Sensor.DISTANCE else 100
+		input.max_value = Program.threshold_max(sensor)
 		input.value = slot.threshold if i == 0 else slot.threshold2
 		input.set_block_signals(false)
 	action_pick.position.y = second_y + (74 if threshold2.visible else 42)
@@ -934,12 +945,16 @@ func edit(value: Variant, index: int, field: String) -> void:
 	var slot: Dictionary = program.slots[index]
 	if field == "sensor" or field == "secondary":
 		var key := "threshold" if field == "sensor" else "threshold2"
-		if Program.HISTORY.has(value) and not Program.HISTORY.has(slot[field]):
+		if value != slot[field] and Program.local_meter(value):
+			var load_sensor: bool = value in Program.LOADS
+			slot[key] = 101 if load_sensor else (51 if value == Program.Sensor.SAFETY_CHARGE else 65)
+			slot["above" if field == "sensor" else "above2"] = value != Program.Sensor.SAFETY_CHARGE
+		elif Program.HISTORY.has(value) and not Program.HISTORY.has(slot[field]):
 			slot[key] = 60 if value in [Program.Sensor.HIST_HIGH, Program.Sensor.HIST_LOW] else 30
 			slot["above" if field == "sensor" else "above2"] = true
 		elif value == Program.Sensor.DISTANCE and slot[field] != value:
 			slot[key] = 110
-		elif slot[field] == Program.Sensor.DISTANCE and slot[field] != value:
+		elif Program.threshold_max(slot[field]) > 100 and slot[field] != value:
 			slot[key] = 40
 	if field == "action" and slot.combo and value != slot.action:
 		program.assign_combo(index, 0)

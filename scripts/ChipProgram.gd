@@ -44,7 +44,20 @@ enum Sensor {
 	HIST_GUARD,
 	HIST_BACK,
 	HIST_SIDE,
-	HIST_RUN
+	HIST_RUN,
+	SHOULDER_L,
+	SHOULDER_R,
+	ELBOW_L,
+	ELBOW_R,
+	LEG_HEAT_L,
+	LEG_HEAT_R,
+	ARM_LOAD_L,
+	ARM_LOAD_R,
+	LEG_LOAD_L,
+	LEG_LOAD_R,
+	SAFETY_CHARGE,
+	TRIPLE_READY,
+	RECHARGED
 }
 enum Action {
 	ADAPT,
@@ -189,7 +202,7 @@ const SENSORS := [
 	"Враг атакует",
 	"Враг в блоке",
 	"Враг убирает руку",
-	"Моя стамина",
+	"Мой заряд",
 	"≈ Голова врага",
 	"≈ Корпус врага",
 	"≈ Стамина врага",
@@ -220,7 +233,20 @@ const SENSORS := [
 	"Память · блок",
 	"Память · отход",
 	"Память · обход",
-	"Память · бег"
+	"Память · бег",
+	"Нагрев левого плеча",
+	"Нагрев правого плеча",
+	"Нагрев левого локтя",
+	"Нагрев правого локтя",
+	"Нагрев левой ноги",
+	"Нагрев правой ноги",
+	"Нагрузка левой руки",
+	"Нагрузка правой руки",
+	"Нагрузка левой ноги",
+	"Нагрузка правой ноги",
+	"Аварийный запас",
+	"Готов к тройке",
+	"Заряд восстановлен"
 ]
 const ACTIONS := [
 	"Выбрать цель",
@@ -296,7 +322,8 @@ const SENSOR_MHZ := [
 	10,
 	10,
 	10,
-	10
+	10,
+	6, 6, 6, 6, 8, 8, 4, 4, 4, 4, 5, 12, 5
 ]
 const ACTION_MHZ := [
 	18,
@@ -481,7 +508,7 @@ static func rule(
 		"link": link,
 		"secondary": secondary,
 		"threshold": threshold,
-		"threshold2": mini(threshold, 500 if secondary == Sensor.DISTANCE else 100),
+		"threshold2": mini(threshold, threshold_max(secondary)),
 		"above": false,
 		"above2": false,
 		"energy": 0,
@@ -490,8 +517,52 @@ static func rule(
 	}
 
 
+const DRIVE_HEAT := [&"ArmL", &"ArmR", &"ForeL", &"ForeR"]
+const LOADS := [Sensor.ARM_LOAD_L, Sensor.ARM_LOAD_R, Sensor.LEG_LOAD_L, Sensor.LEG_LOAD_R]
+
+
+static func threshold_max(sensor: int) -> int:
+	if sensor == Sensor.DISTANCE:
+		return 500
+	return 400 if sensor in LOADS else 100
+
+
+static func local_meter(sensor: int) -> bool:
+	return sensor >= Sensor.SHOULDER_L and sensor <= Sensor.SAFETY_CHARGE
+
+
+static func leg_heat(bot: Rig, side: String) -> float:
+	var heat := bot.thermal.heat
+	return maxf(heat["Thigh" + side], maxf(heat["Shin" + side], heat["Foot" + side]))
+
+
+# Only the fighter running this chip can supply these readings.
+static func local_value(sensor: int, bot: Rig) -> float:
+	if sensor in LOADS:
+		var right := int(sensor in [Sensor.ARM_LOAD_R, Sensor.LEG_LOAD_R])
+		if sensor in [Sensor.ARM_LOAD_L, Sensor.ARM_LOAD_R]:
+			return bot.kit.shoulder_load(right) * 100.
+		return bot.kit.leg_load(right) * 100.
+	if sensor == Sensor.SAFETY_CHARGE:
+		return 100. * bot.energy.reserve / Rig.DriveEnergy.CAPACITY
+	if sensor in [Sensor.LEG_HEAT_L, Sensor.LEG_HEAT_R]:
+		return leg_heat(bot, "L" if sensor == Sensor.LEG_HEAT_L else "R")
+	return bot.thermal.heat[DRIVE_HEAT[sensor - Sensor.SHOULDER_L]]
+
+
+static func triple_ready(bot: Rig) -> bool:
+	if not bot.upright() or bot.attacking or bot.yielding or bot.motion.active or bot.evading or bot.running:
+		return false
+	if not bot.working(&"ArmL") or not bot.working(&"ArmR"):
+		return false
+	for part in DRIVE_HEAT:
+		if bot.thermal.heat[part] >= 65.:
+			return false
+	return bot.stamina >= 2. * bot.attack_cost(bot.lead_hand) + bot.attack_cost(Rig.Stance.other(bot.lead_hand))
+
+
 static func numeric(sensor: int) -> bool:
-	return HISTORY.has(sensor) or sensor in PERCENT or sensor == Sensor.DISTANCE
+	return local_meter(sensor) or HISTORY.has(sensor) or sensor in PERCENT or sensor == Sensor.DISTANCE
 
 
 static func condition_name(sensor: int, threshold: int, above := false) -> String:
@@ -779,6 +850,12 @@ static func at_ropes(bot: Rig) -> bool:
 
 
 func matches(sensor: Sensor, bot: Rig, foe: Rig, distance: float, threshold := 40) -> bool:
+	if local_meter(sensor):
+		return local_value(sensor, bot) < threshold
+	if sensor == Sensor.TRIPLE_READY:
+		return triple_ready(bot)
+	if sensor == Sensor.RECHARGED:
+		return bot.stamina >= style.resume_at(B.RESUME_STAMINA)
 	if sensor in ESTIMATES and not readout.initialized:
 		readout.observe(bot, foe, distance, 0.)
 	if HISTORY.has(sensor):
@@ -1071,11 +1148,11 @@ static func decode(rows: Variant, book: Variant = []) -> ChipProgram:
 			not valid_index(row.get("link", 0), LINKS.size())
 			or not valid_index(row.get("secondary", 0), SENSORS.size())
 			or not valid_index(
-				row.get("threshold", 40), 501 if row.sensor == Sensor.DISTANCE else 101
+				row.get("threshold", 40), threshold_max(int(row.sensor)) + 1
 			)
 			or row.get("threshold", 40) < 1
 			or not valid_index(
-				row.get("threshold2", 40), 501 if row.get("secondary") == Sensor.DISTANCE else 101
+				row.get("threshold2", 40), threshold_max(int(row.get("secondary", 0))) + 1
 			)
 			or row.get("threshold2", 40) < 1
 			or not row.get("above", false) is bool

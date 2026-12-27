@@ -12,6 +12,10 @@ var at := 0.
 
 
 func reading(p: P, bot: P.Rig, d: float, sensor: int) -> String:
+	if P.local_meter(sensor):
+		return "%.1f%%" % P.local_value(sensor, bot)
+	if sensor == S.RECHARGED:
+		return "%.1f%% / %d%%" % [bot.stamina, p.style.resume_at(P.B.RESUME_STAMINA)]
 	if P.HISTORY.has(sensor):
 		var value := p.memory.frequency(P.HISTORY[sensor])
 		return "%.1f%%" % value if value >= 0 else ""
