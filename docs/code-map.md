@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Прогноз в гараже](energy.md) | SeriesForecast, Garage.toggle_forecast и update_forecast | ForecastCheck, GarageMenuCheck |
 | [Нагрев приводов](energy.md) | JointHeat, DriveEnergy.sample, ActiveRig.motor_rate и servo, Sparring.update_panel | HeatCheck, BatteryCheck, ReserveCheck |
 | [Аварийный запас](energy.md) | DriveEnergy.reserve, cover, ActiveRig.power_rate, travel_request, start_rise, GloveHit | ReserveCheck, RecoveryCheck, RopeExitCheck |
 | [Расход в движении](energy.md) | DriveEnergy.begin, sample и consume, ActiveRig.servo, begin_attack и _physics_process | BatteryCheck, SeriesCheck, SystemsCheck |

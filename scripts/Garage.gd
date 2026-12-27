@@ -3,6 +3,7 @@ extends "res://scripts/GarageStyle.gd"
 signal applied(pair: Array, edit_chip: bool)
 signal cancelled
 
+const Forecast = preload("res://scripts/SeriesForecast.gd")
 const Kit = preload("res://scripts/RobotKit.gd")
 const Preview = preload("res://scripts/AssemblyPreview.gd")
 const DEFAULTS := ["Янтарь", "Рубин"]
@@ -54,6 +55,10 @@ var record_preview: Label
 var detail_page: Control
 var model_page: Control
 var diagnostics: Button
+var forecast_button: Button
+var forecast_page: Control
+var forecast_rows: Array[Label] = []
+var forecast_note: Label
 var modules: Button
 var back: Button
 var overview: Control
@@ -195,7 +200,35 @@ func _ready() -> void:
 		stat.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		metrics.append(stat)
 	mount = fitting
-	diagnostics = action("", Rect2(783, 503, 293, 48), toggle_stats)
+	diagnostics = action("", Rect2(783, 503, 151, 48), toggle_stats)
+	forecast_button = action("Прогноз", Rect2(941, 503, 135, 48), toggle_forecast)
+	forecast_page = Control.new()
+	place(forecast_page, Rect2(783, 92, 293, 293))
+	mount = forecast_page
+	heading("ПРОГНОЗ СЕРИИ", Rect2(0, 0, 293, 30), 19)
+	label("Прямые   П → Л → П   ·   без пауз", Rect2(0, 31, 293, 24), 14, ASH)
+	for column in 2:
+		var x := 120 + 86 * column
+		var title := label(["Было", "Примерка"][column], Rect2(x, 58, 84, 23), 14, ASH)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		for row in 5:
+			var y := 84 + 29 * row
+			if column == 0:
+				label(["Удары", "Время", "Заряд после", "Пик нагрева", "Запас ног"][row], Rect2(0, y, 120, 26), 15, ASH)
+			var value := label("", Rect2(x, y, 84, 26), 16, PAPER)
+			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			value.mouse_filter = Control.MOUSE_FILTER_STOP
+			value.tooltip_text = [
+				"Сколько прямых можно начать без подзарядки. Ведущая рука правая.",
+				"Время выполненных ударов с возвратом в стойку.",
+				"Остаток заряда после выполненных ударов.",
+				"Оценка нагрева самого горячего сустава при старте с холодными приводами.",
+				"Доступное усилие слабейшей ноги относительно штатного. Влияет на шаг и торможение."
+			][row]
+			forecast_rows.append(value)
+	forecast_note = label("", Rect2(0, 233, 293, 28), 14, ORANGE)
+	label("Оценка со 100% заряда, без контакта", Rect2(0, 264, 293, 25), 13, ASH)
+	forecast_page.hide()
 	fitting.hide()
 	mount = null
 	records = page()
@@ -261,10 +294,41 @@ func toggle_stats() -> void:
 	show_stats(not detail_page.visible)
 
 
+func toggle_forecast() -> void:
+	var active := not forecast_page.visible
+	show_stats(false)
+	forecast_page.visible = active
+	model_page.visible = not active
+	forecast_button.text = "К моделям" if active else "Прогноз"
+	style_action(forecast_button, active)
+	if active:
+		update_forecast()
+
+
+func update_forecast() -> void:
+	var prior: Loadout = original if original else pair[selected]
+	var before := Forecast.new(prior.kit, prior.modules).values()
+	var estimate := Forecast.new(kit, pair[selected].modules)
+	var after := estimate.values()
+	for row in 5:
+		forecast_rows[row].text = before[row]
+		var item := forecast_rows[5 + row]
+		item.text = after[row]
+		item.add_theme_color_override("font_color", PAPER if before[row] == after[row] else ORANGE)
+	forecast_note.text = "Без перегрузки" if estimate.limiting.is_empty() else "Перегрузка · " + estimate.limiting
+	if estimate.borderline:
+		forecast_note.text = "Третий удар на пределе заряда"
+	elif estimate.count < 3:
+		forecast_note.text = "Перед третьим нужна пауза"
+
+
 func show_stats(active: bool) -> void:
+	forecast_page.hide()
+	forecast_button.text = "Прогноз"
+	style_action(forecast_button, false)
 	detail_page.visible = active
 	model_page.visible = not active
-	diagnostics.text = "К выбору модели" if active else "Диагностика"
+	diagnostics.text = "К моделям" if active else "Диагностика"
 	back.text = "Назад   Esc" if original else "Отмена   Esc"
 	style_action(diagnostics, active)
 
@@ -586,6 +650,8 @@ func preview_stats(index: int) -> String:
 
 
 func refresh() -> void:
+	if forecast_page.visible:
+		update_forecast()
 	cancel_confirmation()
 	for i in slots.size():
 		mark(slots[i], hover == i)
