@@ -38,7 +38,7 @@ func setup(profile: int, gap: float) -> void:
 
 # Follow the same material point in the receiver's frame. Count motion
 # along the surface only on ticks where Jolt still reports this pair.
-func measure(hit: Hit, a: Rig, b: Rig) -> void:
+func measure(hit: Hit, a: Rig, b: Rig) -> float:
 	var part := hit.source
 	var surface := part.physics_material_override
 	var damping := part.angular_damp
@@ -68,6 +68,7 @@ func measure(hit: Hit, a: Rig, b: Rig) -> void:
 	slide += path
 	rotation += rad_to_deg(turn)
 	impulse += hit.impulse
+	return path
 
 
 func punch(profile: int, action: int, side: String) -> void:
@@ -81,13 +82,28 @@ func punch(profile: int, action: int, side: String) -> void:
 	else:
 		ai.strike(a, b, action)
 	var hit := Hit.new()
+	var fore: RigidBody3D = a.get_node("Fore" + side)
+	var target: RigidBody3D = b.torso if action == Action.BODY else b.get_node("Head")
+	var previous := target.global_transform.affine_inverse() * fore.global_transform
+	var earlier := previous
 	for tick in 115:
 		ai.decide(a, b, DT)
 		await physics_frame
 		if hit.sample(a, b):
 			check(hit.zone == (&"Torso" if action == Action.BODY else &"Head"), "Wrong zone")
-			await measure(hit, a, b)
+			check(hit.source == fore and hit.receiver == target, "Unexpected contact pair")
+			# Exclude the reporting step, which can already contain rebound.
+			check(tick > 0, "Missing approach sample")
+			var point := fore.to_local(hit.impact)
+			var velocity := (previous * point - earlier * point) / DT
+			var normal := target.global_basis.inverse() * hit.contact_direction.normalized()
+			var path := await measure(hit, a, b)
+			print("%d %s %s / normal %.2f m/s / tangent %.2f m/s / slide %.2f cm" % [
+				profile, AI.Program.ACTIONS[action], side, velocity.dot(normal),
+				velocity.slide(normal).length(), path * 100.])
 			return
+		earlier = previous
+		previous = target.global_transform.affine_inverse() * fore.global_transform
 	check(false, "Missed open target %s %d" % [AI.Program.ACTIONS[action], profile])
 
 

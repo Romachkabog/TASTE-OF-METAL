@@ -6,6 +6,7 @@ const B = preload("res://scripts/BalanceConfig.gd")
 # Right ankle offset in the pelvis frame (+x forward, +y to the right).
 # The left has the opposite offset. Only change support after touchdown.
 var offset := Vector2.ZERO
+var load_step := false
 var intent := Vector2.ZERO
 var start := Vector2.ZERO
 var finish := Vector2.ZERO
@@ -37,6 +38,8 @@ func ankle_x(side: int, relaxed: float) -> float:
 	if swing == 0 or swing == side:
 		return offset.x * side
 	var support := lerpf(start.x, finish.x, phase)
+	if load_step:
+		return lerpf(offset.x, support, .22) * side
 	return lerpf(offset.x, support, maxf(relaxed, .52)) * side
 
 
@@ -85,7 +88,10 @@ func tick(
 	var control := (1. - smoothstep(.15, .51, error)) * (1. - smoothstep(.14, .36, lean))
 	var goal := request.limit_length(1.55) * control if dodge_time <= 0. else Vector2.ZERO
 	var braking := goal.dot(intent) < intent.length_squared()
-	intent = intent.move_toward(goal, dt * reserve * (6. if braking else 4.))
+	var acceleration := 6. if braking else 4.
+	if load_step and goal.dot(intent) < 0.:
+		acceleration = 9.
+	intent = intent.move_toward(goal, dt * reserve * acceleration)
 	if swing != 0 and phase >= 1.:
 		waiting += dt
 		# Do not restart the same leg because the landing ran late.
@@ -111,12 +117,14 @@ func tick(
 		var side := 1 if goal.dot(Vector2(B.BOXING_STANCE * split, B.HIP_SPAN)) >= 0. else -1
 		if next != 0 and (relaxed > 0. or not offset.is_zero_approx() or not moving):
 			side = next
-		if not (left if side == 1 else right):
-			side = -side
 		pivot = pivoting and not moving
 		sprint_step = running and moving
-		if pivot and offset.is_zero_approx():
+		var opening := pivot and offset.is_zero_approx()
+		if opening:
 			side = 1 if turn > 0. else -1
+		# On the stand a pivot cannot lift the last supporting boot.
+		if (load_step or not opening) and not (left if side == 1 else right):
+			side = -side
 		swing = side
 		clip = (
 			Clips.RUN if sprint_step else (Clips.CUT if pivot or absf(goal.y) > .54 else Clips.STEP)
@@ -127,12 +135,16 @@ func tick(
 			# Open the stance around the loaded foot and let the trailer
 			# close it on the next beat. Never cross the two soles.
 			finish = Vector2(.121 * signf(turn), .079)
+			if load_step:
+				finish = Vector2(.025 * signf(turn), .025)
 		if moving:
 			var pace := clampf(minf(goal.length(), intent.length() + .45), .71, 1.05)
 			var travel := intent.normalized() * pace * swing
 			# Plan reach with the available drive at the start of weight transfer.
 			if not running:
 				travel *= lerpf(.55, 1., reserve)
+				if load_step and goal.x < 0.:
+					travel.x *= minf(rate, 1.)
 			finish = Vector2(
 				(
 					B.RUN_LENGTH * swing
@@ -160,7 +172,14 @@ func tick(
 			lift = 0.
 			transfer = 0.
 			return
+	if load_step and not pivot and phase < .50 and not finish.is_zero_approx():
+		# Shorten a committed step only while the toe is still rising.
+		var reversing := goal.dot((finish - start) * swing) < 0.
+		if braking_step or reversing:
+			finish = finish.move_toward(start, dt * reserve * .85)
 	var tempo := 1. if not braking_step else 1. + .25 * reserve
+	if load_step and braking_step and finish.is_zero_approx() and absf(start.y) > absf(start.x):
+		tempo += .24 * reserve
 	phase = minf(1., phase + dt * tempo / duration)
 	if relaxed > 0.:
 		offset = start.lerp(finish, smoothstep(.095, .905, phase))
