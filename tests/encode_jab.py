@@ -32,7 +32,7 @@ def label(event):
     return f"{who}  ·  {zone}  ·  шаг {tick}  ·  {impulse:.1f} Н·с"
 
 
-def render(folder, records, pair, frame, slow):
+def render(folder, records, pair, frame, slow, angles=False):
     tick = frame * 4 - 20
     kit, mode, _, _ = records[pair]
     image = Image.new("RGB", (1280, 670), "#0c141f")
@@ -51,7 +51,14 @@ def render(folder, records, pair, frame, slow):
         _, _, enabled, events = records[index]
         assert enabled == bool(col) and records[index][:2] == records[pair][:2]
         color = COLORS[col]
-        text(x + 22, 100, ("ПРЕЖНИЙ КОНТРОЛЛЕР", "ДЖЕБ ИЗ BLENDER  +  JOLT")[col], 19, color)
+        if angles:
+            title, camera = (("СПЕРЕДИ", "front"), ("СВЕРХУ", "top"))[col]
+            text(x + 22, 100, title, 19, "#55e1cf")
+            with Image.open(folder / f"{camera}-{frame:02d}.jpg") as picture:
+                image.paste(picture, (x, 120))
+            text(x + 22, 614, "Новый джеб   /   промах   /   соперник скрыт")
+            continue
+        text(x + 22, 100, ("ПРЕЖНИЙ КОНТРОЛЛЕР", "ДЖЕБ  /  ТРАЕКТОРИЯ КУЛАКА  +  JOLT")[col], 19, color)
         with Image.open(folder / f"{index:02d}-{frame:02d}.jpg") as picture:
             image.paste(picture, (x, 120))
         contacts = [e for e in events if e[0] <= tick]
@@ -81,10 +88,10 @@ def main(folder):
            "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
            str(folder / "jab.mp4")]
     with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
-        for pair in range(0, 24, 2):
+        for pair in [0, -1, *range(2, 24, 2)]:
             for copies in (1, 2):
                 for frame in range(43):
-                    picture = render(folder, records, pair, frame, copies == 2)
+                    picture = render(folder, records, max(pair, 0), frame, copies == 2, pair < 0)
                     if pair == 4 and frame == 13 and copies == 1:
                         picture.save(folder / "jab.png")
                     data = picture.tobytes()

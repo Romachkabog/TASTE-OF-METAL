@@ -78,6 +78,24 @@ func run() -> void:
 			if img.save_jpg(dir.path_join("%02d-%02d.jpg" % [number, tick >> 2]), .96) != OK:
 				quit(1)
 				return
+		if number == 0:
+			# The retreat gives the camera a clear view of the full extension.
+			bots[1].visible = false
+			var center := Vector3(-.12, 1.10, 0)
+			for angle_id in ["front", "top"]:
+				var front: bool = angle_id == "front"
+				cam.position = center + (Vector3.RIGHT if front else Vector3.UP) * 10.
+				cam.look_at(center, Vector3.UP if front else Vector3.FORWARD)
+				for tick in range(2, entry[4].size(), 4):
+					for i in Tape.PARTS.size():
+						parts[i].global_transform = entry[4][tick][i]
+					await RenderingServer.frame_post_draw
+					var image := view.get_texture().get_image()
+					var path := dir.path_join("%s-%02d.jpg" % [angle_id, tick >> 2])
+					if image.save_jpg(path, .96) != OK:
+						quit(1)
+						return
+			bots[1].visible = true
 		number += 1
 	print("Rendered ", number, " trials")
 	quit(0 if number == 24 else 1)

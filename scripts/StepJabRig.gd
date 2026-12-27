@@ -7,6 +7,9 @@ const RETURN := .40
 var clip_enabled := true
 var tree: AnimationTree
 var skeleton: Skeleton3D
+var contact_offset := Vector3.ZERO
+var guard_offset := Vector3.ZERO
+var ik_weight := 0.
 var blend := 0.
 var interrupted := false
 var travel := 0.
@@ -61,6 +64,7 @@ func attack_motion(dt: float) -> float:
 		return reach
 	if before == 0.:
 		sample_clip(0.)
+		guard_offset = to_local(get_node("ForeR/Glove").global_position) - shoulder_origin()
 	if interrupted or connected or yielding or brace_time_left > 0.:
 		return reach
 	var draw := Punch.draw(technique, true)
@@ -84,7 +88,9 @@ func attack_motion(dt: float) -> float:
 func travel_request() -> Vector2:
 	var request := super()
 	if blend > 0. and request.x >= 0.:
-		request.x = lerpf(request.x, travel, blend)
+		# A fast arm can finish before the legs are ready to brake.
+		var pace := minf(1., step_rate / shoulder_rates["R"])
+		request.x = lerpf(request.x, travel, blend) * pace
 	return request
 
 
@@ -95,25 +101,66 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 		if part == &"Torso":
 			weight = .39
 		elif part == &"ArmR":
-			# Retain the live reach solution as the glove nears the committed point.
-			weight = lerpf(.54, .12, extension)
+			weight = 0.
 		elif part == &"ArmL":
 			weight = .34
 		elif part in [&"ThighL", &"ThighR", &"FootL", &"FootR"]:
 			weight = .12 if feet.swing != 0 else 0.
 		target = target.slerp(rotation_goal(part), blend * weight)
+	if ik_weight > 0. and joint == shoulders.get("R"):
+		# Express both orientations in the moving motor frame before computing error.
+		var frame: Basis = joint.get_meta("arm_bind") * relative.inverse()
+		var axes := Basis.IDENTITY.slerp(frame, ik_weight)
+		target = axes * target
+		relative = axes * relative
 	super(joint, relative, target, gain)
+
+
+func shoulder_origin() -> Vector3:
+	return torso.position + torso.basis * Vector3(0, .18 * kit.core_scale().y, kit.shoulder_span())
 
 
 func aim(reach: float) -> void:
 	super(reach)
-	if blend <= 0. or not attacking or not upright():
+	ik_weight = 0.
+	if not clip_enabled or not attacking or not upright() or interrupted or yielding or not kit:
 		return
-	for side in ["L", "R"]:
-		var fore: String = "Fore" + side
-		var goal := clampf(rotation_goal(fore).get_euler().z, .025, 2.52)
-		var weight := .34 if side == "L" else lerpf(.48, .12, extension)
-		targets[fore] = lerpf(targets[fore], targets["Arm" + side] + goal, blend * weight)
+	if hand != "R" or hand != lead_hand or technique != Punch.STEP_JAB or not high_target or feint:
+		return
+	if blend > 0.:
+		var rear := clampf(rotation_goal("ForeL").get_euler().z, .025, 2.52)
+		targets["ForeL"] = lerpf(targets["ForeL"], targets["ArmL"] + rear, blend * .34)
+	var pull := strike_time - release_time if release_time >= 0. else 0.
+	ik_weight = smoothstep(0., .05, strike_time) * (1. - smoothstep(.20, .33, pull))
+	if not working("ArmR"):
+		return
+	# Two rigid links in a vertical plane. The live shoulder moves with the step.
+	var a := B.UPPER_ARM
+	var b := B.LOWER_ARM
+	var direction := (punch_point - shoulder_origin()).normalized()
+	var lag := maxf(0., 1. - shoulder_rates["R"])
+	direction = direction.rotated(Vector3.BACK, B.VISOR_BIAS + .48 * lag)
+	var progress := smoothstep(.105, .27, sample_time) * (1. - smoothstep(.32, .59, sample_time))
+	var offset := guard_offset.lerp(direction * (a + b - .004), progress)
+	if connected:
+		offset = contact_offset.lerp(guard_offset, smoothstep(.02, .24, pull))
+	var goal := pelvis.basis.inverse() * offset
+	var yaw := clampf(atan2(-goal.z, goal.x), -.98, .98)
+	var cosine := (goal.length_squared() - a * a - b * b) / (2. * a * b)
+	var bend := clampf(acos(clampf(cosine, -1., 1.)), .025, 2.52)
+	var elevation := atan2(goal.y, Vector2(goal.x, goal.z).length())
+	var pitch := elevation + PI / 2. - atan2(b * sin(bend), a + b * cos(bend))
+	var old_bend: float = targets["ForeR"] - targets["ArmR"]
+	targets["ArmR"] = lerpf(targets["ArmR"], pitch, ik_weight)
+	targets["ForeR"] = targets["ArmR"] + lerpf(old_bend, bend, ik_weight)
+	line["R"] = lerpf(line["R"], yaw, ik_weight)
+	arm_roll *= 1. - ik_weight
+
+
+func contact_response(blocked: bool, part: RigidBody3D) -> void:
+	if ik_weight > 0.:
+		contact_offset = to_local(get_node("ForeR/Glove").global_position) - shoulder_origin()
+	super(blocked, part)
 
 
 func receive_contact(hit) -> void:

@@ -59,6 +59,9 @@ func run() -> void:
 			var original := await trial(profile, mode, false)
 			check(is_equal_approx(cost, original), "Unexpected clip energy cost")
 	# The separate probe creates physics bodies. Keep it out of the comparison world until capture ends.
+	file = null
+	# Keep the original flank angle as a glove interception regression.
+	await trial(4, "intercept", true)
 	check_clip()
 	quit(int(failed))
 
@@ -76,8 +79,10 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 	a.interrupted = false
 	var gap := .88 if mode == "block" and profile == 2 else 1.08
 	var flank := 0.
-	if mode == "counter":
+	if mode in ["counter", "intercept"]:
 		gap = .4 if profile == 2 else .29
+		if profile == 4 and mode == "counter":
+			gap = .08
 		flank = .95 if profile == 2 else 1.05
 	a.position.x = -gap / 2
 	b.position = Vector3(gap / 2, 0, flank)
@@ -91,6 +96,7 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 	var start_charge := a.stamina
 	var glove: CollisionShape3D = a.get_node("ForeR/Glove")
 	var head: RigidBody3D = a.get_node("Head")
+	var path := PackedVector3Array()
 	var guard_distance := head.global_position.distance_to(glove.global_position)
 	var deepest := 0.
 	var shoulder := false
@@ -100,9 +106,11 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 		a.stride = .85 if t >= 0 and t < 34 else 0.
 		b.stride = -.99 if mode == "miss" and t < 48 else 0.
 		b.guarding = mode == "block"
-		if mode == "counter" and t == -6:
+		if mode in ["counter", "intercept"] and t == -6:
 			b.begin_attack(true, false, "R", a.get_node("ArmR"))
 		await physics_frame
+		if t >= 0:
+			path.append(glove.global_position)
 		peak = maxf(peak, a.blend)
 		deepest = maxf(deepest, start_charge - a.stamina)
 		var contacts := []
@@ -142,12 +150,35 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 	match mode:
 		"miss":
 			check(events.is_empty(), label + " retreat")
+			# Scan the entire miss, including the braking and retraction phases.
+			var lateral := 0.
+			var vertical := 0.
+			for i in range(10, path.size()):
+				var delta := path[i] - path[i - 10]
+				lateral = maxf(lateral, absf(delta.z))
+				vertical = maxf(vertical, absf(delta.y))
+			print(label, " max |dz|, |dy| over 10 ticks ", Vector2(lateral, vertical))
+			check(lateral < .35 and vertical < .32, label + " uncontrolled swing")
+			if profile == 2:
+				print("Miss 30–40 ", path[40] - path[30])
+				check(absf(path[40].z - path[30].z) < .12, "Drift on extension")
 		"block":
 			check(events.size() == 1 and events[0][3] and str(events[0][2]).begins_with("Fore"), label)
 			if profile == 2:
 				check(events.size() == 1 and events[0][5] == "body", "Expected forearm contact")
 		"head":
+			if profile == 2 and events.size() == 1:
+				var tick: int = events[0][0]
+				var distance := 0.
+				for i in range(1, tick + 1):
+					distance += path[i - 1].distance_to(path[i])
+				var direct := path[0].distance_to(path[tick])
+				print("Head path ", Vector2(distance, direct))
+				check(distance < direct * 1.2, "Excess travel before impact")
 			check(events.size() == 1 and events[0][2] == &"Head" and not events[0][3], label)
+		"intercept":
+			check(events.size() == 1 and not events[0][1] and events[0][5] == "Glove"
+					and not a.interrupted, label)
 		"counter":
 			check(shoulder and a.interrupted and events.size() == 1, label)
 	return deepest
