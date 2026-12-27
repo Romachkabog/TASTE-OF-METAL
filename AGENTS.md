@@ -40,3 +40,10 @@ godot --headless --fixed-fps 120 --script tests/MenuCheck.gd
 ```
 
 Выбирай тесты по затронутым системам. Проверяй вывод на ошибки скриптов. Для оценки плавности нужен графический запуск без фиксированного FPS. Не выдавай результаты безголовых тестов за проверку внешнего вида или звука.
+
+## Agent Skills Routing
+
+- Читай `.agents/skills/<имя>/SKILL.md`. Для Godot 4.8 сначала открой `router`, затем следуй выбранным установленным модулям, включая `godot-gdscript`, `godot-physics` (Jolt), `godot-animation` (AnimationTree), `game-feel` и `godot-gdscript-headless-testing` по задаче.
+- Для моделей, рига, анимаций Blender и экспорта GLB обязательно прочти `blender-core`, `blender-animation`, `blender-character-rigging`, `blender-export-pipelines` и `blender-asset-qa`. Сверяй API с установленной версией Blender.
+- Для каждого нового или изменённого `.blend` / `.glb` запускай через `.agents/skills/blender-core/scripts/run_in_blender.py` оба инструмента с `--require-pass` — `--tool qa_check` для геометрии и `--tool check_export` для повторного импорта. При необходимости используй временный экспорт или импорт. Для рига проверь `rig_check`, для анимации сравни исходник и экспорт на ключевых кадрах через `--source-objects` и `--frames`.
+- Отрендери и осмотри PNG ключевых поз и переходов до и после экспорта через `xvfb-run -a blender -b` (если недоступен, используй фоновый Cycles). Проверь пересечения, суставы и синхронность. Укажи все пропущенные проверки.
