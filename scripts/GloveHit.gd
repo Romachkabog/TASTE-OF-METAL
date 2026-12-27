@@ -9,6 +9,7 @@ var impulse := 0.0
 var contact_impulse := 0.0
 var contact_direction := Vector3.ZERO
 var drive := Vector3.ZERO
+var receiver_shape := -1
 var receiver: RigidBody3D
 var source: RigidBody3D
 var head_attack := false
@@ -98,6 +99,7 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 	var index: int = contacts[zone]
 	impact = state.get_contact_local_position(index)
 	receiver = state.get_contact_collider_object(index)
+	receiver_shape = state.get_contact_collider_shape(index)
 	source = striker
 	contact_impulse = impulse
 	contact_direction = -state.get_contact_local_normal(index)
