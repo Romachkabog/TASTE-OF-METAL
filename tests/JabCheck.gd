@@ -1,0 +1,134 @@
+extends SceneTree
+
+const Rig = preload("res://scripts/SupportRig.gd")
+const Hit = preload("res://scripts/GloveHit.gd")
+var ring
+var failed := false
+
+
+func _initialize() -> void:
+	call_deferred("run")
+
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failed = true
+		push_error(label)
+
+
+func trial(profile: int, mode: String, enabled: bool) -> float:
+	var kit := Rig.Kit.new()
+	kit.models[kit.CORE] = profile
+	kit.models[kit.ARM_R] = 4 - profile
+	kit.models[kit.FIST_R] = 4 - profile
+	ring.loadouts[0].kit = kit
+	ring.prepare()
+	var a: Rig = ring.rig
+	var b = ring.rival
+	a.clip_enabled = enabled
+	a.support_enabled = enabled
+	a.interrupted = false
+	var gap := .88 if mode == "block" and profile == 2 else 1.08
+	var flank := 0.
+	if mode in ["counter", "intercept"]:
+		gap = .4 if profile == 2 else .29
+		if profile == 4 and mode == "counter":
+			gap = .08
+		flank = .95 if profile == 2 else 1.05
+	a.position.x = -gap / 2
+	b.position = Vector3(gap / 2, 0, flank)
+	b.rotation.y = PI - atan2(flank, gap)
+	for tick in (130 if mode == "miss" else 70):
+		b.stride = -.99 if mode == "miss" and tick > 30 else 0.
+		await physics_frame
+	var events := []
+	var start_charge := a.stamina
+	var glove: CollisionShape3D = a.get_node("ForeR/Glove")
+	var head: RigidBody3D = a.get_node("Head")
+	var path := PackedVector3Array()
+	var guard_distance := head.global_position.distance_to(glove.global_position)
+	var deepest := 0.
+	var peak := 0.
+	for t in range(-22, 152):
+		if t == 0:
+			a.begin_attack(true, false, "R", b.get_node("Head"), a.Punch.STEP_JAB)
+		a.stride = .85 if t >= 0 and t < 34 else 0.
+		b.stride = -.99 if mode == "miss" and t < 48 else 0.
+		b.guarding = mode == "block"
+		if mode in ["counter", "intercept"] and t == -6:
+			b.begin_attack(true, false, "R", a.get_node("ArmR"))
+		await physics_frame
+		if t >= 0:
+			path.append(glove.global_position)
+		peak = maxf(peak, a.ik_weight)
+		deepest = maxf(deepest, start_charge - a.stamina)
+		var contacts := []
+		for who in [a, b]:
+			var other = b if who == a else a
+			var hit := Hit.new()
+			if who.can_hit() and hit.sample(who, other):
+				var body := hit.receiver
+				var shape := body.shape_owner_get_owner(body.shape_find_owner(hit.receiver_shape))
+				var surface := "body" if str(shape.name).begins_with("@") else str(shape.name)
+				events.append([t, who == a, body.name, hit.blocked, snappedf(hit.contact_impulse, .01), surface])
+				contacts.append([hit, who, other])
+		for contact in contacts:
+			var hit: Hit = contact[0]
+			hit.resolve(contact[1], contact[2])
+			contact[2].dynamics.absorb(contact[2], hit)
+			if contact[2] == a:
+				a.receive_contact(hit)
+	var label := "%d %s %s" % [profile, mode, "IK" if enabled else "old"]
+	print(label, " ", events, " cost ", deepest, " interrupted ", a.interrupted)
+	check(a.upright() and not a.attacking and a.ik_weight == 0., label + " recovery")
+	check(peak > .7 if enabled else peak == 0., label + " influence")
+	if not enabled:
+		return deepest
+	var returned := head.global_position.distance_to(glove.global_position)
+	check(absf(returned - guard_distance) < .08, label + " glove return")
+	match mode:
+		"miss":
+			check(events.is_empty(), label + " retreat")
+			var lateral := 0.
+			var vertical := 0.
+			for i in range(10, path.size()):
+				var delta := path[i] - path[i - 10]
+				lateral = maxf(lateral, absf(delta.z))
+				vertical = maxf(vertical, absf(delta.y))
+			print(label, " max |dz|, |dy| over 10 ticks ", Vector2(lateral, vertical))
+			check(lateral < .35 and vertical < .32, label + " uncontrolled swing")
+			if profile == 2:
+				check(absf(path[40].z - path[30].z) < .12, "Drift on extension")
+		"block":
+			check(events.size() == 1 and events[0][3] and str(events[0][2]).begins_with("Fore"), label)
+			if profile == 2:
+				check(events.size() == 1 and events[0][5] == "body", "Expected forearm contact")
+		"head":
+			check(events.size() == 1 and events[0][2] == &"Head" and not events[0][3], label)
+			if profile == 2 and events.size() == 1:
+				var tick: int = events[0][0]
+				var distance := 0.
+				for i in range(1, tick + 1):
+					distance += path[i - 1].distance_to(path[i])
+				check(distance < path[0].distance_to(path[tick]) * 1.2, "Excess travel before impact")
+		"intercept":
+			check(events.size() == 1 and not events[0][1] and events[0][5] == "Glove" and not a.interrupted, label)
+		"counter":
+			check(a.interrupted and events.size() == 1, label)
+	return deepest
+
+
+func run() -> void:
+	check(Engine.physics_ticks_per_second == 120, "Requires 120 Hz")
+	print("Blender clip available: ", ResourceLoader.exists(Rig.CLIP_PATH))
+	ring = load("res://scenes/Sparring.tscn").instantiate()
+	ring.get_node("RobotRig").set_script(Rig)
+	ring.save_path = "user://jab_%d.json" % Time.get_ticks_usec()
+	root.add_child(ring)
+	for profile in [2, 0, 4]:
+		for mode in ["miss", "block", "head", "counter"]:
+			var cost := await trial(profile, mode, true)
+			var original := await trial(profile, mode, false)
+			check(is_equal_approx(cost, original), "Unexpected energy cost")
+	await trial(4, "intercept", true)
+	quit(int(failed))
