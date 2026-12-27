@@ -1,0 +1,77 @@
+"""Run the recovery stand from a clean checkout. Python 3.9+, Godot 4.8 stable."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--godot", default=os.environ.get("GODOT", "godot"))
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--capture", action="store_true", help="Render the comparison using a display")
+    parser.add_argument("--full", action="store_true", help="Include the longer MotionCheck")
+    args = parser.parse_args()
+    godot = shutil.which(args.godot)
+    if not godot:
+        parser.error("Pass --godot with the path to the Godot 4.8 executable")
+    godot = str(Path(godot).resolve())
+    version = subprocess.check_output([godot, "--version"], text=True).strip()
+    if not version.startswith("4.8.stable"):
+        parser.error("Expected Godot 4.8 stable, got " + version)
+    print(version, flush=True)
+    if args.output:
+        out = args.output.resolve()
+        out.mkdir(parents=True, exist_ok=True)
+        if any(out.iterdir()):
+            parser.error("Output must be empty to avoid reusing stale recordings")
+    else:
+        out = Path(tempfile.mkdtemp(prefix="taste-support-"))
+    print("Results:", out, flush=True)
+    failed = []
+
+    def run(label, *command):
+        print("\n==", label, "==", flush=True)
+        log = out / (label + ".log")
+        with log.open("wb") as stream:
+            try:
+                result = subprocess.run([godot, *command], cwd=ROOT, stdout=stream,
+                                        stderr=subprocess.STDOUT, timeout=300)
+                code = result.returncode
+            except subprocess.TimeoutExpired:
+                code = 124
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+        errors = [line for line in lines if "ERROR:" in line]
+        if label != "import" or errors or code:
+            print("\n".join(lines[-70:]), flush=True)
+        if code or errors:
+            print("FAILED", label, code, errors[:5], flush=True)
+            failed.append(label)
+            return False
+        return True
+
+    if not run("import", "--headless", "--import"):
+        return 1
+    headless = ("--headless", "--fixed-fps", "120", "--script")
+    paths = [str(out / name) for name in ("old.bin", "new.bin")]
+    run("baseline", *headless, "tests/SupportCheck.gd", "--", paths[0], "--baseline")
+    run("support", *headless, "tests/SupportCheck.gd", "--", paths[1])
+    if run("recordings", *headless, "tests/SupportViews.gd", "--", *paths) and args.capture:
+        run("capture", "--audio-driver", "Dummy", "--resolution", "1280x690",
+            "--fixed-fps", "30", "--script", "tests/SupportViews.gd", "--", *paths, str(out))
+    for name in ["JabCheck", "ImpactCheck", "RopeExitCheck"]:
+        run(name, *headless, "tests/" + name + ".gd")
+    run("rope-support", *headless, "tests/RopeExitCheck.gd", "--", "--support")
+    if args.full:
+        run("MotionCheck", *headless, "tests/MotionCheck.gd")
+    print("Failed:", failed)
+    return int(bool(failed))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

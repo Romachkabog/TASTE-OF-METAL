@@ -145,11 +145,11 @@ func show_pose(tick: int) -> void:
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var paths := ["user://old.bin", "user://new.bin"]
-	if args.size() != 0 and args.size() != 2:
+	if args.size() not in [0, 2, 3]:
 		push_error("Pass both recording paths or neither")
 		quit(2)
 		return
-	if args.size() == 2:
+	if args.size() >= 2:
 		paths = [args[0], args[1]]
 	for side in 2:
 		var track := recording(paths[side], side == 0)
@@ -164,6 +164,10 @@ func run() -> void:
 			quit(2)
 			return
 	if DisplayServer.get_name() == "headless":
+		if args.size() == 3:
+			push_error("Capture requires a graphical display")
+			quit(2)
+			return
 		print("Validated 192 paired poses")
 		quit()
 		return
@@ -179,6 +183,19 @@ func run() -> void:
 	for side in 2:
 		panel(side)
 	set_view()
+	if args.size() == 3:
+		# Render only recorded transforms. The cameras share the same fixed framing.
+		for tick in 192:
+			show_pose(tick)
+			await RenderingServer.frame_post_draw
+			var picture := root.get_texture().get_image()
+			var filename := args[2].path_join("step-%03d.jpg" % tick)
+			if picture.save_jpg(filename, .96) != OK:
+				push_error("Cannot save " + filename)
+				quit(1)
+				return
+		quit()
+		return
 	show_pose(0)
 	var previous := Time.get_ticks_usec()
 	var pressed := {}

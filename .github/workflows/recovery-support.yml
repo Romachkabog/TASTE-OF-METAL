@@ -1,0 +1,44 @@
+name: Godot 4.8 support stand
+on:
+  push:
+    branches: [recovery/9.23.27-support]
+    paths:
+      - 'scripts/**'
+      - 'tests/**'
+      - 'project.godot'
+      - '.github/workflows/recovery-support.yml'
+permissions:
+  contents: read
+concurrency:
+  group: recovery-support
+  cancel-in-progress: true
+jobs:
+  stand:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install official Godot 4.8 stable
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          release=https://github.com/godotengine/godot-builds/releases/download/4.8-stable
+          archive=Godot_v4.8-stable_linux.x86_64.zip
+          curl -fsSL --retry 2 "$release/$archive" -o "$archive"
+          curl -fsSL --retry 2 "$release/SHA512-SUMS.txt" -o sums
+          grep -F "$archive" sums | sha512sum -c -
+          unzip -q "$archive"
+          echo "GODOT=$RUNNER_TEMP/${archive%.zip}" >> "$GITHUB_ENV"
+      - name: Compare controllers at 120 Hz
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a python3 tests/run_support.py --capture --output "$RUNNER_TEMP/results"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: support-report
+          path: ${{ runner.temp }}/results
+          retention-days: 7
+          if-no-files-found: warn
