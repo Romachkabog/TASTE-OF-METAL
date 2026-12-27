@@ -1654,6 +1654,11 @@ func box_arm(side: String, reach: float) -> void:
 		# Fold the elbow under the wide chest until the rising glove clears the ribs.
 		if technique == Punch.UPPERCUT and high_target and kit.core_scale().y > 1.2 and release_time < 0.:
 			pose.y += .15 * sin(PI * reach)
+		if technique == Punch.OVERHAND and high_target and release_time < 0.:
+			# Compact gloves clear the guard sooner. Start descending earlier
+			# without shifting the committed target or extending the hit window.
+			var clearance := clampf((.167 - fist) / .036, 0., 1.)
+			pose.x -= .12 * clearance * sin(PI * reach)
 		if release_time >= 0. and technique in Punch.CHAMBERED:
 			# A block can occur halfway along the arc. Blend from the actual
 			# last command instead of jumping to the fully extended return path.

@@ -127,7 +127,12 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 		target = target.slerp(rotation_goal(part), blend * weight)
 	if joint == waist and stride_weight > 0. and blend == 0.:
 		var drive := smoothstep(.12, .29, sample_time)
-		var chest := Basis.from_euler(Vector3(.10 * drive, lerpf(-.14, .48, drive), -.08 - .09 * drive))
+		# A loaded lead arm needs the trunk to initiate the lift.
+		var load_ratio := maxf(0., 1. - shoulder_rates["R"])
+		var lift := smoothstep(.015, .105, sample_time) * (1. - drive)
+		var roll := .10 * drive - .55 * load_ratio * lift
+		var twist := lerpf(-.14, .48, drive) + .55 * load_ratio * lift
+		var chest := Basis.from_euler(Vector3(roll, twist, -.08 - .09 * drive))
 		target = target.slerp(chest, stride_weight * .39)
 	if ik_weight > 0. and joint == shoulders.get("R"):
 		var frame: Basis = joint.get_meta("arm_bind") * relative.inverse()

@@ -64,7 +64,7 @@ def main():
     if run("recordings", *headless, "tests/SupportViews.gd", "--", *paths) and args.capture:
         run("capture", "--audio-driver", "Dummy", "--resolution", "1280x690",
             "--fixed-fps", "30", "--script", "tests/SupportViews.gd", "--", *paths, str(out))
-    for name in ["JabCheck", "ImpactCheck", "RopeExitCheck"]:
+    for name in ["JabCheck", "ImpactCheck", "PunchCheck", "RopeExitCheck"]:
         run(name, *headless, "tests/" + name + ".gd")
     run("rope-support", *headless, "tests/RopeExitCheck.gd", "--", "--support")
     if args.full:
