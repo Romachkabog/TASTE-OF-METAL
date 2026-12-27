@@ -2400,7 +2400,8 @@ func _physics_process(dt: float) -> void:
 	if regen_delay > 0:
 		regen_delay -= dt
 	elif not attacking and not guarding:
-		stamina = minf(100, stamina + dt * B.REGEN_RATE)
+		var rate := kit.recovery_percent() if kit else B.REGEN_RATE
+		stamina = minf(100, stamina + dt * rate)
 	measure()
 	if grip_left > 0.:
 		grip_left -= dt

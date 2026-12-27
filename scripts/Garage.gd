@@ -167,7 +167,7 @@ func _ready() -> void:
 	mount = detail_page
 	heading("ДИАГНОСТИКА", Rect2(0, 0, 291, 32), 19)
 	for i in 3:
-		var y := 39 + i * 59
+		var y := 34 + i * 50
 		label(
 			[
 				"Нагрев ЦПУ за нокдаун",
@@ -178,15 +178,15 @@ func _ready() -> void:
 			14,
 			ASH
 		)
-		rates.append(label("", Rect2(0, y + 25, 293, 32), 18, PAPER))
-	label("Значения при полной прочности", Rect2(0, 272, 293, 34), 14, ASH)
+		rates.append(label("", Rect2(0, y + 22, 293, 27), 17, PAPER))
+	label("Риск отказа при полной прочности", Rect2(0, 182, 293, 22), 13, ASH)
 	mount = fitting
-	for i in 5:
-		var y := (388 + i * 27) if i < 3 else (221 + (i - 3) * 26)
+	for i in 6:
+		var y := (388 + i * 27) if i < 3 else (209 + (i - 3) * 26)
 		if i >= 3:
 			mount = detail_page
 		label(
-			["Масса", "Прочность", "Нагрузка ЦПУ", "Темп шага", "Удар Л / П"][i],
+			["Масса", "Прочность", "Нагрузка ЦПУ", "Темп шага", "Удар Л / П", "Аккумулятор"][i],
 			Rect2(784 if i < 3 else 0, y, 134, 25),
 			15,
 			ASH
@@ -635,6 +635,7 @@ func refresh() -> void:
 	metrics[2].add_theme_color_override("font_color", RED if cost > kit.clock() else MINT)
 	metrics[3].text = "%d%%" % roundi(kit.pace() * 100)
 	metrics[4].text = "%.1f / %.1f%%" % [rack.hand_cost(0), rack.hand_cost(1)]
+	metrics[5].text = "%d ед.  ·  +%d%%/с" % [kit.battery_capacity(), kit.recovery_percent()]
 	summary.text = "%.1f кг   /   %d HP   /   %d МГц" % [kit.total(), kit.total(true), kit.clock()]
 	paint_button.visible = part == Kit.HEAD and kit.uses_riveter(Kit.HEAD)
 	paint_button.text = "Маска 001   /   " + Kit.FINISHES[kit.finish]

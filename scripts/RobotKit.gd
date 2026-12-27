@@ -253,8 +253,28 @@ func chest() -> Vector3:
 	return Vector3((.302 + kg(CORE) * .0016) * size.x, .54 * size.y, 2. * shoulder_span() - .133 * size.z)
 
 
+# Keep saved chip thresholds and the HUD in percent of the installed pack.
+const BATTERY := [70., 100., 160.]
+const RECOVERY := [21., 26., 32.]
+const CORE_ENERGY := [0., 5.95, 12.]
+
+
+func battery_capacity() -> float:
+	return BATTERY[weight_class(CORE)]
+
+
+func recovery_percent() -> float:
+	return 100. * RECOVERY[weight_class(CORE)] / battery_capacity()
+
+
+func strike_energy(right: int) -> float:
+	# Distal mass costs more to accelerate. The torso also turns with a punch.
+	var load := kg(ARM_L + right) + 2. * kg(FIST_L + right)
+	return CORE_ENERGY[weight_class(CORE)] + 8.4 + (load - 9.) * 1.15
+
+
 func strike_cost(right: int) -> float:
-	return 15.0 + kg(ARM_L + right) * 0.45 + kg(FIST_L + right) * 0.95
+	return 100. * strike_energy(right) / battery_capacity()
 
 
 func duration(right: int, lead := 1) -> float:
