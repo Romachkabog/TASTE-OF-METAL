@@ -167,7 +167,7 @@ func _ready() -> void:
 	mount = detail_page
 	heading("ДИАГНОСТИКА", Rect2(0, 0, 291, 32), 19)
 	for i in 3:
-		var y := 34 + i * 50
+		var y := 32 + i * 45
 		label(
 			[
 				"Нагрев ЦПУ за нокдаун",
@@ -179,14 +179,14 @@ func _ready() -> void:
 			ASH
 		)
 		rates.append(label("", Rect2(0, y + 22, 293, 27), 17, PAPER))
-	label("Риск отказа при полной прочности", Rect2(0, 182, 293, 22), 13, ASH)
+	label("Риск отказа при полной прочности", Rect2(0, 168, 293, 22), 13, ASH)
 	mount = fitting
-	for i in 6:
-		var y := (388 + i * 27) if i < 3 else (209 + (i - 3) * 26)
+	for i in 7:
+		var y := (388 + i * 27) if i < 3 else (191 + (i - 3) * 24)
 		if i >= 3:
 			mount = detail_page
 		label(
-			["Масса", "Прочность", "Нагрузка ЦПУ", "Темп шага", "Удар Л / П", "Аккумулятор"][i],
+			["Масса", "Прочность", "Нагрузка ЦПУ", "Темп шага", "Удар Л / П", "Аккумулятор", "Плечи Л / П"][i],
 			Rect2(784 if i < 3 else 0, y, 134, 25),
 			15,
 			ASH
@@ -610,7 +610,7 @@ func refresh() -> void:
 		"%s кг" % str(kit.kg(Kit.HEAD)),
 		"Рама и таз",
 		"Привод %d%%" % roundi(100 * kit.speed(part)),
-		"Разгон %.2f с" % kit.duration(right, int(not pair[selected].make_chip().stance.left)),
+		"Разгон %.2f с" % (kit.duration(right, int(not pair[selected].make_chip().stance.left)) / kit.shoulder_rate(right)),
 		"Привод %d%%" % roundi(100 * kit.speed(part)),
 		"Опора %d%%" % roundi(100 * pow(kit.boot(right), 2))
 	][Kit.TYPE[part]]
@@ -636,6 +636,10 @@ func refresh() -> void:
 	metrics[3].text = "%d%%" % roundi(kit.pace() * 100)
 	metrics[4].text = "%.1f / %.1f%%" % [rack.hand_cost(0), rack.hand_cost(1)]
 	metrics[5].text = "%d ед.  ·  +%d%%/с" % [kit.battery_capacity(), kit.recovery_percent()]
+	metrics[6].text = "%d%% / %d%%" % [roundi(100 * kit.shoulder_load(0)), roundi(100 * kit.shoulder_load(1))]
+	metrics[6].tooltip_text = "Нагрузка относительно штатной руки корпуса. Выше 100%% — замедление. Момент плеча %d Н·м." % kit.shoulder_torque()
+	metrics[6].mouse_filter = Control.MOUSE_FILTER_STOP
+	metrics[6].add_theme_color_override("font_color", ORANGE if maxf(kit.shoulder_load(0), kit.shoulder_load(1)) > 1. else MINT)
 	summary.text = "%.1f кг   /   %d HP   /   %d МГц" % [kit.total(), kit.total(true), kit.clock()]
 	paint_button.visible = part == Kit.HEAD and kit.uses_riveter(Kit.HEAD)
 	paint_button.text = "Маска 001   /   " + Kit.FINISHES[kit.finish]

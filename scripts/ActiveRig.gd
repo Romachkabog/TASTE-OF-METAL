@@ -49,6 +49,7 @@ var pose_weight := 0.
 var guarding := false
 var high_guard := true
 var shoulders := {}
+var shoulder_rates := {"L": 1., "R": 1.}
 var windup := 0.0
 var link_intent := false
 var strike_time := 0.0
@@ -416,6 +417,7 @@ func drive_waist(reach: float) -> void:
 					else B.DRIVE_GAIN
 				)
 				* drive_rate(arm.name)
+				* (shoulder_rates[side] if upright() else 1.)
 			)
 		)
 
@@ -552,6 +554,10 @@ func build_arm(side: String, sign_z: float) -> void:
 			shoulder,
 			Vector3(.94 if kit else .35, 1.48 if kit else 1.3, 2.56 if dueling else 1.45)
 		)
+		shoulder_rates[side] = kit.shoulder_rate(r) if kit else 1.
+		if kit:
+			for axis in ["x", "y", "z"]:
+				joint.set("angular_drive_%s/torque_limit" % axis, kit.shoulder_torque())
 		shoulders[side] = joint
 		joint.set_meta("arm_bind", arm.basis)
 	else:
@@ -863,9 +869,10 @@ func yield_arms(value: bool) -> void:
 	if value == yielding:
 		return
 	yielding = value
+	var torque := kit.shoulder_torque() if kit else B.WAIST_TORQUE
 	for joint in shoulders.values():
 		for axis in ["x", "y", "z"]:
-			joint.set("angular_drive_%s/torque_limit" % axis, 54.0 if value else B.WAIST_TORQUE)
+			joint.set("angular_drive_%s/torque_limit" % axis, 54.0 if value else torque)
 
 
 func working(zone: StringName) -> bool:
@@ -2230,8 +2237,13 @@ func attack_motion(dt: float) -> float:
 	if not attacking:
 		return 0.0
 	var charge := Punch.charge(technique)
+	# Keep leap timing and the live contact window independent of arm load.
+	var tempo := 1.
+	if kit and technique in [Punch.STRAIGHT, Punch.STEP_JAB, Punch.HOOK, Punch.UPPERCUT, Punch.OVERHAND]:
+		if release_time < 0. or strike_time - release_time > B.CONTACT_HOLD:
+			tempo = shoulder_rates[hand]
 	strike_time += (
-		dt
+		dt * tempo
 		* drive_rate(
 			(
 				&"Head"

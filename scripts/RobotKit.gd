@@ -277,6 +277,30 @@ func strike_cost(right: int) -> float:
 	return 100. * strike_energy(right) / battery_capacity()
 
 
+# Straight-arm reference for the garage and punch controller. Jolt still
+# integrates the actual articulated bodies, including changes in elbow angle.
+func arm_inertia(arm: float, fist: float) -> float:
+	var a := B.UPPER_ARM
+	var b := B.LOWER_ARM
+	return arm * (.56 * a * a / 3. + .44 * (a * a + a * b + b * b / 3.)) + fist * (a + b) * (a + b)
+
+
+func shoulder_torque() -> float:
+	return [460., B.WAIST_TORQUE, 720.][weight_class(CORE)]
+
+
+func shoulder_load(right: int) -> float:
+	var stock := models[CORE] as int
+	var reference := arm_inertia(KG[2][stock], KG[3][stock])
+	return arm_inertia(kg(ARM_L + right), kg(FIST_L + right)) / reference
+
+
+func shoulder_rate(right: int) -> float:
+	var load := shoulder_load(right)
+	# Spare torque helps, but even an unloaded arm has a speed limit.
+	return clampf(1. / sqrt(load), .55, 1.16)
+
+
 func duration(right: int, lead := 1) -> float:
 	var extension: float = (0.157 + kg(FIST_L + right) * 0.009) / speed(ARM_L + right)
 	return extension * (0.84 if right == lead else 1.03)
