@@ -210,6 +210,9 @@ func tick(
 	# Finish the trailing leg's arc sooner, still waiting for sole contact.
 	if brake > 0. and sprint_step and swing * split < 0.:
 		tempo += .85 * brake * reserve
+	if brake > 0. and sprint_step:
+		# Reduce time spent on one leg after an early stop request.
+		tempo += .55 * brake * reserve * (1. - smoothstep(.3, .7, phase))
 	if load_step and braking_step:
 		# On slow drives, start braking during the backward stride itself.
 		# Keep the landing check before handing support to the other foot.
@@ -234,6 +237,9 @@ func tick(
 	var key := Clips.pose(run_motion.STRIDE if drive else clip, phase)
 	offset = start.lerp(finish, key.x)
 	lift = maxf(0., key.y)
+	if brake > 0. and sprint_step and swing * split > 0.:
+		# Flatten the last forward arc so the boot can take load earlier.
+		lift *= 1. - .45 * brake
 	compression = key.z
 	transfer = swing * lift * (.12 if sprint_step else .21)
 	yaw = (

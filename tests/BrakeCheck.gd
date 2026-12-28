@@ -12,7 +12,8 @@ func run() -> void:
 		# Heavy legs need a longer approach to complete a full arm cycle.
 		var stops := [100, 108, 116, 124, 132] if profile == 4 else [100, 84, 92, 108, 116]
 		for ticks in stops:
-			var drift := await run_trial(profile, 0, null, ticks)
+			var cutoff := roundi(ticks / ring.rig.run_tempo())
+			var drift := await run_trial(profile, 0, null, cutoff)
 			if ring.rig.brake_enabled:
-				check(drift < .68, "Long stop kit %d tick %d" % [profile, ticks])
+				check(drift < .68, "Long stop kit %d tick %d" % [profile, cutoff])
 	quit(int(failed))

@@ -294,6 +294,10 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 	if running and joint != waist and joint != neck:
 		# Limit arm and leg reversals at heel strike, leaving gaze and waist free.
 		command = command.limit_length(14.)
+	# The motor axes follow the arm. Convert torso-space feedback once.
+	if steady_arms() and joint.has_meta("arm_bind"):
+		command = joint.get_meta("arm_bind") * relative.inverse() * command
+		command = command.limit_length(lerpf(10.6, 9.5, smoothstep(0., .3, motion_weight())) if running else 11.)
 	if gesture.weight > 0. and joint.has_meta("arm_bind"):
 		# Jolt expects angular velocity in the rotating upper arm joint frame.
 		# Above the head, torso-space feedback would reverse the yaw correction.
@@ -1472,6 +1476,14 @@ func power_stroke() -> bool:
 	)
 
 
+func steady_arms() -> bool:
+	return false
+
+
+func run_tempo() -> float:
+	return 1.
+
+
 func toe_off_speed() -> float:
 	return B.TOE_OFF / maxf(.76, step_rate)
 
@@ -1535,7 +1547,7 @@ func stabilize() -> void:
 			# Limit boot thrust to the planned running speed and supported stance.
 			var forward := pelvis.global_basis.x.slide(Vector3.UP).normalized()
 			var speed := pelvis.linear_velocity.dot(forward)
-			var pace := 1.12 if short_entry else B.RUN_PACE
+			var pace := 1.12 if short_entry else B.RUN_PACE * run_tempo()
 			var traction := clampf((pace * step_rate - speed) * 7., 0., run_acceleration())
 			var support_factor := 1. - smoothstep(.16, .33, tilt.length())
 			pelvis.apply_central_force(forward * total_mass * traction * support_factor)
@@ -2543,7 +2555,7 @@ func travel_request() -> Vector2:
 
 func walking_rate() -> float:
 	if running or attacking or relaxed > 0. or not live:
-		return step_rate * (B.RUN_SPEED if running and not short_entry else 1.)
+		return step_rate * (B.RUN_SPEED * run_tempo() if running and not short_entry else 1.)
 	match boxing.gait:
 		Stance.PRESS:
 			return step_rate * (1.07 if stride > 0. else .89)
@@ -2742,6 +2754,8 @@ func _physics_process(dt: float) -> void:
 				limit = 9.0 * drive_scale()
 		motor.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, limit * efficiency)
 		var rate := -gain * efficiency * wrapf(error, -PI, PI)
+		if steady_arms() and b.name in [&"ForeL", &"ForeR"]:
+			rate = clampf(rate, -8., 8.)
 		if kit and phase == Phase.RISING:
 			rate = clampf(rate, -4.8, 4.8) * smoothstep(0., .32, phase_time)
 		motor.set_param(HingeJoint3D.PARAM_MOTOR_TARGET_VELOCITY, rate)

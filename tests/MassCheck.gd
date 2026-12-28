@@ -16,10 +16,11 @@ func run() -> void:
 	root.add_child(ring)
 	ring.set_physics_process(false)
 	ring.set_process(false)
+	# Preserve the number of commanded strides. SteadyCheck compares equal time.
 	for profile in [2, 0, 4]:
-		await run_trial(profile, 0)
+		await run_trial(profile, 0, null, roundi(100. / ring.rig.run_tempo()))
 	for i in [3, 4]:
-		await run_trial(10 + i, 0, Roster.preset(i).kit)
+		await run_trial(10 + i, 0, Roster.preset(i).kit, roundi(100. / ring.rig.run_tempo()))
 	check_builds(ring.rig)
 	quit(int(failed))
 

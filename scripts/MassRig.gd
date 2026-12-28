@@ -63,3 +63,24 @@ func travel_request() -> Vector2:
 	if stopping:
 		feet.brake = smoothstep(.3, 1.8, speed_xz.x) * sin(PI * feet.sprint)
 	return move
+
+
+func run_tempo() -> float:
+	return .79
+
+
+func steady_arms() -> bool:
+	return live and upright() and not attacking and not yielding and gesture.weight <= 0. \
+			and brace_time_left <= 0. and stagger <= 0. and not motion.active \
+			and (guarding or running) and not evading and not bracing_entry and not short_entry
+
+
+func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: float) -> void:
+	if joint.has_meta("arm_bind") and steady_arms():
+		if guarding:
+			# Remove the live pelvis rotation from the cover, retaining the planned lean.
+			var swing := torso.basis.inverse() * pelvis.basis
+			target = Basis(Vector3.BACK, -targets.Torso) * swing.inverse() * target
+		elif running:
+			gain *= lerpf(.90, .78, smoothstep(0., .3, motion_weight()))
+	super(joint, relative, target, gain)
