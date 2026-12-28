@@ -4,6 +4,9 @@ extends "res://tests/BoutViews.gd"
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var layered := args.has("--posture")
+	if layered:
+		args.remove_at(args.find("--posture"))
 	if args.size() != 1 or DisplayServer.get_name() == "headless":
 		quit(2)
 		return
@@ -55,7 +58,7 @@ func run() -> void:
 			return
 		var mode: String = entry[1]
 		index.store_line(JSON.stringify(entry.slice(0,4)))
-		if number % 8 == 0:
+		if number % (4 if layered else 8) == 0:
 			parts.clear()
 			for i in 2:
 				bots[i].reset(false, {}, Rig.Kit.decode(entry[0]) if i == 0 else Rig.Kit.new())
@@ -78,7 +81,7 @@ func run() -> void:
 			if img.save_jpg(dir.path_join("%02d-%02d.jpg" % [number, tick >> 2]), .96) != OK:
 				quit(1)
 				return
-		if number == 0:
+		if number == 0 and not layered:
 			# The retreat gives the camera a clear view of the full extension.
 			bots[1].visible = false
 			var center := Vector3(-.12, 1.10, 0)
@@ -98,4 +101,4 @@ func run() -> void:
 			bots[1].visible = true
 		number += 1
 	print("Rendered ", number, " trials")
-	quit(0 if number == 24 else 1)
+	quit(0 if number == (12 if layered else 24) else 1)

@@ -7,6 +7,8 @@ const MODES = ["miss", "block", "head", "counter"]
 var ring
 var failed := false
 var file: FileAccess
+var layered := false
+var counter_tick := -6
 
 
 func _initialize() -> void:
@@ -44,6 +46,9 @@ func check_clip() -> void:
 func run() -> void:
 	check(Engine.physics_ticks_per_second == 120, "Requires 120 Hz")
 	var args := OS.get_cmdline_user_args()
+	layered = args.has("--posture")
+	if layered:
+		args.remove_at(args.find("--posture"))
 	var support := args.has("--support")
 	if support:
 		args.remove_at(args.find("--support"))
@@ -56,6 +61,16 @@ func run() -> void:
 	ring.get_node("RobotRig").set_script(preload("res://scripts/SupportRig.gd") if support else Controller)
 	ring.save_path = "user://jab-%d.json" % Time.get_ticks_usec()
 	root.add_child(ring)
+	if layered:
+		for profile in [2, 0, 4]:
+			for mode in MODES:
+				await trial(profile, mode, true)
+		file = null
+		for start in [-16, -2, 2]:
+			counter_tick = start
+			await trial(2, "counter", true)
+		quit(int(failed))
+		return
 	for profile in [2, 0, 4]:
 		for mode in MODES:
 			var cost := await trial(profile, mode, true)
@@ -79,7 +94,7 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 	var a: Controller = ring.rig
 	var b = ring.rival
 	a.clip_enabled = enabled
-	a.interrupted = false
+	check(not a.interrupted and a.posture.current == Vector2.ZERO, "Stale action after reset")
 	var gap := .88 if mode == "block" and profile == 2 else 1.08
 	var flank := 0.
 	if mode in ["counter", "intercept"]:
@@ -103,15 +118,23 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 	var guard_distance := head.global_position.distance_to(glove.global_position)
 	var deepest := 0.
 	var shoulder := false
+	var overlap := false
+	var phase := -1.
 	for t in range(-22, 152):
+		if layered and t == -22:
+			a.posture.request = Vector2(.06, .035)
+		if layered and t == 70:
+			a.posture.request = Vector2.ZERO
 		if t == 0:
 			a.begin_attack(true, false, "R", b.get_node("Head"), a.Punch.STEP_JAB)
 		a.stride = .85 if t >= 0 and t < 34 else 0.
 		b.stride = -.99 if mode == "miss" and t < 48 else 0.
 		b.guarding = mode == "block"
-		if mode in ["counter", "intercept"] and t == -6:
+		if mode in ["counter", "intercept"] and t == counter_tick:
 			b.begin_attack(true, false, "R", a.get_node("ArmR"))
 		await physics_frame
+		if layered and a.blend > 0. and a.posture.current.length() > 0. and a.mixer.count == 3:
+			overlap = true
 		if t >= 0:
 			path.append(glove.global_position)
 		peak = maxf(peak, a.blend)
@@ -132,8 +155,11 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 			hit.resolve(contact[1], contact[2])
 			contact[2].dynamics.absorb(contact[2], hit)
 			if contact[2] == a:
+				phase = a.pose.time
 				a.receive_contact(hit)
 				shoulder = a.interrupted
+		if layered and a.interrupted:
+			check(a.mixer.count == 0 and a.ik_weight == 0. and a.travel == 0. and not a.can_hit(), "Stale goals")
 		if file:
 			var frame := []
 			for bot in [a, b]:
@@ -142,6 +168,11 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 			frames.append(frame)
 	var label := "%d %s %s" % [profile, mode, "clip" if enabled else "old"]
 	print(label, " ", events, " cost ", deepest, " interrupted ", a.interrupted)
+	if layered:
+		check(overlap, label + " missing posture")
+		check(a.mixer.count == 0 and a.posture.current == Vector2.ZERO, label + " residual pose")
+		if mode == "counter":
+			print("counter start ", counter_tick, " phase ", phase)
 	if file:
 		file.store_var([kit.data(), mode, enabled, events, frames])
 	check(a.upright() and not a.attacking and a.blend == 0., label + " recovery")
@@ -183,5 +214,13 @@ func trial(profile: int, mode: String, enabled: bool) -> float:
 			check(events.size() == 1 and not events[0][1] and events[0][5] == "Glove"
 					and not a.interrupted, label)
 		"counter":
-			check(shoulder and a.interrupted and events.size() == 1, label)
+			if layered and counter_tick == 2:
+				check(not a.interrupted and not events.is_empty() and events[0][5] == "Glove", label)
+			else:
+				check(shoulder and a.interrupted and events.size() == 1, label)
+				if layered and profile == 2:
+					if counter_tick == -16:
+						check(phase > 0. and phase < .125, "Wind-up interruption")
+					elif counter_tick == -2:
+						check(phase > .20 and phase < .30, "Extension interruption")
 	return deepest

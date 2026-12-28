@@ -5,6 +5,8 @@ const Jab = preload("res://scripts/motion/JabMotion.gd")
 const ClipPose = preload("res://scripts/motion/ClipPose.gd")
 const Mixer = preload("res://scripts/motion/PoseMixer.gd")
 const ArmIK = preload("res://scripts/motion/ArmIK.gd")
+const Posture = preload("res://scripts/motion/Posture.gd")
+var posture := Posture.new()
 var arm_ik := ArmIK.new()
 var clip_enabled := true
 var pose := ClipPose.new()
@@ -21,6 +23,7 @@ func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	mixer.clear()
+	posture.reset()
 	pose = ClipPose.new()
 	blend = 0.
 	ik_weight = 0.
@@ -71,7 +74,7 @@ func travel_request() -> Vector2:
 
 
 func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: float) -> void:
-	if blend > 0. and attacking and upright():
+	if mixer.count > 0 and upright():
 		var part := joint.node_b.get_name(joint.node_b.get_name_count() - 1)
 		target = mixer.rotation(part, target)
 	if ik_weight > 0. and joint == shoulders.get("R"):
@@ -91,6 +94,8 @@ func aim(reach: float) -> void:
 	super(reach)
 	mixer.clear()
 	ik_weight = 0.
+	var free := upright() and not yielding and brace_time_left <= 0. and not (attacking and interrupted)
+	posture.apply(mixer, free, blend, get_physics_process_delta_time())
 	if not clip_enabled or not attacking or not upright() or interrupted or yielding or not kit:
 		return
 	if hand != "R" or hand != lead_hand or technique != Punch.STEP_JAB or not high_target or feint:
@@ -135,6 +140,9 @@ func receive_contact(hit) -> void:
 	var shape := arm.shape_owner_get_owner(arm.shape_find_owner(hit.receiver_shape))
 	if shape.name == &"Shoulder" and blend > 0. and release_time < 0.:
 		interrupted = true
+		posture.reset()
+		ik_weight = 0.
+		travel = 0.
 		mixer.clear()
 		blend = 0.
 		brace_upper = get_node("ArmR").basis

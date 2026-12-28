@@ -88,6 +88,7 @@ def main():
     for name in ["PoseCheck", "JabCheck", "ImpactCheck", "PunchCheck", "RopeExitCheck"]:
         run(name, *headless, "tests/" + name + ".gd")
     run("jab-support", *headless, "tests/JabCheck.gd", "--", "--support")
+    run("jab-posture", *headless, "tests/JabCheck.gd", "--", "--posture")
     run("rope-support", *headless, "tests/RopeExitCheck.gd", "--", "--support")
     if args.full:
         run("mobility-stock", *headless, "tests/MobilityCheck.gd")

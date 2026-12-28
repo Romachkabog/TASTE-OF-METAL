@@ -1,10 +1,11 @@
-# Ordered override layers. An omitted joint retains its previous goal.
+# Ordered override and local offset layers. An omitted joint retains its previous goal.
 extends RefCounted
 
 class Layer:
 	var rotations: Dictionary
 	var mask: Dictionary
 	var weight := 0.
+	var additive := false
 
 
 var layers: Array[Layer] = []
@@ -15,7 +16,7 @@ func clear() -> void:
 	count = 0
 
 
-func push(rotations: Dictionary, mask: Dictionary, weight: float) -> void:
+func push(rotations: Dictionary, mask: Dictionary, weight: float, additive := false) -> void:
 	if weight <= 0.:
 		return
 	if count == layers.size():
@@ -23,6 +24,7 @@ func push(rotations: Dictionary, mask: Dictionary, weight: float) -> void:
 	var layer := layers[count]
 	layer.rotations = rotations
 	layer.mask = mask
+	layer.additive = additive
 	layer.weight = minf(weight, 1.)
 	count += 1
 
@@ -39,7 +41,10 @@ func rotation(part: StringName, base: Basis) -> Basis:
 		var weight := weight_at(layer, part)
 		# Explicit zero preserves the original motor's Basis round trip through slerp.
 		if layer.mask.has(part) and layer.rotations.has(part):
-			base = base.slerp(layer.rotations[part], weight)
+			if layer.additive:
+				base = base * Basis.IDENTITY.slerp(layer.rotations[part], weight)
+			else:
+				base = base.slerp(layer.rotations[part], weight)
 	return base
 
 
@@ -49,5 +54,8 @@ func hinge(part: StringName, base: float, parent_angle: float, low: float, high:
 		var weight := weight_at(layer, part)
 		if weight > 0.:
 			var goal: Basis = layer.rotations[part]
-			base = lerpf(base, parent_angle + clampf(goal.get_euler().z, low, high), weight)
+			var angle := goal.get_euler().z
+			if layer.additive:
+				angle += base - parent_angle
+			base = lerpf(base, parent_angle + clampf(angle, low, high), weight)
 	return base
