@@ -4,6 +4,8 @@ extends "res://tests/BoutViews.gd"
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var height := args.has("--height")
+	args.erase("--height")
 	var walk := args.has("--walk")
 	args.erase("--walk")
 	var turn := args.has("--turn")
@@ -22,13 +24,13 @@ func run() -> void:
 	root.add_child(world)
 	var parts := []
 	for i in 2:
-		var robot := Rig.new()
+		var robot: Rig = preload("res://scripts/HeightRig.gd").new() if height else Rig.new()
 		robot.opponent = i == 1
 		robot.visible = not (turn or sprint) or i == 0
 		robot.dueling = true
 		robot.process_mode = Node.PROCESS_MODE_DISABLED
 		world.add_child(robot)
-		robot.reset(false, {}, Rig.Kit.decode(entry[0]) if i == 0 else Rig.Kit.new())
+		robot.reset(false, {}, Rig.Kit.decode(entry[0]) if i == 0 or height else Rig.Kit.new())
 		for id in Tape.PARTS:
 			var body = robot.get_node(id)
 			body.freeze = true

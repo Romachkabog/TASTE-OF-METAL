@@ -2,6 +2,7 @@ extends "res://scripts/ContactStand.gd"
 
 const MatchMenu = preload("res://scripts/MatchMenu.gd")
 @export var with_menu := false
+@export var physical_body_balance := false
 var menu: MatchMenu
 var training := false
 var drill := preload("res://scripts/Practice.gd").new()
@@ -660,6 +661,7 @@ func resolve_impacts(dt := 1. / 120.) -> void:
 				(hit.zone == &"Head" and hit.impulse >= B.HEAD_SHOCK * shock_scale)
 				or (
 					hit.zone == &"Torso"
+					and not physical_body_balance
 					and hit.impulse >= (B.KICK_SHOCK if hit.kick else B.BODY_SHOCK) * shock_scale
 				)
 			)

@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/HeightRig.gd" id="2"]
 
 [node name="HeightStand" instance=ExtResource("1")]
+physical_body_balance = true
 
 [node name="RobotRig" parent="." index="0"]
 script = ExtResource("2")
