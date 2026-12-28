@@ -12,11 +12,20 @@ const RISE := [
 const IMPACT_FRICTION := 1.6
 var firm_contact := true
 var limited_balance := true
+var hook_entry := true
+var was_running := false
+var entry_pose := {}
+var entry_line := {}
+var entry_flare := {}
+var entry_weight := 0.
 
 
 func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
+	was_running = false
+	entry_weight = 0.
+	entry_pose.clear()
 	super(use_heavy, carried_hp, design, plan)
 	dynamics.mass_recoil = kit != null
 
@@ -66,3 +75,49 @@ func step_contact(foot: RigidBody3D) -> bool:
 
 func can_kick() -> bool:
 	return super() and foot_down(rear_foot)
+
+
+# Only carry the last running command into the draw. The attack clock
+# already tracks shoulder inertia, wear and available power.
+func aim(reach: float) -> void:
+	var drawing := hook_entry and attacking and technique == Punch.HOOK and upright() \
+			and not yielding and stagger <= 0. and release_time < 0. and not feint
+	if drawing and was_running:
+		entry_pose = targets.duplicate()
+		entry_line = line.duplicate()
+	elif not drawing:
+		entry_pose.clear()
+	was_running = running and not attacking and upright() and not yielding and stagger <= 0.
+	entry_weight = 0.
+	if not entry_pose.is_empty():
+		entry_weight = 1. - smoothstep(0., .135, strike_time)
+		if entry_weight <= 0.:
+			entry_pose.clear()
+	super(reach)
+
+
+func drive_waist(reach: float) -> void:
+	if entry_weight > 0.:
+		for id in ["Torso", "Head"]:
+			targets[id] = lerpf(targets[id], entry_pose[id], entry_weight)
+		for side in ["R", "L"]:
+			if not working("Arm" + side):
+				continue
+			for id in ["Arm" + side, "Fore" + side]:
+				targets[id] = lerpf(targets[id], entry_pose[id], entry_weight)
+			line[side] = lerpf(line[side], entry_line[side], entry_weight)
+		arm_roll *= 1. - entry_weight
+	super(reach)
+
+
+func shoulder_flare(side: String) -> float:
+	if entry_weight > 0. and working("Arm" + side):
+		return entry_flare.get(side, 0.) * entry_weight
+	var angle := super(side)
+	if was_running:
+		entry_flare[side] = angle
+	return angle
+
+
+func steady_arms() -> bool:
+	return entry_weight > 0. or super()
