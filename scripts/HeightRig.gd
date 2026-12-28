@@ -14,6 +14,13 @@ var firm_contact := true
 var limited_balance := true
 
 
+func reset(
+	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
+) -> void:
+	super(use_heavy, carried_hp, design, plan)
+	dynamics.mass_recoil = kit != null
+
+
 func frame_rise() -> Vector2:
 	return RISE[kit.models[Kit.CORE]]
 

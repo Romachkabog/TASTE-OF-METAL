@@ -24,6 +24,7 @@ var active := false
 var deflection := Vector3.ZERO
 var rate := Vector3.ZERO
 var compression := 0.
+var mass_recoil := false
 var recoil_scale := Vector2.ONE
 var step := Vector2.ZERO
 var step_time := 0.
@@ -91,6 +92,12 @@ func absorb(bot, hit) -> void:
 			guard_side = 1. if hit.zone == &"ArmR" else -1.
 			guard_load = minf(.18, guard_load + load * .32)
 		velocity = minf(2.4, velocity + load * 3.2)
+	elif body and mass_recoil:
+		# Approximate lean from the capture offset divided by hip height.
+		# Keep the signed fore-aft projection separate from lateral roll.
+		var height := maxf(bot.pelvis.position.y, .1)
+		bot.shock = minf(atan2(load, sqrt(bot.B.GRAVITY * height)), bot.B.MAX_MATCH_SHOCK)
+		recoil_scale = -axis.x * Vector2(1., .58)
 	elif head or body or hit.impulse >= 24.:
 		var inertia := clampf(112. / maxf(bot.total_mass, 1.), .68, 1.32)
 		recoil_scale = inertia * (Vector2(.65, 1.16) if head else Vector2(.64, .37))

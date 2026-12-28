@@ -30,7 +30,8 @@ func run() -> void:
 		robot.dueling = true
 		robot.process_mode = Node.PROCESS_MODE_DISABLED
 		world.add_child(robot)
-		robot.reset(false, {}, Rig.Kit.decode(entry[0]) if i == 0 or height else Rig.Kit.new())
+		var design = entry[4] if i == 1 and entry.size() == 5 else entry[0]
+		robot.reset(false, {}, Rig.Kit.decode(design) if i == 0 or height else Rig.Kit.new())
 		for id in Tape.PARTS:
 			var body = robot.get_node(id)
 			body.freeze = true
@@ -59,7 +60,7 @@ func run() -> void:
 	world.add_child(rails)
 	var n := 0
 	while true:
-		var exchange := entry.size() == 4 and entry[3] == null
+		var exchange := entry.size() >= 4 and entry[3] == null
 		var close := entry.size() == 4 and not exchange
 		rails.visible = close or exchange
 		if close:
