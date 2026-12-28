@@ -3,6 +3,8 @@ extends "res://scripts/StepJabRig.gd"
 
 const RoundPhase = preload("res://scripts/Referee.gd").Phase
 const Show = preload("res://scripts/ShowMove.gd")
+var run_enabled := true
+var sprinting := preload("res://scripts/motion/RunMotion.gd").new()
 var turn_enabled := true
 var walk_enabled := true
 var walking := preload("res://scripts/motion/WalkMotion.gd").new()
@@ -24,6 +26,7 @@ func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	walking.reset()
+	sprinting.reset()
 	drift = 0.
 	side_sign = -1. if opponent else 1.
 	beat = 0.
@@ -65,6 +68,10 @@ func _physics_process(dt: float) -> void:
 		walking.advance(self, dt)
 	else:
 		walking.reset()
+	if run_enabled and stage == RoundPhase.FIGHT:
+		sprinting.advance(self, dt)
+	else:
+		sprinting.reset()
 	super(dt)
 
 
@@ -158,6 +165,10 @@ func travel_request() -> Vector2:
 	return move
 
 
+func transfer_burst() -> bool:
+	return run_enabled
+
+
 func step_contact(foot: RigidBody3D) -> bool:
 	if not feet.flank_step:
 		return super(foot)
@@ -168,6 +179,8 @@ func aim(reach: float) -> void:
 	super(reach)
 	close_guard.apply(self)
 	walking.apply(self)
+	if run_enabled:
+		sprinting.apply(self)
 	if swagger <= 0. or not upright() or live or attacking:
 		return
 	var weight := swagger * (1. - gesture.weight)
