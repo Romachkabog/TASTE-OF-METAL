@@ -4,6 +4,7 @@ on:
     branches: [experiment/9.23.27-integrated, experiment/living-robots-2]
     paths:
       - 'scripts/**'
+      - 'scenes/LivingStand.tscn'
       - "art/motion/**"
       - 'tests/**'
       - 'project.godot'

@@ -85,7 +85,7 @@ def main():
     if run("recordings", *headless, "tests/SupportViews.gd", "--", *paths) and args.capture:
         run("capture", "--audio-driver", "Dummy", "--resolution", "1280x690",
             "--fixed-fps", "30", "--script", "tests/SupportViews.gd", "--", *paths, str(out))
-    for name in ["PoseCheck", "JabCheck", "ImpactCheck", "PunchCheck", "RopeExitCheck"]:
+    for name in ["PoseCheck", "ArenaCheck", "JabCheck", "ImpactCheck", "PunchCheck", "RopeExitCheck"]:
         run(name, *headless, "tests/" + name + ".gd")
     run("jab-support", *headless, "tests/JabCheck.gd", "--", "--support")
     run("jab-posture", *headless, "tests/JabCheck.gd", "--", "--posture")

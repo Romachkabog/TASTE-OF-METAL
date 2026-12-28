@@ -1,0 +1,126 @@
+# LivingStand only. Read the referee after the brains decide, before the motors tick.
+extends "res://scripts/StepJabRig.gd"
+
+const RoundPhase = preload("res://scripts/Referee.gd").Phase
+const Show = preload("res://scripts/ShowMove.gd")
+var drift := 0.
+var side_sign := 1.
+var beat := 0.
+var turn_in := 0.
+var swagger := 0.
+var showing := false
+var shown := false
+var show_time := 0.
+
+
+func reset(
+	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
+) -> void:
+	drift = 0.
+	side_sign = -1. if opponent else 1.
+	beat = 0.
+	turn_in = 1.28 if opponent else 1.65
+	swagger = 0.
+	showing = false
+	shown = false
+	show_time = 0.
+	super(use_heavy, carried_hp, design, plan)
+
+
+func _physics_process(dt: float) -> void:
+	var ring = get_parent()
+	var stage: int = ring.judge.phase
+	var other = ring.rig if opponent else ring.rival
+	if stage in [RoundPhase.FIGHT, RoundPhase.COUNT]:
+		perform(other, stage == RoundPhase.COUNT, ring.judge.knockdowns[1 - int(opponent)], dt)
+	else:
+		withdraw()
+		shown = false
+	super(dt)
+
+
+func withdraw() -> void:
+	if showing:
+		gesture.stop()
+	showing = false
+	show_time = 0.
+	drift = 0.
+	swagger = 0.
+	posture.request = Vector2.ZERO
+
+
+func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
+	if not counting:
+		shown = false
+	if not upright() or not mobile() or attacking or running or guarding or evading or yielding \
+			or motion.active or stagger > 0. or brace_time_left > 0. or not kit:
+		withdraw()
+		return
+	var delta: Vector3 = (other.pelvis.global_position - pelvis.global_position).slide(Vector3.UP)
+	var distance := delta.length()
+	var safe_show: bool = counting and other.head_shock and other.phase == Phase.DOWN \
+			and distance > 1.72 and stamina > 52. and working("ArmR") and working("ArmL")
+	if counting and not safe_show:
+		withdraw()
+		return
+	beat += dt * lerpf(5.1, 3.6, smoothstep(78., 160., total_mass))
+	var ready := 1. - smoothstep(1.18, 1.95, distance)
+	posture.request = Vector2(.052 * sin(beat), .042 * sin(beat + .9)) * (1. - .54 * ready)
+	if safe_show:
+		var local := global_basis.inverse() * delta
+		heading = rotate_toward(heading, atan2(-local.z, local.x), 1.85 * dt)
+		# Alternate a single challenge with a silent walk on the next count.
+		if knockdowns % 2 == 1 and not shown and distance > 2. and stance_loaded() and feet.swing == 0:
+			showing = true
+			shown = true
+		if showing:
+			show_time += dt
+			gesture.sample(self, Show.THREAT, show_time / 1.32)
+			if show_time >= 1.32:
+				gesture.stop()
+				showing = false
+		swagger = move_toward(swagger, 1., dt * 2.6)
+	else:
+		if showing:
+			gesture.stop()
+		showing = false
+		show_time = 0.
+		swagger = 0.
+	# Tactical requests, including retreat during a count, always win.
+	if stride != 0. or sidestep != 0. or showing or distance < 1.36 or other.attacking:
+		drift = 0.
+		return
+	var at := pelvis.global_position
+	var tangent := pelvis.global_basis.z.slide(Vector3.UP).normalized()
+	turn_in -= dt
+	if turn_in <= 0. and (feet.swing == 0 or feet.phase >= .82):
+		side_sign *= -1.
+		turn_in = 1.75 + .35 * sin(beat)
+	var limit := B.RING_HALF_SIZE - Vector2(.35, .35)
+	var next := at + tangent * side_sign * .56
+	if absf(next.x) > limit.x or absf(next.z) > limit.y:
+		side_sign = -1. if at.dot(tangent) > 0. else 1.
+		turn_in = 1.5
+	var pace := .84 if counting else lerpf(.76, .42, ready)
+	drift = move_toward(drift, side_sign * pace, dt * 3.6)
+
+
+func travel_request() -> Vector2:
+	var move := super()
+	if drift != 0. and move == Vector2.ZERO:
+		move.y = drift * lerpf(.62, 1., smoothstep(0., 25., stamina))
+	return move
+
+
+func aim(reach: float) -> void:
+	super(reach)
+	if swagger <= 0. or not upright() or live or attacking:
+		return
+	var weight := swagger * (1. - gesture.weight)
+	targets.Head -= .11 * weight
+	targets.Torso += .09 * weight
+	for side in ["R", "L"]:
+		var sign_z := 1. if side == lead_hand else -1.
+		var arc := sign_z * .24 * sin(beat)
+		targets["Arm" + side] = lerpf(targets["Arm" + side], -.13 + arc, weight)
+		targets["Fore" + side] = lerpf(targets["Fore" + side], .52 + arc, weight)
