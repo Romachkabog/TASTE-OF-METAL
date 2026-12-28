@@ -1963,6 +1963,8 @@ func aim(reach: float) -> void:
 			height -= Stance.DIP[boxing.kind] * pose_weight + gesture.sink + dynamics.sink()
 			var sign_z := 1 if front else -1
 			x += feet.ankle_x(sign_z, relaxed) - stance * feet.sprint * sign_z
+			x += .095 * feet.brake
+			height -= .042 * feet.brake
 			x -= .047 * walk_load * (1. - feet.sprint)
 			if evading:
 				height = maxf(

@@ -5,6 +5,8 @@ const SCALE := [3.2, 2.85, 2.75]
 const THRUST_N := [1510., 1810., 2400.]
 const DRIVE_SCALE := 2.65
 
+var brake_enabled := true
+
 
 func installed(slot: int) -> float:
 	return kit.kg(slot) * SCALE[kit.weight_class(slot)]
@@ -47,3 +49,17 @@ func drive_scale() -> float:
 func toe_off_speed() -> float:
 	# Limit lift energy per kg. Slow heavy legs should not jump higher.
 	return minf(super(), .39)
+
+
+func travel_request() -> Vector2:
+	var move := super()
+	var stopping := brake_enabled and live and upright() and mobile() and not running and not attacking \
+			and not motion.active and not evading and not yielding and stagger <= 0. \
+			and brace_time_left <= 0. and relaxed <= 0. and dynamics.step_time <= 0. \
+			and move.is_zero_approx() and feet.sprint > 0.
+	# Carry the hips behind the ankles as the boxing stance returns.
+	# Leave knockback and contact recovery to their own controllers.
+	feet.brake = 0.
+	if stopping:
+		feet.brake = smoothstep(.3, 1.8, speed_xz.x) * sin(PI * feet.sprint)
+	return move

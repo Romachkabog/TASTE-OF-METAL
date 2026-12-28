@@ -23,6 +23,7 @@ var dodge_time := 0.0
 var dodge_side := 0.
 var cooldown := 0.
 var sprint := 0.
+var brake := 0.
 var compression := 0.
 var heel := 0.
 var twist := 0.
@@ -206,6 +207,9 @@ func tick(
 		if braking_step or reversing:
 			finish = finish.move_toward(start, dt * reserve * .85)
 	var tempo := 1. if not braking_step else 1. + .25 * reserve
+	# Finish the trailing leg's arc sooner, still waiting for sole contact.
+	if brake > 0. and sprint_step and swing * split < 0.:
+		tempo += .85 * brake * reserve
 	if load_step and braking_step:
 		# On slow drives, start braking during the backward stride itself.
 		# Keep the landing check before handing support to the other foot.

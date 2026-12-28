@@ -22,7 +22,9 @@ func run() -> void:
 	quit(int(failed))
 
 
-func run_trial(profile: int, kind: int, design: Actor.Kit = null) -> void:
+func run_trial(
+	profile: int, kind: int, design: Actor.Kit = null, run_ticks := 100
+) -> float:
 	var kit := design if design else Actor.Kit.new()
 	if not design:
 		kit.models.fill(profile)
@@ -53,7 +55,7 @@ func run_trial(profile: int, kind: int, design: Actor.Kit = null) -> void:
 	var min_turn := 0.
 	var max_turn := 0.
 	var backswing := Vector2.ZERO
-	var cutoff := 100 if kind == 0 else 47
+	var cutoff := run_ticks if kind == 0 else 47
 	ring.judge.phase = Actor.RoundPhase.FIGHT
 	bot.live = true
 	rival.live = true
@@ -67,6 +69,9 @@ func run_trial(profile: int, kind: int, design: Actor.Kit = null) -> void:
 		bot.guarding = t >= cutoff
 		if t == cutoff:
 			stop = bot.pelvis.global_position
+			if kind == 0:
+				print("Stop tick %d swing %d phase %.3f speed %.3f" % [
+					t, bot.feet.swing, bot.feet.phase, bot.chassis_velocity().dot(axis)])
 		bot.dynamics.observe(bot, rival, false, 1. / 120.)
 		await physics_frame
 		var pos := bot.pelvis.global_position
@@ -123,6 +128,7 @@ func run_trial(profile: int, kind: int, design: Actor.Kit = null) -> void:
 		check(drift < .11 and brake.speed() < 10., "Landing slip " + label)
 		if not baseline:
 			check(launch.distance < .11 and drive.speed() < 67., "Burst slip " + label)
+	return drift
 
 
 func interrupt_burst() -> void:
