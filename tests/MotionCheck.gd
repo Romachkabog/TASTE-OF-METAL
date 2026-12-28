@@ -12,6 +12,16 @@ var feet := {}
 var hz := Engine.physics_ticks_per_second
 
 
+class Stage extends "res://scripts/Sparring.gd":
+	var impacts := {}
+
+	func show_hit(hit: Hit) -> void:
+		var attacker := bots.find(hit.source.get_parent())
+		if attacker >= 0:
+			impacts[bots[1 - attacker]] = [Engine.get_physics_frames(), hit.contact_impulse]
+		super(hit)
+
+
 func _initialize() -> void:
 	call_deferred("run")
 
@@ -96,6 +106,16 @@ func sole(bot, foot: RigidBody3D, phase: String) -> void:
 	if planted.has(foot):
 		var speed := distance * hz * 100. / count
 		note("sole_cm_s", speed)
+		if ring.judge.phase == ring.Phase.FIGHT:
+			var event: Array = ring.impacts.get(bot, [-100, 0.])
+			var age: int = Engine.get_physics_frames() - event[0]
+			var bucket := "after_hit" if age <= 24 else "outside_hit"
+			if not slides.has(bucket):
+				slides[bucket] = []
+			slides[bucket].append(speed)
+			if speed > 300.:
+				print("Fast sole ", foot.name, " ", phase, " cm/s ", snappedf(speed, .1),
+					" ticks since hit ", age if event[0] >= 0 else -1, " impulse ", event[1])
 		var key := "sole_" + phase
 		if not slides.has(key):
 			slides[key] = []
@@ -235,9 +255,44 @@ func paths(diagonal := false) -> void:
 	check(means.slide_cm_s < 13. and means.tilt < 6., "Unstable stance during walking")
 
 
+func stops() -> void:
+	for profile in [0, 1]:
+		for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+			for duration in [108, 132, 156]:
+				configure(profile)
+				var bot = ring.rig
+				bot.position.x = 0.
+				ring.rival.position.x = 4.
+				for tick in 90:
+					await physics_frame
+				var start: Vector3 = bot.pelvis.global_position
+				bot.stride = direction.x
+				bot.sidestep = direction.y
+				for tick in duration:
+					await physics_frame
+				var origin: Vector3 = bot.pelvis.global_position
+				var travel := Vector2(origin.x - start.x, origin.z - start.z).dot(direction)
+				check(travel > .1, "No approach before braking")
+				bot.stride = 0.
+				bot.sidestep = 0.
+				planted.clear()
+				for tick in 96:
+					await physics_frame
+					for foot in [bot.forward_foot, bot.rear_foot]:
+						sole(bot, foot, "stop")
+				var speed: float = bot.pelvis.linear_velocity.length()
+				check(bot.upright() and slides.has("sole_stop"), "Lost support while braking")
+				note("residual", speed)
+				note("travel", travel)
+				note("drift", bot.pelvis.global_position.distance_to(origin))
+				slides.clear()
+			report("Stop %d %s" % [profile, direction])
+
+
 func bouts() -> void:
 	var dodges := 0
 	for index in PROFILES.size():
+		ring.impacts.clear()
 		planted.clear()
 		configure(PROFILES[index])
 		ring.start_bout(index + 8)
@@ -276,20 +331,25 @@ func bouts() -> void:
 
 
 func run() -> void:
-	ring = load("res://scenes/Sparring.tscn").instantiate()
-	if OS.get_cmdline_user_args().has("--support"):
-		for id in ["RobotRig", "Opponent"]:
-			var actor := ring.get_node(id) as Node3D
-			actor.set_script(preload("res://scripts/SupportRig.gd"))
-			actor.set("opponent", id == "Opponent")
-			# Test movement in isolation. Keep all hand strikes on ActiveRig.
-			actor.set("clip_enabled", false)
+	ring = Stage.new()
+	var support := OS.get_cmdline_user_args().has("--support")
+	for i in 2:
+		var actor = preload("res://scripts/SupportRig.gd").new() if support else Stage.Rig.new()
+		actor.name = "RobotRig" if i == 0 else "Opponent"
+		actor.opponent = i == 1
+		actor.rotation.y = 0. if i == 0 else PI
+		if support:
+			actor.clip_enabled = false
+		ring.add_child(actor)
+	if support:
 		print("SupportRig on both sides, stock hand strikes")
 	ring.save_path = "user://motion_%d.json" % Time.get_ticks_usec()
 	root.add_child(ring)
 	check(hz == 120, "Motion checks require the project tick rate")
 	check_landing()
-	if OS.get_cmdline_user_args().has("--diagonal"):
+	if OS.get_cmdline_user_args().has("--stops"):
+		await stops()
+	elif OS.get_cmdline_user_args().has("--diagonal"):
 		await paths(true)
 	else:
 		await paths()

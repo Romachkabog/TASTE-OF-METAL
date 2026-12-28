@@ -185,7 +185,12 @@ func tick(
 		# On slow drives, start braking during the backward stride itself.
 		# Keep the landing check before handing support to the other foot.
 		if finish.is_zero_approx() and absf(start.y) > absf(start.x):
-			tempo += .24 * reserve
+			# Ease a full lateral stop on fast legs. Keep the quick closure
+			# when steering, checking a diagonal or preparing the next move.
+			var ease := 0.
+			if request.is_zero_approx() and absf(turn) < .15:
+				ease = smoothstep(1., 1.12, rate) * (1. - smoothstep(.01, .06, absf(start.x)))
+			tempo += .24 * (1. - ease) * reserve
 		elif finish.is_zero_approx() or (finish.x - start.x) * swing < 0.:
 			tempo += clampf(1. - rate, 0., .24) * reserve
 	phase = minf(1., phase + dt * tempo / duration)

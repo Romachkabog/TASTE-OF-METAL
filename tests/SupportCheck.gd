@@ -5,6 +5,7 @@ const Tape = preload("res://scripts/MatchTape.gd")
 var failed := false
 var ring
 var frames := []
+var capture_profile := 2
 var baseline := false
 var mirror := false
 
@@ -90,7 +91,7 @@ func trial(profile: int) -> void:
 			var travel := bot.pelvis.global_position - origin
 			drift = maxf(drift, travel.slide(Vector3.UP).length())
 			overrun = maxf(overrun, travel.x)
-			if profile == 2 and tick % 4 == 0:
+			if profile == capture_profile and tick % 4 == 0:
 				var pose := []
 				for id in Tape.PARTS:
 					pose.append(bot.get_node(id).global_transform)
@@ -146,6 +147,7 @@ func run() -> void:
 	ring.save_path = "user://support_%d.json" % OS.get_process_id()
 	root.add_child(ring)
 	var args := OS.get_cmdline_user_args()
+	capture_profile = 0 if args.has("--light") else 2
 	baseline = args.has("--baseline")
 	mirror = args.has("--mirror")
 	for profile in [2, 0, 4]:
@@ -155,7 +157,7 @@ func run() -> void:
 		if not file:
 			quit(2)
 			return
-		file.store_var({"version": 2, "baseline": baseline, "frames": frames})
+		file.store_var({"version": 2, "profile": capture_profile, "baseline": baseline, "frames": frames})
 		file.flush()
 		check(file.get_error() == OK, "Could not save poses")
 		file.close()

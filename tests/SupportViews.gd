@@ -10,6 +10,7 @@ const PHASES := {
 const SUPPORT := ["Нет опоры", "Левая стопа", "Правая стопа", "Обе стопы"]
 const COLORS := [Color("ffbb65"), Color("65dfc5")]
 var tracks := []
+var profile := -1
 var parts := []
 var cameras: Array[Camera3D] = []
 var status: Array[Label] = []
@@ -32,6 +33,10 @@ func recording(path: String, baseline: bool) -> Array:
 	var data = file.get_var(false)
 	if not data is Dictionary or data.get("version") != 2 or data.get("baseline") != baseline:
 		return []
+	var model = data.get("profile", 2)
+	if model not in [0, 2] or (profile != -1 and model != profile):
+		return []
+	profile = model
 	var frames = data.get("frames")
 	if not frames is Array or frames.size() != 192:
 		return []
@@ -106,6 +111,10 @@ func panel(index: int) -> void:
 	bot.dueling = true
 	bot.process_mode = Node.PROCESS_MODE_DISABLED
 	world.add_child(bot)
+	if profile == 0:
+		var kit := Rig.Kit.new()
+		kit.models.fill(profile)
+		bot.reset(false, {}, kit)
 	var bodies := []
 	for id in Tape.PARTS:
 		var body := bot.get_node(id) as RigidBody3D
