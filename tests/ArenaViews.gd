@@ -50,8 +50,9 @@ func run() -> void:
 	world.add_child(rails)
 	var n := 0
 	while true:
-		var close := entry.size() == 4
-		rails.visible = close
+		var exchange := entry.size() == 4 and entry[3] == null
+		var close := entry.size() == 4 and not exchange
+		rails.visible = close or exchange
 		if close:
 			var focus := Vector3(entry[3], 1.01, 0)
 			cam.size = 2.67
@@ -62,10 +63,23 @@ func run() -> void:
 			cam.size = 3.24
 			cam.position = Vector3(2.8, 4.65, 10)
 			cam.look_at(Vector3(0, .92, .16))
+		var center := Vector3(0, .98, 0)
+		var size := 3.28
 		for tick in entry[1].size():
 			for i in parts.size():
 				parts[i].global_transform = entry[1][tick][i]
-			if close:
+			if exchange:
+				var first: Vector3 = parts[0].global_position
+				var second: Vector3 = parts[Tape.PARTS.size()].global_position
+				var midpoint := (first + second) * .5
+				midpoint.y = .98
+				center = center.lerp(midpoint, .17)
+				size = lerpf(size, maxf(2.78, (first - second).length() * .69 + 1.53), .13)
+				cam.size = size
+				cam.position = center + Vector3(.84, 2.98, 10)
+				cam.look_at(center)
+				rails.sightline(cam.position)
+			if rails.visible:
 				rails.display(entry[2][tick])
 			await RenderingServer.frame_post_draw
 			if root.get_texture().get_image().save_jpg(dir.path_join("%03d.jpg" % n), .97) != OK:

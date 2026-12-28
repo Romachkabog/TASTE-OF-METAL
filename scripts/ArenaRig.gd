@@ -8,6 +8,8 @@ var close_guard := preload("res://scripts/motion/CloseGuard.gd").new()
 var drift := 0.
 var side_sign := 1.
 var beat := 0.
+var tempo := 0.
+var circling := false
 var turn_in := 0.
 var swagger := 0.
 var showing := false
@@ -21,6 +23,8 @@ func reset(
 	drift = 0.
 	side_sign = -1. if opponent else 1.
 	beat = 0.
+	tempo = 0.
+	circling = false
 	close_guard.reset()
 	turn_in = 1.28 if opponent else 1.65
 	swagger = 0.
@@ -30,11 +34,25 @@ func reset(
 	super(use_heavy, carried_hp, design, plan)
 
 
+func start_rhythm(match_seed: int, round_number: int) -> void:
+	# Local RNG keeps movement independent of chip decisions and component wear.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = match_seed + 7919 * round_number
+	var delayed := bool(rng.randi() % 2) == opponent
+	beat = rng.randf_range(-.24, .24) + (1.55 if delayed else 0.)
+	tempo = 1. + rng.randf_range(.025, .049) * (1. if delayed else -1.)
+
+
 func _physics_process(dt: float) -> void:
 	var ring = get_parent()
 	var stage: int = ring.judge.phase
 	var other = ring.rig if opponent else ring.rival
 	if stage in [RoundPhase.FIGHT, RoundPhase.COUNT]:
+		if tempo == 0.:
+			start_rhythm(ring.match_seed, ring.judge.round_number)
+		if upright():
+			var pace := lerpf(5.1, 3.6, smoothstep(78., 160., total_mass))
+			beat = fposmod(beat + dt * pace * tempo * (1. - .18 * dynamics.fatigue), TAU)
 		perform(other, stage == RoundPhase.COUNT, ring.judge.knockdowns[1 - int(opponent)], dt)
 	else:
 		withdraw()
@@ -62,12 +80,16 @@ func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
 		return
 	var delta: Vector3 = (other.pelvis.global_position - pelvis.global_position).slide(Vector3.UP)
 	var distance := delta.length()
+	# Separate thresholds prevent flip-flopping as the hips sway at the edge of reach.
+	if distance <= 1.36:
+		circling = false
+	elif distance >= 1.51:
+		circling = true
 	var safe_show: bool = counting and other.head_shock and other.phase == Phase.DOWN \
 			and distance > 1.72 and stamina > 52. and working("ArmR") and working("ArmL")
 	if counting and not safe_show:
 		withdraw()
 		return
-	beat += dt * lerpf(5.1, 3.6, smoothstep(78., 160., total_mass))
 	var ready := 1. - smoothstep(1.18, 1.95, distance)
 	posture.request = Vector2(.052 * sin(beat), .042 * sin(beat + .9)) * (1. - .54 * ready)
 	if safe_show:
@@ -96,7 +118,7 @@ func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
 		else:
 			close_guard.reset()
 	# Tactical requests, including retreat during a count, always win.
-	if stride != 0. or sidestep != 0. or showing or distance < 1.36 or other.attacking:
+	if stride != 0. or sidestep != 0. or showing or not circling or other.attacking:
 		drift = 0.
 		return
 	var at := pelvis.global_position
