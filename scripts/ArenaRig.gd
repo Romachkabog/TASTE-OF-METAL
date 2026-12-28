@@ -3,6 +3,8 @@ extends "res://scripts/StepJabRig.gd"
 
 const RoundPhase = preload("res://scripts/Referee.gd").Phase
 const Show = preload("res://scripts/ShowMove.gd")
+var walk_enabled := true
+var walking := preload("res://scripts/motion/WalkMotion.gd").new()
 var close_enabled := true
 var close_guard := preload("res://scripts/motion/CloseGuard.gd").new()
 var drift := 0.
@@ -20,6 +22,7 @@ var show_time := 0.
 func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
+	walking.reset()
 	drift = 0.
 	side_sign = -1. if opponent else 1.
 	beat = 0.
@@ -57,6 +60,10 @@ func _physics_process(dt: float) -> void:
 	else:
 		withdraw()
 		shown = false
+	if walk_enabled and stage in [RoundPhase.FIGHT, RoundPhase.RETURNING]:
+		walking.advance(self, dt)
+	else:
+		walking.reset()
 	super(dt)
 
 
@@ -140,12 +147,16 @@ func travel_request() -> Vector2:
 	var move := super()
 	if drift != 0. and move == Vector2.ZERO:
 		move.y = drift * lerpf(.62, 1., smoothstep(0., 25., stamina))
+	feet.load_step = walk_enabled and not attacking and not running and not motion.active \
+			and not evading and (absf(move.x) > .1 or absf(feet.intent.x) > .1 \
+			or (feet.swing != 0 and absf(feet.finish.x - feet.start.x) > .07))
 	return move
 
 
 func aim(reach: float) -> void:
 	super(reach)
 	close_guard.apply(self)
+	walking.apply(self)
 	if swagger <= 0. or not upright() or live or attacking:
 		return
 	var weight := swagger * (1. - gesture.weight)

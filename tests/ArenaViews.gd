@@ -4,6 +4,8 @@ extends "res://tests/BoutViews.gd"
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var walk := args.has("--walk")
+	args.erase("--walk")
 	if args.size() != 1 or DisplayServer.get_name() == "headless":
 		quit(2)
 		return
@@ -68,7 +70,15 @@ func run() -> void:
 		for tick in entry[1].size():
 			for i in parts.size():
 				parts[i].global_transform = entry[1][tick][i]
-			if exchange:
+			if walk:
+				var hip: Vector3 = parts[0].global_position
+				hip.y = .96
+				center = hip if tick == 0 else center.lerp(hip, .18)
+				cam.size = 2.67
+				cam.position = center + Vector3(3.2, 1.94, 10)
+				cam.look_at(center)
+				rails.sightline(cam.position)
+			elif exchange:
 				var first: Vector3 = parts[0].global_position
 				var second: Vector3 = parts[Tape.PARTS.size()].global_position
 				var midpoint := (first + second) * .5

@@ -100,6 +100,9 @@ func bout(left: bool, preset: int) -> void:
 		count += 1
 		if count == 960:
 			break
+	if ring.judge.phase != Actor.RoundPhase.FIGHT:
+		print("Early exit ", Actor.RoundPhase.keys()[ring.judge.phase], " hits ", ring.landed,
+				" shocks ", a.head_shock, "/", b.head_shock, " last ", ring.last_hit)
 	print("Preset ", preset, " leads ", a.lead_hand, b.lead_hand, " ticks ", count, " paired ", paired, " sync ", sync,
 			" spread ", spread / maxi(1, paired), " entries ", entries, " exits ", exits,
 			" attacks ", attacks, " guard ", peak, " clip ", reach)
