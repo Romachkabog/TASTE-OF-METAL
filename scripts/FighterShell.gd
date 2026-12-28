@@ -31,6 +31,7 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 		Phantom.fit(torso, "Torso", Kit.CORE)
 		Phantom.fit(pelvis, "Pelvis", Kit.CORE)
 		var skirt := pelvis.get_node("Skirt") as Phantom.Skirt
+		skirt.segment = kit.leg_segment()
 		for side in 2:
 			skirt.slim[side] = kit.uses_phantom(Kit.LEG_L + side)
 	elif kit.uses_riveter(Kit.CORE):
@@ -43,6 +44,12 @@ func chassis(pelvis: Node3D, torso: Node3D, head: Node3D) -> void:
 		apron.segment = kit.leg_segment()
 		for side in 2:
 			apron.baron_leg[side] = kit.uses_baron(Kit.LEG_L + side)
+	# Medium armour uses unscaled link-local meshes. Other chassis already
+	# pass the chest height to their mesh fitter.
+	if kit.weight_class(Kit.CORE) == 1 and kit.frame_rise.y != 0.:
+		for piece in torso.get_children():
+			if piece is MeshInstance3D:
+				piece.scale.y *= kit.core_scale().y
 	if kit.models[Kit.HEAD] == 0:
 		Klepka.fit(head, "Head", Kit.HEAD)
 	elif kit.models[Kit.HEAD] == 1:

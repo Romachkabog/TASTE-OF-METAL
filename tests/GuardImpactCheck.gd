@@ -5,12 +5,14 @@ const Hit = preload("res://scripts/GloveHit.gd")
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var tall := args.has("--height")
+	args.erase("--height")
 	if args.size():
 		file = FileAccess.open(args[0], FileAccess.WRITE)
 		if not file:
 			quit(2)
 			return
-	ring = load("res://scenes/MassStand.tscn").instantiate()
+	ring = load("res://scenes/HeightStand.tscn" if tall else "res://scenes/MassStand.tscn").instantiate()
 	ring.save_path = "user://guard-%d.json" % Time.get_ticks_usec()
 	root.add_child(ring)
 	ring.set_physics_process(false)

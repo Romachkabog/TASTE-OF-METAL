@@ -15,6 +15,7 @@ const PHANTOM_PROFILE := [Vector2(.025, .076), Vector2(.137, .085), Vector2(.21,
 		Vector2(.42, .116), Vector2(.50, .106)]
 # Armour sits 28 mm inside the hip joint, 21 mm inside the knee.
 const INSET := .028
+var segment := B.SEGMENT
 var slim := [false, false]
 
 
@@ -54,7 +55,7 @@ func step(left: Node3D, right: Node3D, dt: float, gravity: Vector3) -> void:
 		var attached := thigh != null and thigh.visible
 		if attached:
 			leg = inverse * thigh.transform
-			var hip := leg.origin + leg.basis.y * (B.SEGMENT * .5)
+			var hip := leg.origin + leg.basis.y * (segment * .5)
 			# Ignore a separated chain, including debris still visible on the tape.
 			attached = hip.distance_to(socket) < .105
 		if attached:
@@ -62,7 +63,7 @@ func step(left: Node3D, right: Node3D, dt: float, gravity: Vector3) -> void:
 				# Interpolate the centres of the two ends of the armoured thigh.
 				var lateral := leg.basis.z * signf(socket.z)
 				leg.origin -= lateral * (INSET + .021) * .5
-				leg.basis.y -= lateral * (INSET - .021) / B.SEGMENT
+				leg.basis.y -= lateral * (INSET - .021) / segment
 			# The straps can slide up the waistband as the knee rises.
 			var pitch := atan2(-leg.basis.y.dot(outward), leg.basis.y.y)
 			slide = smoothstep(.63, 1.26, pitch) * .055
@@ -70,7 +71,7 @@ func step(left: Node3D, right: Node3D, dt: float, gravity: Vector3) -> void:
 			# Tangent of each circular section as seen from the hinge. Take the
 			# outermost tangent so even a fast kick cannot tunnel through the plate.
 			for section: Vector2 in profile:
-				var p := leg.origin + leg.basis.y * (B.SEGMENT * .5 - section.x) - pivot
+				var p := leg.origin + leg.basis.y * (segment * .5 - section.x * (segment / B.SEGMENT)) - pivot
 				var v := Vector2(-p.y, p.dot(outward))
 				if v.y + section.y <= 0.:
 					continue
@@ -89,7 +90,7 @@ func step(left: Node3D, right: Node3D, dt: float, gravity: Vector3) -> void:
 			# Short travel in the suspension slots when a raised thigh reaches
 			# the hinge itself and rotation alone no longer provides clearance.
 			for section: Vector2 in profile:
-				var p := leg.origin + leg.basis.y * (B.SEGMENT * .5 - section.x) - pivot
+				var p := leg.origin + leg.basis.y * (segment * .5 - section.x * (segment / B.SEGMENT)) - pivot
 				shift = maxf(shift, p.dot(normal) + section.y)
 		var translation := pivot - rotation_basis * (pivot - Vector3.UP * slide) + shift * normal
 		hinges[i].transform = Transform3D(rotation_basis, translation)

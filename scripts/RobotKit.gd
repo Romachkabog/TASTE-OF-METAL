@@ -214,8 +214,12 @@ const HEAD_RISE := .838
 const HEAVY_CORE := Vector3(1.23, 1.26, 1.14)
 
 
+# Runtime-only additions in metres. Not part of garage saves or loadouts.
+var frame_rise := Vector2.ZERO
+
+
 func hip_lift() -> float:
-	return GROM_LIFT if models[CORE] == 5 else 0.
+	return frame_rise.x + (GROM_LIFT if models[CORE] == 5 else 0.)
 
 
 func leg_segment() -> float:
@@ -223,6 +227,12 @@ func leg_segment() -> float:
 
 
 func core_scale() -> Vector3:
+	var size := base_core_scale()
+	size.y += frame_rise.y / HEAD_RISE
+	return size
+
+
+func base_core_scale() -> Vector3:
 	if models[CORE] == 5:
 		return Vector3(HEAVY_CORE.x, HEAVY_CORE.y - GROM_LIFT / HEAD_RISE, HEAVY_CORE.z)
 	if weight_class(CORE) == 0:

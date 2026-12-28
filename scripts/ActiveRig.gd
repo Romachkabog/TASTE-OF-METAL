@@ -693,10 +693,16 @@ func update_lead() -> void:
 		lead_hand = Stance.other(lead_hand)
 
 
+func frame_rise() -> Vector2:
+	return Vector2.ZERO
+
+
 func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	kit = (design.copy() if design else Kit.new(use_heavy)) if dueling else null
+	if kit:
+		kit.frame_rise = frame_rise()
 	if not shell or dueling != (shell is FighterShell):
 		shell = FighterShell.new(opponent) if dueling else Shell.new(opponent)
 	shell.kit = kit
