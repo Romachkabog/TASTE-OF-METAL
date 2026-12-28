@@ -8,6 +8,7 @@ var failed := false
 var samples := {}
 var slides := {}
 var planted := {}
+var last_action := {}
 var feet := {}
 var hz := Engine.physics_ticks_per_second
 
@@ -114,8 +115,11 @@ func sole(bot, foot: RigidBody3D, phase: String) -> void:
 				slides[bucket] = []
 			slides[bucket].append(speed)
 			if speed > 300.:
+				var last: Array = last_action.get(bot, ["none", -1])
 				print("Fast sole ", foot.name, " ", phase, " cm/s ", snappedf(speed, .1),
-					" ticks since hit ", age if event[0] >= 0 else -1, " impulse ", event[1])
+					" ticks since hit ", age if event[0] >= 0 else -1, " impulse ", event[1],
+					" last ", last[0], " age ", Engine.get_physics_frames() - last[1] if last[1] >= 0 else -1,
+					" upright ", bot.upright(), " running ", bot.running, " swing ", bot.feet.swing)
 		var key := "sole_" + phase
 		if not slides.has(key):
 			slides[key] = []
@@ -292,6 +296,7 @@ func stops() -> void:
 func bouts() -> void:
 	var dodges := 0
 	for index in PROFILES.size():
+		last_action.clear()
 		ring.impacts.clear()
 		planted.clear()
 		configure(PROFILES[index])
@@ -311,6 +316,8 @@ func bouts() -> void:
 				if dodging:
 					dodges += 1
 				if bot.attacking or bot.stagger > 0 or dodging:
+					var action := "dodge" if dodging else ("attack" if bot.attacking else "stagger")
+					last_action[bot] = [action, Engine.get_physics_frames()]
 					contact(bot.forward_foot, false)
 					contact(bot.rear_foot, false)
 					continue

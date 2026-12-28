@@ -26,6 +26,10 @@ var compression := 0.
 var heel := 0.
 var twist := 0.
 var pump := 0.
+var arm_arc := 0.
+var fore_arc := 0.
+var bank := 0.
+var settle := 0.
 var yaw := 0.
 var pivot := false
 var clip: Array = Clips.STEP
@@ -75,6 +79,14 @@ func tick(
 	split := 1.,
 	reserve := 1.
 ) -> void:
+	# Follow the actual stride, including backward travel and delayed landings.
+	# A second response time lets the forearm trail the shoulder through reversal.
+	if relaxed > 0.:
+		var drive := clampf(-offset.x / B.RETURN_STRIDE, -1.35, 1.35)
+		arm_arc = lerpf(arm_arc, drive, 1. - exp(-dt * 16.))
+		fore_arc = lerpf(fore_arc, arm_arc, 1. - exp(-dt * 11.))
+		bank = lerpf(bank, -transfer, 1. - exp(-dt * 19.))
+		settle = lerpf(settle, absf(arm_arc - fore_arc), 1. - exp(-dt * 14.))
 	sprint = move_toward(sprint, 1. if running else 0., dt * (5. if running else 4.))
 	compression = 0.
 	heel = 0.
@@ -197,6 +209,7 @@ func tick(
 	if relaxed > 0.:
 		offset = start.lerp(finish, smoothstep(.095, .905, phase))
 		var weight := smoothstep(0., .36, phase) * smoothstep(0., .36, 1. - phase)
+		twist = 0.
 		transfer = swing * weight * .026
 		lift = weight * B.STRIDE_LIFT
 		return

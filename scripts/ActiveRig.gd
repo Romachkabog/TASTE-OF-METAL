@@ -384,6 +384,9 @@ func drive_waist(reach: float) -> void:
 		twist += local_turn * (1. if hand == "R" else -1.)
 		var roll_in := boxing.twist() * (2. * lead_mix - 1.) * pose_weight
 		twist += roll_in * (1 if hand == "R" else -1)
+	if relaxed > 0. and upright() and not attacking:
+		twist += .123 * feet.arm_arc * relaxed * (1. if hand == "R" else -1.)
+		roll += 2.2 * feet.bank * relaxed
 	if gesture.weight > 0.:
 		twist = lerpf(twist, gesture.twist * (1 if hand == "R" else -1), gesture.weight)
 	if upright() and shoulder_entry > 0.:
@@ -1760,6 +1763,8 @@ func aim(reach: float) -> void:
 		targets["Torso"] -= Stance.DIP[boxing.kind] * pose_weight
 		targets["Torso"] -= (0.078 + 0.065 * reach) * (1. - relaxed)
 		targets["Torso"] -= .032 * walk_load * (1. - feet.sprint)
+		if relaxed > 0.:
+			targets["Torso"] -= .052 * feet.settle * relaxed
 		if power_stroke():
 			targets["Torso"] -= .048 * reach + .056 * hip_drive
 		if attacking and technique == Punch.UPPERCUT:
@@ -1842,9 +1847,11 @@ func aim(reach: float) -> void:
 			targets["Arm" + side] = -0.48
 			targets["Fore" + side] = 1.28
 		if relaxed > 0 and upright():
-			var swing := feet.offset.x * (-1. if front else 1.)
+			var side_sign := 1. if front else -1.
+			var swing := .32 * feet.arm_arc * side_sign
+			var follow := .39 * feet.fore_arc * side_sign + .14 * feet.settle
 			targets["Arm" + side] = lerpf(targets["Arm" + side], -0.18 + swing, relaxed)
-			targets["Fore" + side] = lerpf(targets["Fore" + side], 0.72 + swing, relaxed)
+			targets["Fore" + side] = lerpf(targets["Fore" + side], 0.72 + follow, relaxed)
 		if gesture.weight > 0.:
 			gesture.arm(self, side)
 		if phase == Phase.RISING:

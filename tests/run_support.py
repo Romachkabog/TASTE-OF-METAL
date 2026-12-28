@@ -70,6 +70,7 @@ def main():
     run("jab-support", *headless, "tests/JabCheck.gd", "--", "--support")
     run("rope-support", *headless, "tests/RopeExitCheck.gd", "--", "--support")
     if args.full:
+        run("CornerWalkCheck", *headless, "tests/CornerWalkCheck.gd")
         run("MotionCheck", *headless, "tests/MotionCheck.gd")
         run("motion-support", *headless, "tests/MotionCheck.gd", "--", "--support")
         run("diagonal-support", *headless, "tests/MotionCheck.gd", "--", "--support", "--diagonal")

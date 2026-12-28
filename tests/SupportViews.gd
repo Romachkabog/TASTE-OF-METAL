@@ -4,6 +4,7 @@ extends SceneTree
 const Rig = preload("res://scripts/ActiveRig.gd")
 const Tape = preload("res://scripts/MatchTape.gd")
 const PHASES := {
+	"corner": "Возвращение в угол",
 	"advance": "Шаг вперёд", "reverse": "Смена направления", "stop": "Остановка",
 	"side": "Боковой шаг", "brake": "Торможение", "pivot": "Разворот"
 }
@@ -11,6 +12,7 @@ const SUPPORT := ["Нет опоры", "Левая стопа", "Правая с
 const COLORS := [Color("ffbb65"), Color("65dfc5")]
 var tracks := []
 var profile := -1
+var corner := false
 var parts := []
 var cameras: Array[Camera3D] = []
 var status: Array[Label] = []
@@ -128,8 +130,10 @@ func panel(index: int) -> void:
 
 
 func set_view() -> void:
-	var target := Vector3(-.25, 1., .32)
+	var target := Vector3(-1.35, 1., -.65) if corner else Vector3(-.25, 1., .32)
 	for camera in cameras:
+		if corner:
+			camera.size = 3.15
 		camera.position = target + (Vector3.UP * 10. if overhead else Vector3(3., 4., 10.))
 		camera.look_at(target, Vector3.FORWARD if overhead else Vector3.UP)
 
@@ -172,6 +176,7 @@ func run() -> void:
 			push_error("Phase mismatch")
 			quit(2)
 			return
+	corner = tracks[0][0][0] == "corner"
 	if DisplayServer.get_name() == "headless":
 		if args.size() == 3:
 			push_error("Capture requires a graphical display")
@@ -188,7 +193,10 @@ func run() -> void:
 	bg.color = Color("0d1622")
 	root.add_child(bg)
 	title = caption(Vector2(22, 14), "", 27, Color.WHITE)
-	caption(Vector2(22, 648), "Пробел — пауза     ← → — кадр     S — скорость     V — ракурс     Esc — выход", 17, Color("b4cbe0"))
+	if corner and args.size() == 3:
+		caption(Vector2(22, 648), "Одинаковая сборка и маршрут    ·    Шаг сетки 50 см    ·    Godot 4.8 / Jolt 120 Гц", 17, Color("b4cbe0"))
+	else:
+		caption(Vector2(22, 648), "Пробел — пауза     ← → — кадр     S — скорость     V — ракурс     Esc — выход", 17, Color("b4cbe0"))
 	for side in 2:
 		panel(side)
 		if parts.size() != side + 1:
@@ -199,6 +207,8 @@ func run() -> void:
 		# Render only recorded transforms. The cameras share the same fixed framing.
 		for tick in 192:
 			show_pose(tick)
+			if corner:
+				title.text = "Возвращение в угол     /     %.2f с" % (tick / 30.)
 			await RenderingServer.frame_post_draw
 			var picture := root.get_texture().get_image()
 			var filename := args[2].path_join("step-%03d.jpg" % tick)
