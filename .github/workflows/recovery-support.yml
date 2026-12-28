@@ -1,7 +1,7 @@
 name: Godot 4.8 support stand
 on:
   push:
-    branches: [experiment/9.23.27-integrated]
+    branches: [experiment/9.23.27-integrated, experiment/living-robots-2]
     paths:
       - 'scripts/**'
       - "art/motion/**"
@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: integrated-support
+  group: support-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   stand:

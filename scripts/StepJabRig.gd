@@ -1,55 +1,38 @@
 # Experimental right-lead controller. Only the comparison stand instantiates it.
 extends "res://scripts/ActiveRig.gd"
 
-const CLIP = preload("res://art/motion/jab.glb")
-const REACH := .30
-const RETURN := .40
+const Jab = preload("res://scripts/motion/JabMotion.gd")
+const ClipPose = preload("res://scripts/motion/ClipPose.gd")
+const Mixer = preload("res://scripts/motion/PoseMixer.gd")
+const ArmIK = preload("res://scripts/motion/ArmIK.gd")
+var arm_ik := ArmIK.new()
 var clip_enabled := true
-var tree: AnimationTree
-var skeleton: Skeleton3D
+var pose := ClipPose.new()
+var mixer := Mixer.new()
 var contact_offset := Vector3.ZERO
 var guard_offset := Vector3.ZERO
 var ik_weight := 0.
 var blend := 0.
 var interrupted := false
 var travel := 0.
-var sample_time := 0.
 
 
-func bind_clip() -> void:
-	var model := CLIP.instantiate()
-	add_child(model)
-	model.hide()
-	skeleton = model.get_node("Riveter/Skeleton3D")
-	var player: AnimationPlayer = model.get_node("AnimationPlayer")
-	var track := AnimationNodeAnimation.new()
-	track.animation = player.get_animation_list()[0]
-	var graph := AnimationNodeBlendTree.new()
-	graph.add_node("jab", track)
-	graph.add_node("phase", AnimationNodeTimeSeek.new())
-	graph.connect_node("phase", 0, "jab")
-	graph.connect_node("output", 0, "phase")
-	tree = AnimationTree.new()
-	tree.tree_root = graph
-	tree.anim_player = ^"../AnimationPlayer"
-	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	model.add_child(tree)
-	tree.active = true
+func reset(
+	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
+) -> void:
+	mixer.clear()
+	pose = ClipPose.new()
+	blend = 0.
+	ik_weight = 0.
+	travel = 0.
+	interrupted = false
+	super(use_heavy, carried_hp, design, plan)
 
 
 func sample_clip(seconds: float) -> void:
-	if not is_instance_valid(tree):
-		bind_clip()
-	sample_time = clampf(seconds, 0., REACH + RETURN)
-	tree.set("parameters/phase/seek_request", sample_time)
-	tree.advance(0.)
-
-
-func rotation_goal(part: StringName) -> Basis:
-	var i := skeleton.find_bone(part)
-	var rest := skeleton.get_bone_global_rest(i).basis.orthonormalized()
-	var delta := skeleton.get_bone_rest(i).basis.inverse() * Basis(skeleton.get_bone_pose_rotation(i))
-	return (rest * delta * rest.inverse()).orthonormalized()
+	if not is_instance_valid(pose.tree):
+		pose.bind(self, Jab.SCENE, Jab.SKELETON, &"")
+	pose.sample(seconds, seconds == 0.)
 
 
 func attack_motion(dt: float) -> float:
@@ -69,19 +52,12 @@ func attack_motion(dt: float) -> float:
 		return reach
 	var draw := Punch.draw(technique, true)
 	var duration := kit.duration(1, 1) * Punch.duration_scale(technique, true)
-	var seconds := .125 * strike_time / draw
-	if strike_time > draw:
-		seconds = .125 + (REACH - .125) * (strike_time - draw) / duration
-	if release_time >= 0.:
-		seconds = REACH + RETURN * (strike_time - release_time) / (B.JAB_RETURN + .10)
-	var root := skeleton.find_bone("Pelvis")
-	var last := skeleton.get_bone_pose_position(root).x
+	var seconds := Jab.clip_time(strike_time, draw, duration, release_time, B.JAB_RETURN + .10)
 	sample_clip(seconds)
-	# Root motion requests a stride. Footwork and the ground reaction own translation.
-	if strike_time < draw + duration and Motion.supported(self):
-		travel = clampf((skeleton.get_bone_pose_position(root).x - last) / dt, 0., .85)
-	var support := 1. if Motion.supported(self) else .25
-	blend = support * smoothstep(0., .065, seconds) * (1. - smoothstep(.44, .64, seconds))
+	var supported := Motion.supported(self)
+	if strike_time < draw + duration and supported:
+		travel = clampf(pose.root_delta.x / dt, 0., .85)
+	blend = Jab.weight(seconds, supported)
 	return reach
 
 
@@ -97,16 +73,7 @@ func travel_request() -> Vector2:
 func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: float) -> void:
 	if blend > 0. and attacking and upright():
 		var part := joint.node_b.get_name(joint.node_b.get_name_count() - 1)
-		var weight := .15
-		if part == &"Torso":
-			weight = .39
-		elif part == &"ArmR":
-			weight = 0.
-		elif part == &"ArmL":
-			weight = .34
-		elif part in [&"ThighL", &"ThighR", &"FootL", &"FootR"]:
-			weight = .12 if feet.swing != 0 else 0.
-		target = target.slerp(rotation_goal(part), blend * weight)
+		target = mixer.rotation(part, target)
 	if ik_weight > 0. and joint == shoulders.get("R"):
 		# Express both orientations in the moving motor frame before computing error.
 		var frame: Basis = joint.get_meta("arm_bind") * relative.inverse()
@@ -122,14 +89,16 @@ func shoulder_origin() -> Vector3:
 
 func aim(reach: float) -> void:
 	super(reach)
+	mixer.clear()
 	ik_weight = 0.
 	if not clip_enabled or not attacking or not upright() or interrupted or yielding or not kit:
 		return
 	if hand != "R" or hand != lead_hand or technique != Punch.STEP_JAB or not high_target or feint:
 		return
 	if blend > 0.:
-		var rear := clampf(rotation_goal("ForeL").get_euler().z, .025, 2.52)
-		targets["ForeL"] = lerpf(targets["ForeL"], targets["ArmL"] + rear, blend * .34)
+		mixer.push(pose.rotations, Jab.UPPER, blend)
+		mixer.push(pose.rotations, Jab.LEGS if feet.swing != 0 else Jab.PLANTED, blend)
+		targets["ForeL"] = mixer.hinge(&"ForeL", targets["ForeL"], targets["ArmL"], .025, 2.52)
 	var pull := strike_time - release_time if release_time >= 0. else 0.
 	ik_weight = smoothstep(0., .05, strike_time) * (1. - smoothstep(.20, .33, pull))
 	if not working("ArmR"):
@@ -140,20 +109,16 @@ func aim(reach: float) -> void:
 	var direction := (punch_point - shoulder_origin()).normalized()
 	var lag := maxf(0., 1. - shoulder_rates["R"])
 	direction = direction.rotated(Vector3.BACK, B.VISOR_BIAS + .48 * lag)
-	var progress := smoothstep(.105, .27, sample_time) * (1. - smoothstep(.32, .59, sample_time))
+	var progress := Jab.extension(pose.time)
 	var offset := guard_offset.lerp(direction * (a + b - .004), progress)
 	if connected:
 		offset = contact_offset.lerp(guard_offset, smoothstep(.02, .24, pull))
 	var goal := pelvis.basis.inverse() * offset
-	var yaw := clampf(atan2(-goal.z, goal.x), -.98, .98)
-	var cosine := (goal.length_squared() - a * a - b * b) / (2. * a * b)
-	var bend := clampf(acos(clampf(cosine, -1., 1.)), .025, 2.52)
-	var elevation := atan2(goal.y, Vector2(goal.x, goal.z).length())
-	var pitch := elevation + PI / 2. - atan2(b * sin(bend), a + b * cos(bend))
+	arm_ik.solve(goal, a, b)
 	var old_bend: float = targets["ForeR"] - targets["ArmR"]
-	targets["ArmR"] = lerpf(targets["ArmR"], pitch, ik_weight)
-	targets["ForeR"] = targets["ArmR"] + lerpf(old_bend, bend, ik_weight)
-	line["R"] = lerpf(line["R"], yaw, ik_weight)
+	targets["ArmR"] = lerpf(targets["ArmR"], arm_ik.pitch, ik_weight)
+	targets["ForeR"] = targets["ArmR"] + lerpf(old_bend, arm_ik.bend, ik_weight)
+	line["R"] = lerpf(line["R"], arm_ik.yaw, ik_weight)
 	arm_roll *= 1. - ik_weight
 
 
@@ -170,6 +135,7 @@ func receive_contact(hit) -> void:
 	var shape := arm.shape_owner_get_owner(arm.shape_find_owner(hit.receiver_shape))
 	if shape.name == &"Shoulder" and blend > 0. and release_time < 0.:
 		interrupted = true
+		mixer.clear()
 		blend = 0.
 		brace_upper = get_node("ArmR").basis
 		brace_bend = (brace_upper.inverse() * get_node("ForeR").basis).get_euler().z

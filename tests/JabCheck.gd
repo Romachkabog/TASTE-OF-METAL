@@ -23,19 +23,19 @@ func check_clip() -> void:
 	var probe := Controller.new()
 	root.add_child(probe)
 	probe.sample_clip(0.)
-	var guard := probe.rotation_goal("ArmR")
-	var bones := probe.skeleton
+	var guard := probe.pose.rotations[&"ArmR"]
+	var bones := probe.pose.skeleton
 	check(bones.get_bone_count() == 13, "Missing rigid links")
 	for part in Tape.PARTS:
 		check(bones.find_bone(part) >= 0, "Missing " + part)
 	var length := bones.get_bone_rest(bones.find_bone("ForeR")).origin.length()
 	check(absf(length - Controller.B.UPPER_ARM) < .0001, "GLB scale")
 	probe.sample_clip(.30)
-	var shoulder := probe.rotation_goal("ArmR").get_euler()
+	var shoulder := probe.pose.rotations[&"ArmR"].get_euler()
 	check(shoulder.distance_to(Vector3(-.07, -.09, 2.13)) < .001, "Shoulder axes")
-	check(absf(probe.rotation_goal("ForeR").get_euler().z - .075) < .001, "Elbow axis")
+	check(absf(probe.pose.rotations[&"ForeR"].get_euler().z - .075) < .001, "Elbow axis")
 	probe.sample_clip(.70)
-	check(probe.rotation_goal("ArmR").is_equal_approx(guard), "Clip return")
+	check(probe.pose.rotations[&"ArmR"].is_equal_approx(guard), "Clip return")
 	check(absf(bones.get_bone_pose_position(bones.find_bone("Pelvis")).x - .35) < .001,
 		"Root displacement")
 	probe.free()

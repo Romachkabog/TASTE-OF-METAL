@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Живые роботы 2.0](living-robots-2.md) | motion/ClipPose, motion/PoseMixer, motion/JabMotion, motion/ArmIK, StepJabRig | PoseCheck, JabCheck, JabCheck --support |
 | [Джеб и траектория кулака](jab-trajectory.md) | art/source/jab.py, art/motion/jab.glb, StepJabRig, GloveHit.receiver_shape | JabCheck, JabViews, encode_jab.py |
 | [Живые роботы, этап 0](living-robots.md) | ActiveRig.joint_probe, DecisionLog, GloveHit, тестовые сценарии BoutBaseline и BoutViews | EvasionCheck, MotionCheck, ImpactCheck, повтор записи с тем же зерном |
 | [Условия приводов](energy.md) | ChipProgram.local_value, triple_ready, threshold_max, ChipEditor, DecisionLog, TacticText | DriveSensorCheck, TacticsCheck, CpuCheck, PerceptionCheck, LocalDuelCheck |
