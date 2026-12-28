@@ -5,6 +5,7 @@
 | Задача | Где искать | Проверки |
 |---|---|---|
 | [Ходьба, остановка и путь в угол](living-robots-2.md) | ArenaRig, motion/WalkMotion, Footwork.load_step, CornerWalk | WalkCheck, WalkCheck --baseline, ArenaViews --walk |
+| [Боковой шаг и поворот](living-robots-2.md) | ArenaRig, Footwork.flank_step, ActiveRig.floor_contact | TurnCheck, TurnCheck --baseline, ArenaViews --turn |
 | [Индивидуальный ритм и смена дистанции](living-robots-2.md) | ArenaRig.start_rhythm, ArenaRig.perform, LivingStand | RhythmCheck, ArenaViews |
 | [Стойка вблизи и выход в джеб](living-robots-2.md) | ArenaRig, motion/CloseGuard, GloveHit | CloseCheck, CloseCheck --baseline, ArenaViews |
 | [Стойка в движении и отсчёт](living-robots-2.md) | scenes/LivingStand.tscn, ArenaRig, ShowMove.THREAT, Referee | ArenaCheck, ArenaViews |

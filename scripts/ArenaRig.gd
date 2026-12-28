@@ -3,6 +3,7 @@ extends "res://scripts/StepJabRig.gd"
 
 const RoundPhase = preload("res://scripts/Referee.gd").Phase
 const Show = preload("res://scripts/ShowMove.gd")
+var turn_enabled := true
 var walk_enabled := true
 var walking := preload("res://scripts/motion/WalkMotion.gd").new()
 var close_enabled := true
@@ -147,10 +148,20 @@ func travel_request() -> Vector2:
 	var move := super()
 	if drift != 0. and move == Vector2.ZERO:
 		move.y = drift * lerpf(.62, 1., smoothstep(0., 25., stamina))
+	var along := absf(move.x) > .1 or absf(feet.intent.x) > .1 \
+			or (feet.swing != 0 and absf(feet.finish.x - feet.start.x) > .07)
+	var across := turn_enabled and relaxed <= 0. and (absf(move.y) > .1 or absf(feet.intent.y) > .1 \
+			or (feet.flank_step and feet.swing != 0) or absf(angle_difference(pelvis.rotation.y, heading)) > .295)
 	feet.load_step = walk_enabled and not attacking and not running and not motion.active \
-			and not evading and (absf(move.x) > .1 or absf(feet.intent.x) > .1 \
-			or (feet.swing != 0 and absf(feet.finish.x - feet.start.x) > .07))
+			and not evading and (along or across)
+	feet.flank_step = across and feet.load_step
 	return move
+
+
+func step_contact(foot: RigidBody3D) -> bool:
+	if not feet.flank_step:
+		return super(foot)
+	return foot_down(foot) and floor_contact(foot)
 
 
 func aim(reach: float) -> void:

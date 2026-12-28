@@ -6,6 +6,8 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	var walk := args.has("--walk")
 	args.erase("--walk")
+	var turn := args.has("--turn")
+	args.erase("--turn")
 	if args.size() != 1 or DisplayServer.get_name() == "headless":
 		quit(2)
 		return
@@ -20,6 +22,7 @@ func run() -> void:
 	for i in 2:
 		var robot := Rig.new()
 		robot.opponent = i == 1
+		robot.visible = not turn or i == 0
 		robot.dueling = true
 		robot.process_mode = Node.PROCESS_MODE_DISABLED
 		world.add_child(robot)
@@ -70,7 +73,13 @@ func run() -> void:
 		for tick in entry[1].size():
 			for i in parts.size():
 				parts[i].global_transform = entry[1][tick][i]
-			if walk:
+			if turn:
+				center = Vector3(-1.90, .94, .10)
+				cam.size = 3.04
+				cam.position = center + Vector3(9, 5, 3)
+				cam.look_at(center)
+				rails.sightline(cam.position)
+			elif walk:
 				var hip: Vector3 = parts[0].global_position
 				hip.y = .96
 				center = hip if tick == 0 else center.lerp(hip, .18)

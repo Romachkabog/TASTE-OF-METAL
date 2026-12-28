@@ -895,6 +895,16 @@ func transfer_burst() -> bool:
 	return false
 
 
+func floor_contact(foot: RigidBody3D) -> bool:
+	var state := PhysicsServer3D.body_get_direct_state(foot.get_rid())
+	for i in state.get_contact_count():
+		var surface := state.get_contact_collider_object(i)
+		if (surface is StaticBody3D and surface.collision_layer & FLOOR_LAYER
+				and state.get_contact_local_normal(i).y > .65):
+			return true
+	return false
+
+
 func step_contact(foot: RigidBody3D) -> bool:
 	return foot.get_contact_count() > 0
 

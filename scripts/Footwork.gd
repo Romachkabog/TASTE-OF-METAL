@@ -7,6 +7,7 @@ const B = preload("res://scripts/BalanceConfig.gd")
 # The left has the opposite offset. Only change support after touchdown.
 var offset := Vector2.ZERO
 var load_step := false
+var flank_step := false
 var intent := Vector2.ZERO
 var start := Vector2.ZERO
 var finish := Vector2.ZERO
@@ -129,6 +130,9 @@ func tick(
 		var side := 1 if goal.dot(Vector2(B.BOXING_STANCE * split, B.HIP_SPAN)) >= 0. else -1
 		if next != 0 and (relaxed > 0. or not offset.is_zero_approx() or not moving):
 			side = next
+		# On reversal close with the outboard boot while the inside foot is still loaded.
+		if flank_step and offset.y > .05 and absf(offset.x) < .04 and next * goal.y > .16:
+			side = -next
 		pivot = pivoting and not moving
 		sprint_step = running and moving
 		var opening := pivot and offset.is_zero_approx()
@@ -158,6 +162,9 @@ func tick(
 			# Plan reach with the available drive at the start of weight transfer.
 			if not running:
 				travel *= lerpf(.55, 1., reserve)
+				# Limit lateral acceleration on repeated steps with fast drives.
+				if flank_step and absf(goal.x) < .1:
+					travel.y /= lerpf(1., maxf(rate * rate, 1.), smoothstep(.5, 1., absf(intent.y)))
 				if load_step and goal.x < 0.:
 					travel.x *= minf(rate, 1.)
 			finish = Vector2(
@@ -187,6 +194,11 @@ func tick(
 			lift = 0.
 			transfer = 0.
 			return
+	# Brake a lateral opening before the boot lands. Keep the current spread as a lower bound.
+	if flank_step and not pivot and start.is_zero_approx() and phase < .72 \
+			and finish.y > .05 and absf(finish.x) < .04:
+		if goal.y * swing < -.16 or braking_step:
+			finish.y = maxf(offset.y, finish.y - dt * reserve * 1.65)
 	if load_step and not pivot and phase < .50 and not finish.is_zero_approx():
 		# Shorten a committed step only while the toe is still rising.
 		var reversing := goal.dot((finish - start) * swing) < 0.
