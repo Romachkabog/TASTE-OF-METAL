@@ -2,6 +2,7 @@ extends RefCounted
 
 # Small joint commands layered on the stance. No body transforms, extra
 # impulses or independent animation clock: the tape records the solved pose.
+const GuardReturn = preload("res://scripts/motion/GuardReturn.gd")
 const Punch = preload("res://scripts/PunchMotion.gd")
 var cycle := 0.
 var blend := 0.
@@ -28,6 +29,7 @@ var step := Vector2.ZERO
 var step_time := 0.
 var landing := 0.
 var stepping := false
+var cover: GuardReturn
 var guard_side := 0.
 var guard_load := 0.
 var link := 0.
@@ -83,8 +85,11 @@ func absorb(bot, hit) -> void:
 	var body: bool = hit.zone == &"Torso"
 	var strength := load * (.40 if hit.blocked else 1.)
 	if hit.blocked:
-		guard_side = 1. if hit.zone == &"ArmR" else -1.
-		guard_load = minf(.18, guard_load + load * .32)
+		if cover:
+			cover.receive(bot, hit, load)
+		else:
+			guard_side = 1. if hit.zone == &"ArmR" else -1.
+			guard_load = minf(.18, guard_load + load * .32)
 		velocity = minf(2.4, velocity + load * 3.2)
 	elif head or body or hit.impulse >= 24.:
 		var inertia := clampf(112. / maxf(bot.total_mass, 1.), .68, 1.32)
@@ -128,6 +133,8 @@ func settle(bot, dt: float) -> void:
 	if bot.feet.swing != 0 and not bot.feet.sprint_step:
 		load = smoothstep(.62, .94, bot.feet.phase) * minf(1., bot.feet.intent.length())
 	landing = move_toward(landing, load * (.004 + .006 * weight), dt * .062)
+	if cover:
+		cover.advance(bot, dt)
 	guard_load = move_toward(guard_load, 0., dt * .74)
 	compression = move_toward(compression, 0., dt * .19)
 	var spring := lerpf(23., 16., weight)
@@ -152,6 +159,8 @@ func observe(bot, rival, counting: bool, dt: float) -> void:
 		compression = 0.
 		rate = Vector3.ZERO
 		deflection = Vector3.ZERO
+		if cover:
+			cover.reset()
 		guard_load = 0.
 		recoil_scale = Vector2.ONE
 		pitch = 0.
@@ -214,7 +223,9 @@ func pose(bot) -> void:
 	var targets: Dictionary = bot.targets
 	targets.Torso += pitch - blend * fatigue * .065 - shock * .42
 	targets.Head += pitch * .58 + threat * .044 - nod + shock
-	if bot.guarding and guard_load > 0.:
+	if bot.guarding and cover:
+		cover.apply(bot)
+	elif bot.guarding and guard_load > 0.:
 		var side := "R" if guard_side > 0. else "L"
 		targets["Arm" + side] -= guard_load
 		targets["Fore" + side] += guard_load * .4

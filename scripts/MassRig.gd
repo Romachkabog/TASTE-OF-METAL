@@ -8,6 +8,21 @@ const DRIVE_SCALE := 2.65
 var brake_enabled := true
 
 
+func reset(
+	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
+) -> void:
+	super(use_heavy, carried_hp, design, plan)
+	if kit:
+		dynamics.cover = Dynamics.GuardReturn.new()
+		# Compare the installed lever to the arms rated for this chassis.
+		var stock: int = kit.models[Kit.CORE]
+		var scale: float = SCALE[kit.weight_class(Kit.CORE)]
+		var rated := kit.arm_inertia(Kit.KG[2][stock] * scale, Kit.KG[3][stock] * scale)
+		for i in 2:
+			var lever := kit.arm_inertia(installed(Kit.ARM_L + i), installed(Kit.FIST_L + i))
+			dynamics.cover.response[i] = clampf(sqrt(rated / lever), .55, 1.16)
+
+
 func installed(slot: int) -> float:
 	return kit.kg(slot) * SCALE[kit.weight_class(slot)]
 

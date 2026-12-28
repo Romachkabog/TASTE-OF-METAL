@@ -6,6 +6,7 @@
 |---|---|---|
 | [Ходьба, остановка и путь в угол](living-robots-2.md) | ArenaRig, motion/WalkMotion, Footwork.load_step, CornerWalk | WalkCheck, WalkCheck --baseline, ArenaViews --walk |
 | [Боковой шаг и поворот](living-robots-2.md) | ArenaRig, Footwork.flank_step, ActiveRig.floor_contact | TurnCheck, TurnCheck --baseline, ArenaViews --turn |
+| [Возврат рук после блока](living-robots-2.md) | MassRig, FighterDynamics, motion/GuardReturn | GuardImpactCheck, ResponseCheck, SteadyCheck |
 | [Калибровка массы и разгона](living-robots-2.md) | MassStand, MassRig, ActiveRig | MassCheck, BrakeCheck, SteadyCheck, RunCheck, SizeCheck |
 | [Бег, рывок и отскок](living-robots-2.md) | ArenaRig, motion/RunMotion, RingMovement.push | RunCheck, RunCheck --baseline, ArenaViews --run |
 | [Индивидуальный ритм и смена дистанции](living-robots-2.md) | ArenaRig.start_rhythm, ArenaRig.perform, LivingStand | RhythmCheck, ArenaViews |
