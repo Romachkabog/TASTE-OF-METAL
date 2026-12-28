@@ -35,7 +35,7 @@ func balance_limit() -> float:
 	if tipping <= 0.:
 		return super()
 	var reserve := 0.
-	if support.size() and (floor_contact(forward_foot) or floor_contact(rear_foot)):
+	if support.size():
 		var direction := lean.normalized()
 		var margin := -INF
 		for point in support:
@@ -52,3 +52,17 @@ func brace_contact(part: RigidBody3D) -> void:
 		return
 	if part.name.begins_with("Fore") or (technique == Punch.KICK and part.name.begins_with("Foot")):
 		part.physics_material_override.friction = IMPACT_FRICTION
+
+
+# Ropes and the opponent can touch a boot during recovery. Keep the
+# collision response, but only a working leg on the mat grants support.
+func foot_down(foot: RigidBody3D) -> bool:
+	return super(foot) and floor_contact(foot)
+
+
+func step_contact(foot: RigidBody3D) -> bool:
+	return foot_down(foot)
+
+
+func can_kick() -> bool:
+	return super() and foot_down(rear_foot)

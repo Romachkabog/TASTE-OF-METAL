@@ -4,6 +4,8 @@ extends "res://tests/BoutViews.gd"
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var ropes := args.has("--ropes")
+	args.erase("--ropes")
 	var height := args.has("--height")
 	args.erase("--height")
 	var walk := args.has("--walk")
@@ -48,7 +50,7 @@ func run() -> void:
 		light.rotation_degrees = angle
 		light.light_energy = 1.5
 		world.add_child(light)
-	box(Vector3(4.7, .1, 3.96), Vector3(0, -.05, 0), Color("354251"))
+	box(Vector3(6.4 if ropes else 4.7, .1, 3.96), Vector3(0, -.05, 0), Color("354251"))
 	for i in range(-4, 5):
 		box(Vector3(.008, .002, 3.96), Vector3(.5 * i, 0, 0), Color("495869"))
 	for i in range(-3, 4):
@@ -78,7 +80,13 @@ func run() -> void:
 		for tick in entry[1].size():
 			for i in parts.size():
 				parts[i].global_transform = entry[1][tick][i]
-			if sprint:
+			if ropes:
+				center = Vector3(2.14, 1.08, 0.)
+				cam.size = 3.15
+				cam.position = center + Vector3(-3.2, 2.7, 10)
+				cam.look_at(center)
+				rails.sightline(cam.position)
+			elif sprint:
 				center = Vector3(-.44, .99, 0.)
 				cam.size = 2.83
 				cam.position = center + Vector3(3.2, 2.15, 10)
