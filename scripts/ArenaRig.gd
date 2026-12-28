@@ -3,6 +3,8 @@ extends "res://scripts/StepJabRig.gd"
 
 const RoundPhase = preload("res://scripts/Referee.gd").Phase
 const Show = preload("res://scripts/ShowMove.gd")
+var close_enabled := true
+var close_guard := preload("res://scripts/motion/CloseGuard.gd").new()
 var drift := 0.
 var side_sign := 1.
 var beat := 0.
@@ -19,6 +21,7 @@ func reset(
 	drift = 0.
 	side_sign = -1. if opponent else 1.
 	beat = 0.
+	close_guard.reset()
 	turn_in = 1.28 if opponent else 1.65
 	swagger = 0.
 	showing = false
@@ -40,6 +43,7 @@ func _physics_process(dt: float) -> void:
 
 
 func withdraw() -> void:
+	close_guard.reset()
 	if showing:
 		gesture.stop()
 	showing = false
@@ -67,6 +71,7 @@ func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
 	var ready := 1. - smoothstep(1.18, 1.95, distance)
 	posture.request = Vector2(.052 * sin(beat), .042 * sin(beat + .9)) * (1. - .54 * ready)
 	if safe_show:
+		close_guard.reset()
 		var local := global_basis.inverse() * delta
 		heading = rotate_toward(heading, atan2(-local.z, local.x), 1.85 * dt)
 		# Alternate a single challenge with a silent walk on the next count.
@@ -86,6 +91,10 @@ func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
 		showing = false
 		show_time = 0.
 		swagger = 0.
+		if close_enabled and entry_guard <= 0. and not unbalanced_air:
+			close_guard.advance(self, distance, dt)
+		else:
+			close_guard.reset()
 	# Tactical requests, including retreat during a count, always win.
 	if stride != 0. or sidestep != 0. or showing or distance < 1.36 or other.attacking:
 		drift = 0.
@@ -114,6 +123,7 @@ func travel_request() -> Vector2:
 
 func aim(reach: float) -> void:
 	super(reach)
+	close_guard.apply(self)
 	if swagger <= 0. or not upright() or live or attacking:
 		return
 	var weight := swagger * (1. - gesture.weight)

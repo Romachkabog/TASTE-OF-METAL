@@ -4,6 +4,7 @@
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Стойка вблизи и выход в джеб](living-robots-2.md) | ArenaRig, motion/CloseGuard, GloveHit | CloseCheck, CloseCheck --baseline, ArenaViews |
 | [Стойка в движении и отсчёт](living-robots-2.md) | scenes/LivingStand.tscn, ArenaRig, ShowMove.THREAT, Referee | ArenaCheck, ArenaViews |
 | [Живые роботы 2.0](living-robots-2.md) | motion/ClipPose, motion/PoseMixer, motion/Posture, motion/JabMotion, motion/ArmIK, StepJabRig | PoseCheck, JabCheck, JabCheck --support, JabCheck --posture |
 | [Джеб и траектория кулака](jab-trajectory.md) | art/source/jab.py, art/motion/jab.glb, StepJabRig, GloveHit.receiver_shape | JabCheck, JabViews, encode_jab.py |

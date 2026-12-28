@@ -46,17 +46,34 @@ func run() -> void:
 	var cam := Camera3D.new()
 	world.add_child(cam)
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 3.24
-	cam.position = Vector3(2.8, 4.65, 10)
-	cam.look_at(Vector3(0, .92, .16))
+	var rails := preload("res://scripts/RingView.gd").new()
+	world.add_child(rails)
 	var n := 0
-	for frame in entry[1]:
-		for i in parts.size():
-			parts[i].global_transform = frame[i]
-		await RenderingServer.frame_post_draw
-		if root.get_texture().get_image().save_jpg(dir.path_join("%03d.jpg" % n), .97) != OK:
-			quit(1)
-			return
-		n += 1
+	while true:
+		var close := entry.size() == 4
+		rails.visible = close
+		if close:
+			var focus := Vector3(entry[3], 1.01, 0)
+			cam.size = 2.67
+			cam.position = focus + Vector3(-1.28, 1.54, 10)
+			cam.look_at(focus)
+			rails.sightline(cam.position)
+		else:
+			cam.size = 3.24
+			cam.position = Vector3(2.8, 4.65, 10)
+			cam.look_at(Vector3(0, .92, .16))
+		for tick in entry[1].size():
+			for i in parts.size():
+				parts[i].global_transform = entry[1][tick][i]
+			if close:
+				rails.display(entry[2][tick])
+			await RenderingServer.frame_post_draw
+			if root.get_texture().get_image().save_jpg(dir.path_join("%03d.jpg" % n), .97) != OK:
+				quit(1)
+				return
+			n += 1
+		if file.get_position() >= file.get_length():
+			break
+		entry = file.get_var()
 	print("Arena frames ", n)
 	quit(0 if n else 1)
