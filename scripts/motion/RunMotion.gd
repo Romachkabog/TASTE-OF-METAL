@@ -24,11 +24,23 @@ const DRIVE := [
 ]
 # Absolute pitches and shoulder bearing, from trailing elbow to high fist.
 const ARMS := [
-	Vector4(0., -1.02, .38, .14),
-	Vector4(.27, -.52, .94, .08),
-	Vector4(.5, .08, 1.61, -.045),
-	Vector4(.78, .82, 2.26, -.135),
-	Vector4(1., 1.23, 2.68, -.19)
+	Vector4(0., -1.28, -.39, .03),
+	Vector4(.22, -.93, .12, .02),
+	Vector4(.45, -.12, 1.48, -.04),
+	Vector4(.66, .62, 2.19, -.105),
+	Vector4(.88, 1.01, 2.57, -.14),
+	Vector4(1., 1.13, 2.69, -.13)
+]
+
+# Retreat: load over the front leg, pull the visor behind the guard,
+# then fold over the landing. Pitch, lead reach, rear cover.
+const BACKSTEP := [
+	Vector4(0., 0., 0., 0.),
+	Vector4(.13, -.09, -.12, .08),
+	Vector4(.34, .22, .36, .12),
+	Vector4(.53, .19, .29, .08),
+	Vector4(.76, -.11, -.16, -.09),
+	Vector4(1., 0., 0., 0.)
 ]
 
 var shoulder := 0.
@@ -84,23 +96,39 @@ func apply(bot) -> void:
 	var burst: bool = bot.motion.active and bot.motion.kind != bot.Motion.LEAP
 	if not burst:
 		return
+	var phase: float = bot.motion.age / bot.motion.duration
+	var back: bool = bot.motion.kind == bot.Motion.BACK
+	var retreat := FootClips.pose(BACKSTEP, phase) if back else Vector3.ZERO
+	if back:
+		bot.targets.Torso += retreat.x
+		bot.targets.Head -= .32 * retreat.x
 	for side in ["R", "L"]:
 		var arm: String = "Arm" + side
 		var fore: String = "Fore" + side
 		if not bot.working(arm):
 			continue
-		var mirror := 1. if side == "R" else -1.
-		var phase: float = bot.motion.age / bot.motion.duration
-		var axis: Vector2 = bot.motion.axis
-		var reach := mirror * (axis.y + .65 * axis.x)
-		bot.targets[arm] += reach * .32 * sin(TAU * phase)
-		bot.targets[fore] += reach * .26 * sin(TAU * pow(phase, 1.32))
+		if back:
+			var lead: bool = side == bot.lead_hand
+			bot.targets[arm] += retreat.y if lead else retreat.z
+			bot.targets[fore] += -.55 * retreat.y if lead else retreat.z
+		else:
+			var mirror := 1. if side == "R" else -1.
+			var axis: Vector2 = bot.motion.axis
+			var reach := mirror * (axis.y + .65 * axis.x)
+			bot.targets[arm] += reach * .32 * sin(TAU * phase)
+			bot.targets[fore] += reach * .26 * sin(TAU * pow(phase, 1.32))
 		var upper: float = bot.targets[arm]
 		bot.targets[fore] = clampf(bot.targets[fore], upper + .025, upper + 2.52)
 
 
+# Open the trailing elbow even as the arm passes vertical, where yaw
+# alone cannot move it away from the ribs.
+func flare(side: float) -> float:
+	return -side * (.035 + .19 * smoothstep(-.40, .78, side * shoulder))
+
+
 func arm_pose(side: float) -> Vector3:
 	var pose := FootClips.pose(ARMS, .5 - .5 * side * shoulder)
-	pose.y = FootClips.pose(ARMS, .5 - .5 * side * elbow).y
+	pose.y = FootClips.pose(ARMS, .5 - .5 * side * lerpf(shoulder, elbow, .32)).y
 	pose.y = clampf(pose.y, pose.x + .025, pose.x + 2.52)
 	return pose

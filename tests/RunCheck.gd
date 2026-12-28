@@ -50,6 +50,7 @@ func run_trial(profile: int, kind: int) -> void:
 	var swing := 0.
 	var min_turn := 0.
 	var max_turn := 0.
+	var backswing := Vector2.ZERO
 	var cutoff := 100 if kind == 0 else 47
 	ring.judge.phase = Actor.RoundPhase.FIGHT
 	bot.live = true
@@ -73,6 +74,10 @@ func run_trial(profile: int, kind: int) -> void:
 		if t < cutoff:
 			drive.sample(bot)
 			if kind == 0 and not baseline:
+				for i in 2:
+					var side := "R" if i else "L"
+					var glove: Node3D = bot.get_node("Fore" + side + "/Glove")
+					backswing[i] = maxf(backswing[i], -bot.torso.to_local(glove.global_position).x)
 				min_turn = minf(min_turn, bot.feet.twist)
 				max_turn = maxf(max_turn, bot.feet.twist)
 			travel = maxf(travel, (pos - start).dot(axis))
@@ -103,6 +108,9 @@ func run_trial(profile: int, kind: int) -> void:
 	if kind == 0:
 		check(travel > .75 and drift < .8 and drive.steps >= 4, "Run " + label)
 		check(baseline or (min_turn < -.15 and max_turn > .15), "Missing shoulder reversal " + label)
+		if not baseline:
+			print("Gloves behind chest (m) L/R ", backswing)
+			check(minf(backswing.x, backswing.y) > .06, "Short backswing " + label)
 		check(baseline or swing > .1, "No arm follow-through " + label)
 	else:
 		check(bot.motion.released and travel > .44 and travel < .95, "Burst " + label)

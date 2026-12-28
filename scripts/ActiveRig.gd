@@ -432,6 +432,9 @@ func drive_waist(reach: float) -> void:
 		if kit and upright():
 			# Express the desired shoulder plane in the turning pelvis frame.
 			var swing := Basis(Vector3.UP, line[side]) * Basis(Vector3.BACK, targets["Arm" + side])
+			if running and feet.run_motion and feet.run_motion.enabled and not attacking:
+				var flare: float = feet.run_motion.flare(1. if side == "R" else -1.)
+				swing *= Basis(Vector3.RIGHT, flare * feet.sprint * (1. - shoulder_entry))
 			if (
 				attacking
 				and side == hand
