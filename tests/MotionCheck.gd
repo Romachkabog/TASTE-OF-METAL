@@ -9,6 +9,8 @@ var samples := {}
 var slides := {}
 var planted := {}
 var last_action := {}
+var last_touch := {}
+var last_burst := {}
 var feet := {}
 var hz := Engine.physics_ticks_per_second
 
@@ -116,6 +118,13 @@ func sole(bot, foot: RigidBody3D, phase: String) -> void:
 			slides[bucket].append(speed)
 			if speed > 300.:
 				var last: Array = last_action.get(bot, ["none", -1])
+				var tick := Engine.get_physics_frames()
+				var burst: Array = last_burst.get(bot, [-1, 0, 0.])
+				print("Peak motion ", burst[1], " age ", snappedf(burst[2], .001),
+					" since ", tick - burst[0] if burst[0] >= 0 else -1,
+					" contact ", tick - last_touch[bot] if last_touch.has(bot) else -1,
+					" pelvis ", snappedf(bot.pelvis.linear_velocity.length(), .01),
+					" request ", Vector2(bot.stride, bot.sidestep), " intent ", bot.feet.intent)
 				print("Fast sole ", foot.name, " ", phase, " cm/s ", snappedf(speed, .1),
 					" ticks since hit ", age if event[0] >= 0 else -1, " impulse ", event[1],
 					" last ", last[0], " age ", Engine.get_physics_frames() - last[1] if last[1] >= 0 else -1,
@@ -259,6 +268,57 @@ func paths(diagonal := false) -> void:
 	check(means.slide_cm_s < 13. and means.tilt < 6., "Unstable stance during walking")
 
 
+func bursts() -> void:
+	var args := OS.get_cmdline_user_args()
+	var record := args.find("--record")
+	var frames := []
+	for profile in [0, 1, 2, 4, 6]:
+		for kind in [Stage.Rig.Motion.DASH, Stage.Rig.Motion.BACK, Stage.Rig.Motion.CUT]:
+			configure(profile)
+			var bot = ring.rig
+			bot.position.x = 0.
+			ring.rival.position.x = 4.
+			for tick in 80:
+				await physics_frame
+			planted.clear()
+			var origin: Vector3 = bot.pelvis.global_position
+			check(bot.motion.start(bot, kind), "Burst denied")
+			var axis := Stage.Rig.Motion.world_axis(bot, bot.motion.axis)
+			var travel := 0.
+			for tick in 106:
+				await physics_frame
+				if record >= 0 and profile == 0 and tick < 64:
+					var pose := []
+					for id in Stage.Tape.PARTS:
+						pose.append(bot.get_node(id).global_transform)
+					var mask := int(bot.foot_down(bot.rear_foot)) + 2 * int(bot.foot_down(bot.forward_foot))
+					frames.append([["", "dash", "back", "cut"][kind], pose, mask])
+				travel = maxf(travel, (bot.pelvis.global_position - origin).dot(axis))
+				for foot in [bot.forward_foot, bot.rear_foot]:
+					sole(bot, foot, "launch" if tick < 15 else "brake")
+			check(bot.upright() and bot.planted() and not bot.motion.active, "Failed landing")
+			check(travel > .20 and travel < 1., "Burst travel")
+			check(slides.has("sole_launch") and slides.has("sole_brake"), "Missing contacts")
+			for phase in slides:
+				var speeds: Array = slides[phase]
+				print("Burst %d %d %.3f %s peak %.1f path %.2f" % [
+					profile, kind, travel, phase, speeds.max(), speeds.reduce(sum_speed, 0.) / hz])
+			slides.clear()
+			samples.clear()
+
+	if record >= 0:
+		check(record + 1 < args.size() and frames.size() == 192, "Missing recording path or poses")
+		if failed:
+			return
+		var file := FileAccess.open(args[record + 1], FileAccess.WRITE)
+		if not file:
+			check(false, "Cannot write burst recording")
+			return
+		file.store_var({"version": 2, "profile": 0, "baseline": not args.has("--support"), "frames": frames})
+		file.flush()
+		check(file.get_error() == OK, "Burst recording failed")
+
+
 func stops() -> void:
 	for profile in [0, 1]:
 		for direction: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
@@ -293,10 +353,27 @@ func stops() -> void:
 			report("Stop %d %s" % [profile, direction])
 
 
+func observe_contacts(bot, rival) -> void:
+	var tick := Engine.get_physics_frames()
+	if bot.motion.active:
+		last_burst[bot] = [tick, bot.motion.kind, bot.motion.age]
+	for part in bot.bodies:
+		if part.get_contact_count() == 0:
+			continue
+		var state := PhysicsServer3D.body_get_direct_state(part.get_rid())
+		for i in state.get_contact_count():
+			var body := state.get_contact_collider_object(i)
+			if body is RigidBody3D and body in rival.bodies:
+				last_touch[bot] = tick
+				return
+
+
 func bouts() -> void:
 	var dodges := 0
 	for index in PROFILES.size():
 		last_action.clear()
+		last_touch.clear()
+		last_burst.clear()
 		ring.impacts.clear()
 		planted.clear()
 		configure(PROFILES[index])
@@ -312,6 +389,7 @@ func bouts() -> void:
 				continue
 			for side in 2:
 				var bot = ring.bots[side]
+				observe_contacts(bot, ring.bots[1 - side])
 				var dodging: bool = "evading" in bot and bot.evading
 				if dodging:
 					dodges += 1
@@ -354,7 +432,9 @@ func run() -> void:
 	root.add_child(ring)
 	check(hz == 120, "Motion checks require the project tick rate")
 	check_landing()
-	if OS.get_cmdline_user_args().has("--stops"):
+	if OS.get_cmdline_user_args().has("--bursts"):
+		await bursts()
+	elif OS.get_cmdline_user_args().has("--stops"):
 		await stops()
 	elif OS.get_cmdline_user_args().has("--diagonal"):
 		await paths(true)

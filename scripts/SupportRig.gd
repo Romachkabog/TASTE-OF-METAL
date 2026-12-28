@@ -23,5 +23,9 @@ func travel_request() -> Vector2:
 	return super()
 
 
+func transfer_burst() -> bool:
+	return support_enabled
+
+
 func step_contact(foot: RigidBody3D) -> bool:
 	return foot_down(foot) if support_enabled else super(foot)

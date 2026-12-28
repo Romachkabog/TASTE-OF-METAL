@@ -93,15 +93,27 @@ func start(rig, move: int, side := 1.) -> bool:
 	return true
 
 
-# Apply the same change in speed at each link's centre of mass, without
-# rotating the pelvis by an impulse applied high above the support foot.
-static func push(rig, direction: Vector2, speed: float, rise: float) -> void:
+# On a burst, leave horizontal traction to the boot and the lower leg.
+# Pass the withheld impulse to the hips, keeping net linear impulse fixed.
+static func push(rig, direction: Vector2, speed: float, rise: float, transfer := false) -> void:
 	var lane := world_axis(rig, direction)
 	var velocity: Vector3 = rig.pelvis.linear_velocity
 	var delta := lane * clampf(speed - velocity.dot(lane), 0., speed * 1.15)
 	delta.y = maxf(0., rise - velocity.y)
+	var right: bool = transfer and rig.foot_down(rig.forward_foot)
+	var left: bool = transfer and rig.foot_down(rig.rear_foot)
+	var hips := Vector3.ZERO
 	for link in rig.bodies:
-		link.apply_central_impulse(delta * link.mass)
+		var impulse: Vector3 = delta * link.mass
+		if (right and link.name in [&"FootR", &"ShinR"]) or (left and link.name in [&"FootL", &"ShinL"]):
+			# The shin centre moves about half as far as the knee at toe-off.
+			var share := 1. if link == rig.forward_foot or link == rig.rear_foot else .5
+			var horizontal := impulse.slide(Vector3.UP) * share
+			hips += horizontal
+			impulse -= horizontal
+		link.apply_central_impulse(impulse)
+	if transfer:
+		rig.pelvis.apply_central_impulse(hips)
 
 
 func tick(rig, dt: float) -> void:
@@ -124,7 +136,8 @@ func tick(rig, dt: float) -> void:
 			return
 		released = true
 		var speed: float = B.LEAP_FORWARD if jump else B.PUSH_SPEED * rig.step_rate
-		push(rig, axis, speed + (.78 if knee else 0.), B.LEAP_RISE if jump else B.PUSH_RISE)
+		push(rig, axis, speed + (.78 if knee else 0.),
+			B.LEAP_RISE if jump else B.PUSH_RISE, not jump and rig.transfer_burst())
 	if age >= duration:
 		kind = NONE
 

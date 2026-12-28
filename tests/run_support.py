@@ -10,6 +10,26 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def compare_launches(out):
+    def results(label):
+        rows = (out / (label + ".log")).read_text(encoding="utf-8").splitlines()
+        return {(r[1], r[2]): (float(r[3]), float(r[8]))
+                for r in map(str.split, rows)
+                if len(r) == 9 and r[0] == "Burst" and r[4] == "sole_launch"}
+
+    stock = results("bursts-stock")
+    support = results("bursts-support")
+    if len(stock) != 15 or stock.keys() != support.keys():
+        return False
+    # Shorter slides must not come from cancelling the intended travel.
+    for key, (travel, slip) in stock.items():
+        new_travel, new_slip = support[key]
+        if abs(new_travel - travel) > .05 or new_slip >= slip:
+            print("Launch regression", key, stock[key], support[key])
+            return False
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", default=os.environ.get("GODOT", "godot"))
@@ -70,6 +90,12 @@ def main():
     run("jab-support", *headless, "tests/JabCheck.gd", "--", "--support")
     run("rope-support", *headless, "tests/RopeExitCheck.gd", "--", "--support")
     if args.full:
+        run("mobility-stock", *headless, "tests/MobilityCheck.gd")
+        run("mobility-support", *headless, "tests/MobilityCheck.gd", "--", "--support")
+        for mode, flags in [("stock", []), ("support", ["--support"])]:
+            run("bursts-" + mode, *headless, "tests/MotionCheck.gd", "--", "--bursts", *flags)
+        if not compare_launches(out):
+            failed.append("launch-comparison")
         run("CornerWalkCheck", *headless, "tests/CornerWalkCheck.gd")
         run("MotionCheck", *headless, "tests/MotionCheck.gd")
         run("motion-support", *headless, "tests/MotionCheck.gd", "--", "--support")

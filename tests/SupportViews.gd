@@ -4,6 +4,7 @@ extends SceneTree
 const Rig = preload("res://scripts/ActiveRig.gd")
 const Tape = preload("res://scripts/MatchTape.gd")
 const PHASES := {
+	"dash": "Рывок", "back": "Отскок", "cut": "Уход вбок",
 	"corner": "Возвращение в угол",
 	"advance": "Шаг вперёд", "reverse": "Смена направления", "stop": "Остановка",
 	"side": "Боковой шаг", "brake": "Торможение", "pivot": "Разворот"
@@ -13,6 +14,7 @@ const COLORS := [Color("ffbb65"), Color("65dfc5")]
 var tracks := []
 var profile := -1
 var corner := false
+var bursts := false
 var parts := []
 var cameras: Array[Camera3D] = []
 var status: Array[Label] = []
@@ -125,12 +127,17 @@ func panel(index: int) -> void:
 		bodies.append(body)
 	parts.append(bodies)
 	var x := 22 + index * 644
-	caption(Vector2(x, 65), "ШТАТНЫЙ ШАГ" if index == 0 else "НОВЫЙ ШАГ", 20, COLORS[index])
+	var label := "ШТАТНЫЙ ШАГ" if index == 0 else "НОВЫЙ ШАГ"
+	if bursts:
+		label = "ШТАТНЫЙ ТОЛЧОК" if index == 0 else "НОВЫЙ ТОЛЧОК"
+	caption(Vector2(x, 65), label, 20, COLORS[index])
 	status.append(caption(Vector2(x, 600), "", 19, COLORS[index]))
 
 
 func set_view() -> void:
 	var target := Vector3(-1.35, 1., -.65) if corner else Vector3(-.25, 1., .32)
+	if bursts:
+		target = Vector3(0., .96, .18)
 	for camera in cameras:
 		if corner:
 			camera.size = 3.15
@@ -145,6 +152,10 @@ func show_pose(tick: int) -> void:
 	var start := tick
 	while start > 0 and tracks[0][start - 1][0] == tracks[0][tick][0]:
 		start -= 1
+	if bursts:
+		var rate := ("×0,125" if slow else "×0,25") if playing else "Пауза"
+		title.text = "%s     /     %.3f с     /     %s" % [
+			PHASES[tracks[0][tick][0]], (tick - start + 1) / 120., rate]
 	for side in 2:
 		var row: Array = tracks[side][tick]
 		for i in parts[side].size():
@@ -176,6 +187,7 @@ func run() -> void:
 			push_error("Phase mismatch")
 			quit(2)
 			return
+	bursts = tracks[0][0][0] == "dash"
 	corner = tracks[0][0][0] == "corner"
 	if DisplayServer.get_name() == "headless":
 		if args.size() == 3:
@@ -193,7 +205,7 @@ func run() -> void:
 	bg.color = Color("0d1622")
 	root.add_child(bg)
 	title = caption(Vector2(22, 14), "", 27, Color.WHITE)
-	if corner and args.size() == 3:
+	if (corner or bursts) and args.size() == 3:
 		caption(Vector2(22, 648), "Одинаковая сборка и маршрут    ·    Шаг сетки 50 см    ·    Godot 4.8 / Jolt 120 Гц", 17, Color("b4cbe0"))
 	else:
 		caption(Vector2(22, 648), "Пробел — пауза     ← → — кадр     S — скорость     V — ракурс     Esc — выход", 17, Color("b4cbe0"))

@@ -187,6 +187,10 @@ func tactics() -> void:
 
 func run() -> void:
 	stage = load("res://scenes/Sparring.tscn").instantiate()
+	if OS.get_cmdline_user_args().has("--support"):
+		var actor := stage.get_node("RobotRig") as Node3D
+		actor.set_script(preload("res://scripts/SupportRig.gd"))
+		actor.set("clip_enabled", false)
 	stage.save_path = "user://mobility_%d.json" % OS.get_process_id()
 	root.add_child(stage)
 	stage.set_process(false)

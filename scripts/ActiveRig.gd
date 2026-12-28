@@ -891,6 +891,10 @@ func foot_down(foot: RigidBody3D) -> bool:
 	return foot in bodies and working(zones[foot.name]) and foot.get_contact_count() > 0
 
 
+func transfer_burst() -> bool:
+	return false
+
+
 func step_contact(foot: RigidBody3D) -> bool:
 	return foot.get_contact_count() > 0
 
@@ -2459,8 +2463,13 @@ func attack_motion(dt: float) -> float:
 		if link_intent and dynamics.can_link(self):
 			dynamics.load_link(hand, pull / back)
 			reset_delay = .025
+		# A heavy chassis can still be descending after the glove returns.
+		# Wait for the floor, but never lock recovery on a rope or a rival.
+		var landing := (technique == Punch.SUPERMAN and motion.released
+			and pull > back + reset_delay and pull < back + reset_delay + .20
+			and not (planted() and Motion.supported(self)))
 		if (
-			pull > back + reset_delay
+			pull > back + reset_delay and not landing
 			and (not low_target or strike_time > 1.15)
 		):
 			if kicking:
