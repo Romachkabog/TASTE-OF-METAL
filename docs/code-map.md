@@ -7,6 +7,7 @@
 | [Ходьба, остановка и путь в угол](living-robots-2.md) | ArenaRig, motion/WalkMotion, Footwork.load_step, CornerWalk | WalkCheck, WalkCheck --baseline, ArenaViews --walk |
 | [Боковой шаг и поворот](living-robots-2.md) | ArenaRig, Footwork.flank_step, ActiveRig.floor_contact | TurnCheck, TurnCheck --baseline, ArenaViews --turn |
 | [Возврат рук после блока](living-robots-2.md) | MassRig, FighterDynamics, motion/GuardReturn | GuardImpactCheck, ResponseCheck, SteadyCheck |
+| [Сцепление и стабилизация](living-robots-2.md) | HeightRig.brace_contact, HeightRig.balance_limit | GripCheck, BodyBalanceCheck, MassCheck --height, GuardImpactCheck --height |
 | [Удар в корпус и опора](living-robots-2.md) | HeightStand, Sparring.resolve_impacts, ActiveRig.update_balance | BodyBalanceCheck, ArenaViews --height, SystemsCheck |
 | [Рост и пропорции](living-robots-2.md) | HeightStand, HeightRig, RobotKit.frame_rise, FighterShell | HeightCheck, HeightViews, MassCheck --height, SteadyCheck --height, GuardImpactCheck --height |
 | [Калибровка массы и разгона](living-robots-2.md) | MassStand, MassRig, ActiveRig | MassCheck, BrakeCheck, SteadyCheck, RunCheck, SizeCheck |

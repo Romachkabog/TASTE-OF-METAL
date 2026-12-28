@@ -20,6 +20,8 @@ func run() -> void:
 		for physical in [false, true]:
 			await body_trial(model, physical, 1.08)
 	await impulse_trial(.20, false)
+	await impulse_trial(4.5, false, false)
+	await impulse_trial(4.5, true)
 	await impulse_trial(8., true)
 	quit(int(failed))
 
@@ -87,13 +89,14 @@ func body_trial(model: int, physical: bool, distance: float) -> void:
 
 
 # Separate from the kick. No hit event, damage, or scripted phase transition.
-func impulse_trial(speed: float, expect_fall: bool) -> void:
+func impulse_trial(speed: float, expect_fall: bool, limited := true) -> void:
 	var kit := Actor.Kit.new()
 	kit.models.fill(4)
 	ring.loadouts[1].kit = kit
 	ring.judge.phase = Actor.RoundPhase.READY
 	ring.prepare()
 	ring.rig.position.x = -2.
+	ring.rival.limited_balance = limited
 	var bot: Actor = ring.rival
 	for t in 80:
 		await physics_frame
@@ -106,5 +109,5 @@ func impulse_trial(speed: float, expect_fall: bool) -> void:
 		if not bot.upright():
 			fall = t
 			break
-	print("External J/m %.2f fall %d" % [speed, fall])
+	print("External J/m %.2f limited %s fall %d" % [speed, limited, fall])
 	check((fall >= 0) == expect_fall and not bot.head_shock, "Physical loss of balance")

@@ -9,5 +9,39 @@ const RISE := [
 ]
 
 
+const IMPACT_FRICTION := 1.6
+var firm_contact := true
+var limited_balance := true
+
+
 func frame_rise() -> Vector2:
 	return RISE[kit.models[Kit.CORE]]
+
+
+# Reserve the full reaction wheel for recoverable motion. A step can
+# restore leverage as soon as the new sole takes load.
+func balance_limit() -> float:
+	if not limited_balance or not live or not kit:
+		return super()
+	var lean := Vector2(pelvis.basis.y.x, pelvis.basis.y.z)
+	var tipping := smoothstep(.18, .38, lean.length())
+	if tipping <= 0.:
+		return super()
+	var reserve := 0.
+	if support.size() and (floor_contact(forward_foot) or floor_contact(rear_foot)):
+		var direction := lean.normalized()
+		var margin := -INF
+		for point in support:
+			margin = maxf(margin, (point - capture).dot(direction))
+		reserve = smoothstep(-.30, .0, margin)
+	return super() * lerpf(1., reserve, tipping)
+
+
+func brace_contact(part: RigidBody3D) -> void:
+	super(part)
+	# Only the temporary rough material created by brace_contact. Keep
+	# the usual brake duration, release and landing material.
+	if not firm_contact or braced_part != part or grip_left <= 0.:
+		return
+	if part.name.begins_with("Fore") or (technique == Punch.KICK and part.name.begins_with("Foot")):
+		part.physics_material_override.friction = IMPACT_FRICTION

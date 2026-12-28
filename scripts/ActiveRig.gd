@@ -1506,6 +1506,10 @@ func run_acceleration() -> float:
 	return B.RUN_ACCEL * support_reserve()
 
 
+func balance_limit() -> float:
+	return B.FIGHT_LIMIT
+
+
 func stabilize() -> void:
 	var tilt := pelvis.global_basis.y.cross(Vector3.UP)
 	var spin := pelvis.angular_velocity.slide(Vector3.UP)
@@ -1515,7 +1519,7 @@ func stabilize() -> void:
 		# Keep the hips over the stance instead of trailing both boots.
 		tilt -= pelvis.global_basis.z * .081 * walk_load
 		torque = (
-			(tilt * B.FIGHT_GAIN - spin * B.FIGHT_DAMP).limit_length(B.FIGHT_LIMIT) * total_mass
+			(tilt * B.FIGHT_GAIN - spin * B.FIGHT_DAMP).limit_length(balance_limit()) * total_mass
 		)
 	if phase == Phase.RISING:
 		if rolling:
