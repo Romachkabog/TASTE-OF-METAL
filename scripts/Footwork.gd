@@ -34,6 +34,7 @@ var settle := 0.
 var yaw := 0.
 var pivot := false
 var clip: Array = Clips.STEP
+var run_motion: RefCounted
 var sprint_step := false
 
 
@@ -225,7 +226,8 @@ func tick(
 		transfer = swing * weight * .026
 		lift = weight * B.STRIDE_LIFT
 		return
-	var key := Clips.pose(clip, phase)
+	var drive := sprint_step and run_motion != null
+	var key := Clips.pose(run_motion.STRIDE if drive else clip, phase)
 	offset = start.lerp(finish, key.x)
 	lift = maxf(0., key.y)
 	compression = key.z
@@ -234,7 +236,7 @@ func tick(
 		clampf(turn * .88, -.28, .28) * smoothstep(.0, .46, phase) * smoothstep(0., .44, 1. - phase)
 	)
 	if sprint_step:
-		var action := Clips.pose(Clips.SPRINT, phase)
+		var action := Clips.pose(run_motion.DRIVE if drive else Clips.SPRINT, phase)
 		heel = action.x
 		twist = action.y * swing
 		pump = action.z * swing * sprint

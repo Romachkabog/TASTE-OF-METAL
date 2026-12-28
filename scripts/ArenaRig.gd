@@ -152,6 +152,7 @@ func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
 
 
 func travel_request() -> Vector2:
+	feet.run_motion = sprinting if run_enabled else null
 	var move := super()
 	if drift != 0. and move == Vector2.ZERO:
 		move.y = drift * lerpf(.62, 1., smoothstep(0., 25., stamina))

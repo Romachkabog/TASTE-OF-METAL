@@ -48,6 +48,8 @@ func run_trial(profile: int, kind: int) -> void:
 	var drift := 0.
 	var load := 0.
 	var swing := 0.
+	var min_turn := 0.
+	var max_turn := 0.
 	var cutoff := 100 if kind == 0 else 47
 	ring.judge.phase = Actor.RoundPhase.FIGHT
 	bot.live = true
@@ -70,6 +72,9 @@ func run_trial(profile: int, kind: int) -> void:
 		peak_speed = maxf(peak_speed, bot.pelvis.linear_velocity.dot(axis))
 		if t < cutoff:
 			drive.sample(bot)
+			if kind == 0 and not baseline:
+				min_turn = minf(min_turn, bot.feet.twist)
+				max_turn = maxf(max_turn, bot.feet.twist)
 			travel = maxf(travel, (pos - start).dot(axis))
 			load = maxf(load, absf(bot.torso.global_basis.y.x))
 			swing = maxf(swing, absf(bot.sprinting.shoulder - bot.sprinting.elbow))
@@ -97,6 +102,7 @@ func run_trial(profile: int, kind: int) -> void:
 	check(not bot.motion.active and bot.pelvis.linear_velocity.length() < .32, "Recovery " + label)
 	if kind == 0:
 		check(travel > .75 and drift < .8 and drive.steps >= 4, "Run " + label)
+		check(baseline or (min_turn < -.15 and max_turn > .15), "Missing shoulder reversal " + label)
 		check(baseline or swing > .1, "No arm follow-through " + label)
 	else:
 		check(bot.motion.released and travel > .44 and travel < .95, "Burst " + label)

@@ -371,6 +371,8 @@ func drive_waist(reach: float) -> void:
 			)
 		)
 		roll = feet.slip * B.DODGE_ROLL + dynamics.sway + dynamics.deflection.x
+		if feet.run_motion and running and feet.run_motion.enabled:
+			roll += .088 * feet.run_motion.shoulder
 		twist += dynamics.load_turn(self)
 		if power_stroke() and high_target and technique in [Punch.STRAIGHT, Punch.STEP_JAB]:
 			roll += (.13 * reach + .16 * shoulder_drive) * (1 if hand == "R" else -1)
@@ -1617,7 +1619,11 @@ func box_arm(side: String, reach: float) -> void:
 		var pump := sign_z * feet.pump if running and not short_entry else 0.
 		# The rear elbow passes the ribs while the opposite fist rises to
 		# the cheek. The elbow opens on the backswing and folds on the return.
-		var pose := Punch.Clips.pose(Punch.Clips.ARM_SWING, .5 - .5 * pump)
+		var pose: Vector3
+		if feet.run_motion and feet.run_motion.enabled and not attacking and not short_entry:
+			pose = feet.run_motion.arm_pose(sign_z)
+		else:
+			pose = Punch.Clips.pose(Punch.Clips.ARM_SWING, .5 - .5 * pump)
 		if right:
 			pose = pose.lerp(Vector3(-1.01, 1.42, .11), shoulder_entry)
 		else:
