@@ -267,7 +267,7 @@ func ball_drive(
 		joint.set("angular_limit_%s/lower_angle" % axis, -limits[axis])
 		joint.set("angular_limit_%s/upper_angle" % axis, limits[axis])
 		joint.set("angular_motor_%s/enabled" % axis, true)
-		joint.set("angular_drive_%s/torque_limit" % axis, B.WAIST_TORQUE)
+		joint.set("angular_drive_%s/torque_limit" % axis, B.WAIST_TORQUE * drive_scale())
 	add_child(joint)
 	return joint
 
@@ -312,7 +312,7 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 			for axis in ["x", "y", "z"]:
 				if relaxed > 0. and part in [&"ThighL", &"ThighR"] and axis != "y":
 					continue
-				joint.set("angular_drive_%s/torque_limit" % axis, torque * factor)
+				joint.set("angular_drive_%s/torque_limit" % axis, torque * factor * drive_scale())
 			if factor < 1.:
 				joint.set_meta("limited", true)
 			else:
@@ -477,7 +477,7 @@ func drive_legs() -> void:
 			for axis in ["x", "z"]:
 				leg_drives[side][0].set(
 					"angular_drive_%s/torque_limit" % axis,
-					lerpf(B.WAIST_TORQUE, total_mass * B.RETURN_HIP_TORQUE_PER_KG, relaxed)
+					lerpf(B.WAIST_TORQUE * drive_scale(), total_mass * B.RETURN_HIP_TORQUE_PER_KG, relaxed)
 				)
 		var moving := upright() and feet.swing == (1 if side == "R" else -1) and not kicking
 		var hip_roll := Basis(Vector3.RIGHT, sway[side])
@@ -602,7 +602,7 @@ func build_arm(side: String, sign_z: float) -> void:
 		shoulder_rates[side] = kit.shoulder_rate(r) if kit else 1.
 		if kit:
 			for axis in ["x", "y", "z"]:
-				joint.set("angular_drive_%s/torque_limit" % axis, kit.shoulder_torque())
+				joint.set("angular_drive_%s/torque_limit" % axis, kit.shoulder_torque() * drive_scale())
 		shoulders[side] = joint
 		joint.set_meta("arm_bind", arm.basis)
 	else:
@@ -955,7 +955,7 @@ func yield_arms(value: bool) -> void:
 	var torque := kit.shoulder_torque() if kit else B.WAIST_TORQUE
 	for joint in shoulders.values():
 		for axis in ["x", "y", "z"]:
-			joint.set("angular_drive_%s/torque_limit" % axis, 54.0 if value else torque)
+			joint.set("angular_drive_%s/torque_limit" % axis, (54.0 if value else torque) * drive_scale())
 
 
 func working(zone: StringName) -> bool:
@@ -1472,6 +1472,22 @@ func power_stroke() -> bool:
 	)
 
 
+func toe_off_speed() -> float:
+	return B.TOE_OFF / maxf(.76, step_rate)
+
+
+func drive_scale() -> float:
+	return 1.
+
+
+func motion_weight() -> float:
+	return smoothstep(78., 160., total_mass)
+
+
+func run_acceleration() -> float:
+	return B.RUN_ACCEL * support_reserve()
+
+
 func stabilize() -> void:
 	var tilt := pelvis.global_basis.y.cross(Vector3.UP)
 	var spin := pelvis.angular_velocity.slide(Vector3.UP)
@@ -1520,7 +1536,7 @@ func stabilize() -> void:
 			var forward := pelvis.global_basis.x.slide(Vector3.UP).normalized()
 			var speed := pelvis.linear_velocity.dot(forward)
 			var pace := 1.12 if short_entry else B.RUN_PACE
-			var traction := clampf((pace * step_rate - speed) * 7., 0., B.RUN_ACCEL * support_reserve())
+			var traction := clampf((pace * step_rate - speed) * 7., 0., run_acceleration())
 			var support_factor := 1. - smoothstep(.16, .33, tilt.length())
 			pelvis.apply_central_force(forward * total_mass * traction * support_factor)
 		var turn := wrapf(heading - pelvis.rotation.y, -PI, PI)
@@ -2683,7 +2699,7 @@ func _physics_process(dt: float) -> void:
 			and feet.swing != old_swing
 			and Motion.supported(self)
 		):
-			Motion.push(self, Vector2.RIGHT, 0., B.TOE_OFF / maxf(.76, step_rate))
+			Motion.push(self, Vector2.RIGHT, 0., toe_off_speed())
 		if live and not kicking and feet.swing != 0 and feet.swing != old_swing:
 			use_drive(&"LegR" if feet.swing == 1 else &"LegL")
 	aim(reach)
@@ -2719,9 +2735,9 @@ func _physics_process(dt: float) -> void:
 			if zones[b.name] in [&"LegL", &"LegR"]:
 				limit = total_mass * (0.16 if phase == Phase.RISING else 0.09)
 			elif yielding and b.name in [&"ForeL", &"ForeR"]:
-				limit = 0.64
+				limit = 0.64 * drive_scale()
 			else:
-				limit = 9.0
+				limit = 9.0 * drive_scale()
 		motor.set_param(HingeJoint3D.PARAM_MOTOR_MAX_IMPULSE, limit * efficiency)
 		var rate := -gain * efficiency * wrapf(error, -PI, PI)
 		if kit and phase == Phase.RISING:

@@ -67,7 +67,7 @@ func advance(bot, dt: float) -> void:
 		reset()
 		return
 	enabled = true
-	var heavy := smoothstep(78., 160., bot.total_mass)
+	var heavy: float = bot.motion_weight()
 	var response := lerpf(28., 18., heavy)
 	var target: float = bot.feet.pump if bot.running else 0.
 	shoulder = lerpf(shoulder, target, 1. - exp(-dt * response))

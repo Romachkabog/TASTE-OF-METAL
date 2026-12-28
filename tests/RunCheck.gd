@@ -22,9 +22,10 @@ func run() -> void:
 	quit(int(failed))
 
 
-func run_trial(profile: int, kind: int) -> void:
-	var kit := Actor.Kit.new()
-	kit.models.fill(profile)
+func run_trial(profile: int, kind: int, design: Actor.Kit = null) -> void:
+	var kit := design if design else Actor.Kit.new()
+	if not design:
+		kit.models.fill(profile)
 	ring.loadouts[0].kit = kit
 	ring.judge.phase = Actor.RoundPhase.READY
 	ring.prepare()
@@ -40,6 +41,7 @@ func run_trial(profile: int, kind: int) -> void:
 	var drive := SoleProbe.new()
 	var launch := SoleProbe.new()
 	var peak_speed := 0.
+	var launch_speed := 0.
 	var brake := SoleProbe.new()
 	var start := bot.pelvis.global_position
 	var stop := start
@@ -68,6 +70,8 @@ func run_trial(profile: int, kind: int) -> void:
 		bot.dynamics.observe(bot, rival, false, 1. / 120.)
 		await physics_frame
 		var pos := bot.pelvis.global_position
+		if t == 29:
+			launch_speed = bot.chassis_velocity().dot(axis)
 		if t < 15:
 			launch.sample(bot)
 		peak_speed = maxf(peak_speed, bot.pelvis.linear_velocity.dot(axis))
@@ -102,6 +106,8 @@ func run_trial(profile: int, kind: int) -> void:
 	print("%d %d travel %.3f stop %.3f slide %.2f/%.2f lean %.2f speed %.2f steps %d start %.2f peak %.2f" % [
 		profile, kind, travel, drift, drive.speed(), brake.speed(), load,
 		bot.pelvis.linear_velocity.length(), drive.steps + brake.steps, launch.distance * 100., peak_speed])
+	if kind == 0:
+		print("Mass %.2f kg, filtered COM speed at 250 ms %.3f m/s" % [bot.total_mass, launch_speed])
 	var label := "kit %d action %d" % [profile, kind]
 	check(drive.ticks > 0 and brake.ticks > 0 and bot.planted(), "No landing " + label)
 	check(not bot.motion.active and bot.pelvis.linear_velocity.length() < .32, "Recovery " + label)

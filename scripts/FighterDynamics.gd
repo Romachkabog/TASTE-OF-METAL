@@ -162,7 +162,7 @@ func observe(bot, rival, counting: bool, dt: float) -> void:
 		sway = 0.
 		threat = 0.
 		return
-	weight = smoothstep(78., 160., bot.total_mass)
+	weight = bot.motion_weight()
 	settle(bot, dt)
 	var fatigue_goal := maxf(1. - smoothstep(14., 62., bot.stamina), smoothstep(54., 94., bot.cpu_heat))
 	fatigue = move_toward(fatigue, fatigue_goal, dt * 2.)

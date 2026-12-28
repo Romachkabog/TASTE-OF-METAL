@@ -23,7 +23,7 @@ func advance(bot, dt: float) -> void:
 		reset()
 		return
 	var feet = bot.feet
-	var heavy := smoothstep(78., 160., bot.total_mass)
+	var heavy: float = bot.motion_weight()
 	var response := lerpf(19., 12., heavy)
 	var along := clampf(-feet.offset.x / bot.B.RETURN_STRIDE, -1.25, 1.25)
 	var pace: float = feet.intent.x

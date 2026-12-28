@@ -58,7 +58,7 @@ func _physics_process(dt: float) -> void:
 		if tempo == 0.:
 			start_rhythm(ring.match_seed, ring.judge.round_number)
 		if upright():
-			var pace := lerpf(5.1, 3.6, smoothstep(78., 160., total_mass))
+			var pace := lerpf(5.1, 3.6, motion_weight())
 			beat = fposmod(beat + dt * pace * tempo * (1. - .18 * dynamics.fatigue), TAU)
 		perform(other, stage == RoundPhase.COUNT, ring.judge.knockdowns[1 - int(opponent)], dt)
 	else:
