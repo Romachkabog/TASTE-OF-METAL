@@ -2286,7 +2286,6 @@ func begin_attack(
 	attacking = true
 	if live and turbo_active():
 		cpu_heat += Rack.TURBO_HEAT
-	energy.remaining = 0.
 	if feint:
 		spend(attack_cost(side) * .32)
 	elif Punch.jumping(technique):
@@ -2353,6 +2352,9 @@ func brace_weight() -> float:
 
 
 func reset_drive() -> void:
+	# The unused stroke allowance is neither a charge nor a refund.
+	energy.remaining = 0.
+	energy.budget = 0.
 	link_intent = false
 	brace_time_left = 0.
 	release_contact()

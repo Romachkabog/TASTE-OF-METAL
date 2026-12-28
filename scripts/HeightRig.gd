@@ -24,8 +24,7 @@ func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	was_running = false
-	entry_weight = 0.
-	entry_pose.clear()
+	entry_flare.clear()
 	super(use_heavy, carried_hp, design, plan)
 	dynamics.mass_recoil = kit != null
 
@@ -75,6 +74,22 @@ func step_contact(foot: RigidBody3D) -> bool:
 
 func can_kick() -> bool:
 	return super() and foot_down(rear_foot)
+
+
+# A head knockdown skips aim() while the motors are off. Discard the
+# transition immediately, even when there won't be another pose this tick.
+func reset_drive() -> void:
+	super()
+	entry_weight = 0.
+	entry_pose.clear()
+	entry_line.clear()
+
+
+func change_phase(next: Phase) -> void:
+	if next == Phase.FALLING:
+		was_running = false
+		entry_flare.clear()
+	super(next)
 
 
 # Only carry the last running command into the draw. The attack clock

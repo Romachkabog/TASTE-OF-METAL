@@ -7,6 +7,7 @@
 | [Ходьба, остановка и путь в угол](living-robots-2.md) | ArenaRig, motion/WalkMotion, Footwork.load_step, CornerWalk | WalkCheck, WalkCheck --baseline, ArenaViews --walk |
 | [Боковой шаг и поворот](living-robots-2.md) | ArenaRig, Footwork.flank_step, ActiveRig.floor_contact | TurnCheck, TurnCheck --baseline, ArenaViews --turn |
 | [Возврат рук после блока](living-robots-2.md) | MassRig, FighterDynamics, motion/GuardReturn | GuardImpactCheck, ResponseCheck, SteadyCheck |
+| [Прерывание замаха и отскока](living-robots-2.md) | HeightRig.reset_drive, change_phase, ActiveRig.reset_drive, DriveEnergy, JointHeat | EntryPowerCheck, EntryLoadCheck, BatteryCheck, HeatCheck |
 | [Из бега в хук](living-robots-2.md) | HeightRig.aim, drive_waist, shoulder_flare | EntryLoadCheck, MassCheck --height, SteadyCheck --height |
 | [Опора у канатов](living-robots-2.md) | HeightRig.foot_down, step_contact, can_kick | RopeBalanceCheck, ArenaViews --height --ropes |
 | [Разные весовые категории](living-robots-2.md) | HeightRig.reset, FighterDynamics.absorb | WeightExchangeCheck, ArenaViews --height, ResponseCheck, BodyBalanceCheck |
