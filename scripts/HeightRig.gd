@@ -180,6 +180,15 @@ func hook_return() -> void:
 			arm_roll *= 1. - weight
 
 
+func lead_horizon(lateral_speed: float) -> float:
+	# A target crossing away from the rear shoulder needs more lead.
+	# On the glove side the target already steps into the punching lane.
+	if high_target and rear_cross():
+		var away := lateral_speed if hand == "L" else -lateral_speed
+		return lerpf(super(lateral_speed), .21, smoothstep(0., .18, away))
+	return super(lateral_speed)
+
+
 func cross_origin() -> Vector3:
 	var span := kit.shoulder_span() * (1. if hand == "R" else -1.)
 	return torso.position + torso.basis * Vector3(0., .18 * kit.core_scale().y, span)

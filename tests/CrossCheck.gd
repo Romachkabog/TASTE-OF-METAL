@@ -21,11 +21,16 @@ func run() -> void:
 	for mode in ["block", "miss", "step"]:
 		for side in ["L", "R"]:
 			await strike([2, 2], side, high, mode)
+	if high and not hook:
+		for pair in [[0, 5], [5, 0]]:
+			for side in ["L", "R"]:
+				for drift in [-1., 1.]:
+					await strike(pair, side, true, "flank", drift)
 	ring.free()
 	quit(int(failed))
 
 
-func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
+func strike(pair: Array, side: String, high: bool, mode := "open", drift := 0.) -> void:
 	ring.judge.phase = ring.Phase.READY
 	for i in 2:
 		var profile = ring.loadouts[i]
@@ -53,8 +58,12 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 	var elbow := 0.
 	var turn := 0.
 	var supported := false
+	var locked := false
+	var aim := Vector3.ZERO
 	for t in range(-25, 115):
 		a.stride = .80 if mode == "step" and t < 0 else 0.
+		if drift != 0.:
+			b.sidestep = drift
 		b.guarding = mode == "block"
 		b.high_guard = high
 		if t == 0:
@@ -68,6 +77,12 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		await physics_frame
 		if t < 0:
 			continue
+		if drift != 0. and a.strike_time > .10:
+			if locked:
+				check(aim == a.punch_point, "Cross tracked a late sidestep")
+			else:
+				aim = a.punch_point
+				locked = true
 		supported = supported or Rig.Motion.supported(a)
 		var joint := limb.to_global(Vector3.UP * Rig.B.LOWER_ARM * .5)
 		elbow = maxf(elbow, absf(a.pelvis.to_local(joint).z))
@@ -78,6 +93,14 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		var velocity: Vector3 = (last[hit.receiver] * point - earlier[hit.receiver] * point) / DT
 		var axis := hit.receiver.global_basis.inverse() * hit.contact_direction
 		var advance := a.pelvis.position.x - start.x
+		if drift != 0.:
+			var offset := absf((mark.global_position - a.to_global(aim)).dot(a.global_basis.z))
+			print("Step %d, lateral aim error %.2f cm" % [drift, offset * 100.])
+			check(locked and absf(b.chassis_velocity().z) > .20, "Missing sidestep or aim lock")
+			# The defender faces -X. Only a step away from the striking
+			# shoulder needs extra lead. Check sliding on both paths.
+			var away := drift < 0. if side == "L" else drift > 0.
+			check(offset < (.11 if away else .14), "Cross trails moving head")
 		var path := await measure(hit, a, b)
 		print("%d%d %s %s t%d %s normal %.2f tang %.2f slide %.2f elbow %.2f hip %.3f turn %.2f" % [
 			pair[0], pair[1], side, mode, t, hit.receiver.name, velocity.dot(axis),
@@ -101,7 +124,7 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		else:
 			check(hit.receiver == mark and not hit.blocked, "Wrong target")
 			check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing cross")
-			var limit := .20
+			var limit := .07 if drift != 0. else .20
 			if high and pair == [5, 5]:
 				limit = .085
 			elif not high and mode == "step":

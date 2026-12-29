@@ -2452,6 +2452,10 @@ func kick_duration() -> float:
 	return .156 if Punch.jumping(technique) else B.KICK_EXTEND
 
 
+func lead_horizon(_lateral_speed: float) -> float:
+	return .11 if high_target else .16
+
+
 # A visor can shake much faster than the chassis moves. Predict lateral
 # travel from the mass centre, keeping the actual height of the chosen part.
 func strike_target(draw: float, duration: float, tempo: float) -> Vector3:
@@ -2463,7 +2467,7 @@ func strike_target(draw: float, duration: float, tempo: float) -> Vector3:
 		var speed: float = foe.chassis_velocity().dot(across)
 		var moving := smoothstep(.055, .18, absf(speed))
 		var remaining := (draw + .80 * duration - strike_time) / maxf(.5, tempo)
-		var horizon := minf(remaining, .11 if high_target else .16)
+		var horizon := minf(remaining, lead_horizon(speed))
 		var shift := clampf(speed * maxf(0., horizon), -.10, .10)
 		lead += across * (shift - lead.dot(across)) * moving
 	return to_local(punch_node.global_position + lead)
