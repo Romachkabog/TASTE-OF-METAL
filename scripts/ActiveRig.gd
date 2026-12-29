@@ -2399,6 +2399,10 @@ func recoil() -> void:
 		release_time = strike_time
 
 
+func kick_duration() -> float:
+	return .156 if Punch.jumping(technique) else B.KICK_EXTEND
+
+
 func attack_motion(dt: float) -> float:
 	if not attacking:
 		return 0.0
@@ -2467,7 +2471,7 @@ func attack_motion(dt: float) -> float:
 			if technique == Punch.OVERHAND:
 				duration = maxf(duration, .218)
 	if kicking:
-		duration = .156 if Punch.jumping(technique) else B.KICK_EXTEND
+		duration = kick_duration()
 	elif technique == Punch.SUPERMAN:
 		duration = .148
 	elif charge:

@@ -13,6 +13,8 @@ const IMPACT_FRICTION := 1.6
 var firm_contact := true
 var limited_balance := true
 var hook_entry := true
+var push_kick := true
+var pressing := false
 var height_jab := true
 var jab_level := 0.
 var was_running := false
@@ -27,6 +29,7 @@ func reset(
 ) -> void:
 	was_running = false
 	jab_level = 0.
+	pressing = false
 	entry_flare.clear()
 	super(use_heavy, carried_hp, design, plan)
 	dynamics.mass_recoil = kit != null
@@ -83,6 +86,7 @@ func can_kick() -> bool:
 # transition immediately, even when there won't be another pose this tick.
 func reset_drive() -> void:
 	super()
+	pressing = false
 	entry_weight = 0.
 	entry_pose.clear()
 	entry_line.clear()
@@ -112,6 +116,49 @@ func aim(reach: float) -> void:
 		if entry_weight <= 0.:
 			entry_pose.clear()
 	super(reach)
+	if push_kick and kicking and technique == Punch.KICK and upright() and not yielding:
+		push_pose()
+	else:
+		pressing = false
+
+
+func contact_response(blocked: bool, part: RigidBody3D) -> void:
+	super(blocked, part)
+	pressing = push_kick and kicking and technique == Punch.KICK and not blocked \
+			and part == get_node("Foot" + hand) and boot_supported(part)
+
+
+# Jolt owns the contact. Once the sole slips off, a later touch cannot restart the push.
+func boot_supported(boot: RigidBody3D) -> bool:
+	if not is_instance_valid(punch_node) or not foot_down(rear_foot if hand == "R" else forward_foot):
+		return false
+	var state := PhysicsServer3D.body_get_direct_state(boot.get_rid())
+	for i in state.get_contact_count():
+		var other := state.get_contact_collider_object(i) as RigidBody3D
+		if other and other.get_parent() == punch_node.get_parent() and other.name in [&"Torso", &"Pelvis"]:
+			return true
+	return false
+
+
+func kick_duration() -> float:
+	return .28 if push_kick and technique == Punch.KICK else super()
+
+
+func push_pose() -> void:
+	var shin := "Shin" + hand
+	var thigh := "Thigh" + hand
+	targets[shin] -= .16 * kick_lift() * (1. - extension)
+	targets[thigh] += .16 * extension * kick_lift()
+	if not pressing:
+		return
+	var elapsed := strike_time - release_time
+	if elapsed > .19 or stagger > 0. or not working("Leg" + hand) or not boot_supported(get_node("Foot" + hand)):
+		pressing = false
+		return
+	# Only change motor targets. No second hit or impulse is applied.
+	var press := smoothstep(.01, .14, elapsed) * (1. - smoothstep(.14, .19, elapsed))
+	targets[thigh] = lerpf(targets[thigh], 2.03, press)
+	targets[shin] = lerpf(targets[shin], 1.86, press)
 
 
 func drive_waist(reach: float) -> void:
@@ -167,6 +214,8 @@ func jab_release_weight() -> float:
 
 func brace_weight() -> float:
 	var hold := super()
+	if pressing:
+		hold *= 1. - smoothstep(.008, .065, strike_time - release_time)
 	if connected and technique == Punch.STEP_JAB and ik_weight > 0.:
 		var pull := strike_time - release_time
 		var ease := smoothstep(.018, .075, pull) if jab_level > 0. else smoothstep(.008, .053, pull)
