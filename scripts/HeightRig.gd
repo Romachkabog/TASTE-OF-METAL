@@ -14,6 +14,7 @@ var firm_contact := true
 var limited_balance := true
 var hook_entry := true
 var push_kick := true
+var high_chamber := true
 var pressing := false
 var height_jab := true
 var jab_level := 0.
@@ -149,6 +150,15 @@ func push_pose() -> void:
 	var thigh := "Thigh" + hand
 	targets[shin] -= .16 * kick_lift() * (1. - extension)
 	targets[thigh] += .16 * extension * kick_lift()
+	# Raise both links together to preserve the knee bend. Shorter links
+	# need more rotation, especially when reaching up to a higher chassis.
+	var angle := lerpf(.40, .38, smoothstep(.53, .56, leg_segment))
+	angle += .04 * smoothstep(.045, .095, punch_point.y - torso.position.y)
+	var raise := angle * kick_lift() * (1. - .40 * extension) if high_chamber else 0.
+	if release_time >= 0.:
+		raise *= 1. - smoothstep(.08, .23, strike_time - release_time)
+	targets[thigh] += raise
+	targets[shin] += raise
 	if not pressing:
 		return
 	var elapsed := strike_time - release_time

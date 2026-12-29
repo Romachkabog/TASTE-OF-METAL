@@ -51,6 +51,7 @@ func kick_trial(model: int, opponent: int, gap: float, interrupt := false) -> vo
 	var origin := 0.
 	var travel := 0.
 	var height := 0.
+	var abdomen := false
 	var active := 0
 	var frames := []
 	var rails := []
@@ -77,6 +78,7 @@ func kick_trial(model: int, opponent: int, gap: float, interrupt := false) -> vo
 				touching = true
 				if t == start:
 					height = state.get_contact_local_position(j).y - b.pelvis.global_position.y
+					abdomen = abdomen or state.get_contact_collider_object(j) == b.torso
 				if start >= 0 and t > start and t <= start + 24:
 					load += absf(state.get_contact_impulse(j).x)
 		if start >= 0 and t <= start + 24:
@@ -100,6 +102,7 @@ func kick_trial(model: int, opponent: int, gap: float, interrupt := false) -> vo
 		check(active > 0 and active <= 6, "Support fault")
 	elif not baseline:
 		check(ring.zone == &"Torso" and active >= 15, "Missing push")
+		check(abdomen and height > .1, "Boot hit below abdomen")
 		check(longest >= 15 and load > 5. and travel > .05, "Insufficient transfer")
 	print("%d>%d t%d %s y%.3f J%.2f run%d active%d load%.2f travel%.3f up %s %s" % [
 		model, opponent, start, ring.zone if start >= 0 else &"Miss", height,
