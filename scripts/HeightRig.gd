@@ -194,7 +194,16 @@ func cross_pose() -> void:
 	var goal := ready.lerp(finish, extension)
 	var pull := strike_time - release_time if release_time >= 0. else 0.
 	if release_time >= 0.:
-		goal = cross_end.lerp(cross_guard, smoothstep(.025, .24, pull))
+		if high_target:
+			# Fold the elbow before lowering the glove. Keep the return
+			# relative to the moving shoulder, even if the opponent slips.
+			var cover := cross_guard
+			cover.y = maxf(cover.y, get_node("Head").position.y - cross_origin().y - .045)
+			cover += cross_axis * (cross_end - cover).dot(cross_axis) * .32
+			goal = cross_end.lerp(cover, smoothstep(.018, .18, pull))
+			goal = goal.lerp(cross_guard, smoothstep(.19, .32, pull))
+		else:
+			goal = cross_end.lerp(cross_guard, smoothstep(.025, .24, pull))
 		if connected and outcome == Outcome.LANDED:
 			var unload := smoothstep(.015, .085 - .025 * cross_brake, cross_release_clock()) * (1. - smoothstep(.085, .20, pull))
 			goal -= cross_end.normalized() * (.10 + .08 * cross_brake) * unload

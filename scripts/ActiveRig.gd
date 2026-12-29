@@ -1777,6 +1777,13 @@ func box_arm(side: String, reach: float) -> void:
 			# without shifting the committed target or extending the hit window.
 			var clearance := clampf((.167 - fist) / .036, 0., 1.)
 			pose.x -= .12 * clearance * sin(PI * reach)
+			# Wider gloves need room outside the guard. Bring the elbow
+			# back in before extension so the fast compact arm cannot lever up.
+			var draw := smoothstep(0., Punch.draw(technique, lead), strike_time)
+			var spread := smoothstep(.149, .167, fist) * smoothstep(0., .44, draw) * (1. - smoothstep(.44, 1., draw))
+			pose.z -= sign_z * .37 * spread
+			pose.y -= .26 * spread
+			pose.x += .14 * spread
 		if release_time >= 0. and technique in Punch.CHAMBERED:
 			# A block can occur halfway along the arc. Blend from the actual
 			# last command instead of jumping to the fully extended return path.

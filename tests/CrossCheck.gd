@@ -109,8 +109,14 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 			check(path < limit, "Excessive sliding %s %s %s" % [pair, side, mode])
 			check(supported and advance > .03 and turn > .20, "Missing weight transfer")
 			check(elbow < a.kit.shoulder_span() + .12, "Wide elbow")
+		# measure() already followed the first 12 ticks of contact.
 		for i in 115:
 			await physics_frame
+			if i == 7 and high and not hook and pair == [2, 2] and mode == "open":
+				var glove := limb.get_node("Glove") as Node3D
+				var head := a.get_node("Head") as Node3D
+				var offset := a.pelvis.global_basis.inverse() * (glove.global_position - head.global_position)
+				check(offset.y > -.14 and offset.x < .48, "Cross did not fold into high guard")
 		check(a.upright() and not a.attacking and a.ik_weight == 0., "Incomplete recovery")
 		return
 	print(pair, side, " miss")
