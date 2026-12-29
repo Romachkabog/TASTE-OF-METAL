@@ -13,6 +13,7 @@ var pose := ClipPose.new()
 var mixer := Mixer.new()
 var contact_offset := Vector3.ZERO
 var guard_offset := Vector3.ZERO
+var jab_lateral := Vector3.BACK
 var ik_weight := 0.
 var blend := 0.
 var interrupted := false
@@ -50,6 +51,8 @@ func attack_motion(dt: float) -> float:
 		return reach
 	if before == 0.:
 		sample_clip(0.)
+		# Use the hips at the start of the draw. Keep this axis fixed through extension.
+		jab_lateral = Basis(Vector3.UP, pelvis.rotation.y).z
 		guard_offset = to_local(get_node("ForeR/Glove").global_position) - shoulder_origin()
 	if interrupted or connected or yielding or brace_time_left > 0.:
 		return reach
@@ -121,7 +124,7 @@ func aim(reach: float) -> void:
 	var b := B.LOWER_ARM
 	var direction := (punch_point - shoulder_origin()).normalized()
 	var lag := maxf(0., 1. - shoulder_rates["R"])
-	direction = direction.rotated(Vector3.BACK, B.VISOR_BIAS + .48 * lag)
+	direction = direction.rotated(jab_lateral, B.VISOR_BIAS + .48 * lag)
 	var progress := Jab.extension(pose.time)
 	var offset := jab_offset(direction, a + b - .004, progress)
 	if connected:

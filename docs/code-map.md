@@ -13,6 +13,7 @@
 | [Диагональный уклон и смена блока](living-robots-2.md) | HeightRig.evade, drive_legs, guard_pose, Footwork.tick | DodgeStepCheck, KickDefenseCheck, GuardImpactCheck --height |
 | [Нижний блок и уход с линии толчка](living-robots-2.md) | ActiveRig.low_cover, HeightRig.low_cover, push_pose | KickDefenseCheck, GuardImpactCheck --height, PushKickCheck |
 | [Толчок стопой](living-robots-2.md) | HeightRig.push_pose, boot_supported, ActiveRig.kick_duration | KickHeightCheck, PushKickCheck, BodyBalanceCheck, WeightExchangeCheck, GripCheck |
+| [Джеб после разворота](living-robots-2.md) | StepJabRig.jab_lateral, aim, HeightRig.jab_offset | TurnJabCheck (Main), BodySlipCheck |
 | [Джеб по целям разного роста](living-robots-2.md) | HeightRig.jab_offset, jab_return, StepJabRig | JabHeightCheck, GuardImpactCheck --height, JabCheck |
 | [Прерывание замаха и отскока](living-robots-2.md) | HeightRig.reset_drive, change_phase, ActiveRig.reset_drive, DriveEnergy, JointHeat | EntryPowerCheck, EntryLoadCheck, BatteryCheck, HeatCheck |
 | [Из бега в хук](living-robots-2.md) | HeightRig.aim, drive_waist, shoulder_flare | EntryLoadCheck, MassCheck --height, SteadyCheck --height |
