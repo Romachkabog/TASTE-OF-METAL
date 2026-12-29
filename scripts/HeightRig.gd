@@ -153,7 +153,7 @@ func jab_offset(direction: Vector3, length: float, progress: float) -> Vector3:
 	lift *= smoothstep(.025, .14, absf(jab_level))
 	offset.y += jab_level * (.35 if jab_level > 0. else .22) * lift * (1. - .45 * progress)
 	# Bring the elbow in early, then open the line as the chest turns.
-	offset.z += lerpf(-.08, .055, progress) * lift
+	offset.z += lerpf(-.06 if jab_level > 0. else -.08, .055, progress) * lift
 	return offset.limit_length(length)
 
 
@@ -175,5 +175,8 @@ func brace_weight() -> float:
 
 
 func jab_return(pull: float) -> float:
-	var fast := smoothstep(.012, .16, pull) if jab_level > 0. else smoothstep(.008, .14, pull)
-	return lerpf(super(pull), fast, jab_release_weight())
+	# Keep the normal recovery arc when reaching up. A fast pull here
+	# drags the glove down the visor before the elbow clears it.
+	if jab_level >= 0.:
+		return super(pull)
+	return lerpf(super(pull), smoothstep(.008, .14, pull), jab_release_weight())

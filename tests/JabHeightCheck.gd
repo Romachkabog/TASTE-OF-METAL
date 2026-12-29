@@ -88,6 +88,8 @@ func jab(profile: int, opponent: int, mode: String) -> void:
 		check(hit.source == limb and t > 0 and mode != "miss", "Unexpected contact " + label)
 		if mode == "block":
 			check(hit.blocked, "Guard bypassed " + label)
+			if not baseline:
+				check(hit.impulse < 80., "Excessive guard impulse " + label)
 		elif not baseline:
 			check(target == head and not hit.blocked, "Wrong zone " + label)
 		var offset := glove.global_position - head.global_position
@@ -97,10 +99,13 @@ func jab(profile: int, opponent: int, mode: String) -> void:
 			tangent += velocity.slide(normal).length()
 			normal_speed += velocity.dot(normal)
 			head_slide += path
+			if not baseline:
+				check(velocity.dot(normal) > velocity.slide(normal).length(), "Glancing jab " + label)
+				check(path < .14, "Glove slide " + label)
 		print("%s %s t%d y%.2f z%.2f normal %.2f tang %.2f slide %.2f J %.2f" % [
 			label, target.name, t, offset.y, offset.z, velocity.dot(normal),
 			velocity.slide(normal).length(), path * 100., hit.impulse])
-		if record:
+		if not baseline or record:
 			for i in 100:
 				await physics_frame
 			check(not a.attacking and a.upright(), "Recovery " + label)
