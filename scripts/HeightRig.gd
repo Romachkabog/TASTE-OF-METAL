@@ -245,7 +245,12 @@ func cross_pose() -> void:
 			goal = cross_end.lerp(cross_guard, smoothstep(.025, .24, pull))
 		if connected and outcome == Outcome.LANDED:
 			var unload := smoothstep(.015, .085 - .025 * cross_brake, cross_release_clock()) * (1. - smoothstep(.085, .20, pull))
-			goal -= cross_end.normalized() * (.10 + .08 * cross_brake) * unload
+			var retract := (.10 + .08 * cross_brake) * unload
+			if not high_target:
+				# Keep the elbow folded as the torso follows through.
+				var fold := smoothstep(.075, .14, pull) * (1. - smoothstep(.16, .27, pull))
+				retract += .12 * cross_brake * fold
+			goal -= cross_end.normalized() * retract
 	else:
 		cross_end = goal
 	var weight := smoothstep(0., .06, strike_time) * (1. - smoothstep(.18, .32, pull))
@@ -292,10 +297,14 @@ func spread_drive() -> bool:
 	return firm_contact
 
 
-func contact_response(blocked: bool, part: RigidBody3D) -> void:
+func contact_response(blocked: bool, part: RigidBody3D, chest_slip := 0.) -> void:
 	if rear_cross():
+		# A fast glancing contact can drag the glove back across the chest
+		# as the elbow folds. Unload along the actual arm line first.
+		if not high_target and not blocked:
+			cross_brake = maxf(cross_brake, smoothstep(.6, 1.6, chest_slip))
 		cross_end = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
-	super(blocked, part)
+	super(blocked, part, chest_slip)
 	pressing = push_kick and kicking and technique == Punch.KICK and not blocked \
 			and part == get_node("Foot" + hand) and boot_supported(part)
 

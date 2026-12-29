@@ -55,6 +55,8 @@ func exchange(pair: Array, drift: float) -> void:
 	var air := 0
 	var drop := 0.
 	var slide_cm := 0.
+	var late_slide := 0.
+	var post_air := 0
 	var point := Vector3.ZERO
 	var last := Vector3.ZERO
 	var tick := -100
@@ -82,13 +84,19 @@ func exchange(pair: Array, drift: float) -> void:
 				locked = true
 				aim = a.punch_point
 		# Follow the same point while the AI continues to command both rigs.
-		if i - tick <= 12:
+		if i - tick <= 24:
+			if not (a.foot_down(a.forward_foot) or a.foot_down(a.rear_foot)):
+				post_air += 1
 			var here := hit.receiver.to_local(hit.source.to_global(point))
 			var state := PhysicsServer3D.body_get_direct_state(hit.source.get_rid())
 			for j in state.get_contact_count():
 				if state.get_contact_collider_object(j) == hit.receiver:
 					var normal := hit.receiver.global_basis.inverse() * hit.drive.normalized()
-					slide_cm += (here - last).slide(normal).length() * 100.
+					var distance := (here - last).slide(normal).length() * 100.
+					if i - tick <= 12:
+						slide_cm += distance
+					else:
+						late_slide += distance
 					break
 			last = here
 		if a.can_hit() and hit.sample(a, b):
@@ -104,8 +112,12 @@ func exchange(pair: Array, drift: float) -> void:
 	print("%d%d %d height %.3f drop %.3f air %d kind %d tick %d move %.3f slide %.2f %s" % [
 		pair[0], pair[1], drift, rise, drop, air, a.technique, tick, move, slide_cm, zones])
 	check(air == 0 and a.upright(), "Lost support during level change")
-	check(seen == 2 and locked and tick > 0 and tick < 188, "Missing committed second contact")
+	check(seen == 2 and locked and tick > 0 and tick < 176, "Missing committed second contact")
 	check(zones.size() == 2 and zones[1] == &"Torso", "Body shot missed the chest")
+	print("Chest slip %.2f m/s, next 12 ticks %.2f cm, airborne %d" % [hit.chest_slip, late_slide, post_air])
+	if pair == [0, 2]:
+		check(late_slide < 2. and post_air == 0, "Chest recontact or loss of support during withdrawal")
+		check(hit.chest_slip > 0. and slide_cm < 10., "Excessive sliding on the rear straight")
 	if rise < -.20:
 		check(slide_cm < 14., "Glove dragged up the taller chest")
 	if rise > .20:

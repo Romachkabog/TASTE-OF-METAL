@@ -144,10 +144,10 @@ func solve_glove(offset: Vector3, weight: float) -> void:
 	arm_roll *= 1. - weight
 
 
-func contact_response(blocked: bool, part: RigidBody3D) -> void:
+func contact_response(blocked: bool, part: RigidBody3D, chest_slip := 0.) -> void:
 	if technique == Punch.STEP_JAB and ik_weight > 0.:
 		contact_offset = to_local(get_node("ForeR/Glove").global_position) - shoulder_origin()
-	super(blocked, part)
+	super(blocked, part, chest_slip)
 
 
 func receive_contact(hit) -> void:
