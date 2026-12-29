@@ -2,6 +2,8 @@ extends "res://tests/ImpactCheck.gd"
 
 const Roster = preload("res://scripts/FreeFight.gd")
 
+var hook := OS.get_cmdline_user_args().has("--hook")
+
 
 func run() -> void:
 	ring = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
@@ -11,7 +13,7 @@ func run() -> void:
 	ring.set_process(false)
 	ring.set_physics_process(false)
 	paused = false
-	var high := not OS.get_cmdline_user_args().has("--body")
+	var high := hook or not OS.get_cmdline_user_args().has("--body")
 	for pair in [[2, 2], [0, 0], [5, 5], [0, 5], [5, 0]]:
 		for side in ["L", "R"]:
 			await strike(pair, side, high)
@@ -28,11 +30,11 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		var profile = ring.loadouts[i]
 		profile.kit = Roster.preset(pair[i]).kit
 		if i == 0:
-			profile.preset_stances[profile.choice].left = side == "R"
+			profile.preset_stances[profile.choice].left = side == ("L" if hook else "R")
 	ring.prepare()
 	var a: Rig = ring.rig
 	var b: Rig = ring.rival
-	var gap := 1.65 if mode == "miss" else 1.02
+	var gap := 1.65 if mode == "miss" else (.92 if hook else 1.02)
 	a.position.x = -gap * .5
 	b.position.x = gap * .5
 	for i in 75:
@@ -40,7 +42,7 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 	ring.judge.phase = ring.Phase.FIGHT
 	a.live = true
 	b.live = true
-	check(a.lead_hand != side, "Not rear hand")
+	check((a.lead_hand == side) == hook, "Wrong stance")
 	var mark: RigidBody3D = b.get_node("Head") if high else b.torso
 	var limb: RigidBody3D = a.get_node("Fore" + side)
 	var hit := Hit.new()
@@ -56,7 +58,7 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		b.high_guard = high
 		if t == 0:
 			start = a.pelvis.position
-			a.begin_attack(high, false, side, mark, Rig.Punch.STRAIGHT)
+			a.begin_attack(high, false, side, mark, Rig.Punch.HOOK if hook else Rig.Punch.STRAIGHT)
 		for body in b.bodies:
 			earlier[body] = last.get(body, Transform3D.IDENTITY)
 			last[body] = body.global_transform.affine_inverse() * limb.global_transform
@@ -82,6 +84,14 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		check(mode != "miss" and hit.source == limb, "Out of range or wrong hand")
 		if mode == "block":
 			check(hit.blocked and hit.zone in [&"ArmL", &"ArmR"], "Bypassed guard")
+		elif hook:
+			check(supported and elbow > a.kit.shoulder_span() + .15, "Missing hook arc")
+			if pair == [0, 5]:
+				check(hit.zone in [&"ArmL", &"ArmR"], "Unexpected interception")
+			else:
+				check(hit.receiver == mark and not hit.blocked, "Wrong hook target")
+				check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing hook")
+				check(path < .15, "Excessive hook sliding")
 		else:
 			check(hit.receiver == mark and not hit.blocked, "Wrong target")
 			check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing cross")
