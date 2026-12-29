@@ -65,7 +65,10 @@ func begin(stage) -> void:
 	dock = stage.dock.visible
 	hardware = stage.ring_physics
 	for bot in stage.bots:
-		kits.append(bot.kit.copy())
+		# Frame height belongs to this fight, not to the garage save.
+		var kit = bot.kit.copy()
+		kit.frame_rise = bot.kit.frame_rise
+		kits.append(kit)
 	recording = true
 	bind_round(stage.bots)
 

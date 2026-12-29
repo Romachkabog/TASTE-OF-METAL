@@ -4,6 +4,7 @@ const MatchMenu = preload("res://scripts/MatchMenu.gd")
 @export var with_menu := false
 @export var physical_body_balance := false
 var menu: MatchMenu
+var menu_controller: Script
 var training := false
 var drill := preload("res://scripts/Practice.gd").new()
 var duel: MatchMenu.Duel:
@@ -104,6 +105,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	loadouts = Loadout.load_pair(save_path)
 	if with_menu:
+		menu_controller = rig.get_script()
 		for profile in loadouts:
 			if not profile.kit:
 				profile.kit = Loadout.Kit.new()
@@ -243,6 +245,18 @@ func prepare() -> void:
 
 
 func reset_ring(plans: Array = []) -> void:
+	# Keep ring nodes and references intact. Switch only before a new bout.
+	if menu and plans.is_empty():
+		var living := menu.home.enabled_option("living_robots")
+		var controller: Script = menu_controller if living else Rig
+		for i in bots.size():
+			var bot := bots[i]
+			if bot.get_script() != controller:
+				bot.set_script(controller)
+				bot.opponent = i == 1
+				bot.dueling = true
+				bot.sparring = true
+		physical_body_balance = living
 	wear_view.clear()
 	walk = null
 	collisions = Collision.new()

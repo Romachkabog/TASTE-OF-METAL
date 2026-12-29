@@ -1,4 +1,4 @@
-# Experimental right-lead controller. Only the comparison stand instantiates it.
+# Experimental right-lead controller.
 extends "res://scripts/ActiveRig.gd"
 
 const Jab = preload("res://scripts/motion/JabMotion.gd")

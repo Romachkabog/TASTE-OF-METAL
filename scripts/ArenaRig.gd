@@ -1,4 +1,4 @@
-# LivingStand only. Read the referee after the brains decide, before the motors tick.
+# Read the referee after the brains decide, before the motors tick.
 extends "res://scripts/StepJabRig.gd"
 
 const RoundPhase = preload("res://scripts/Referee.gd").Phase

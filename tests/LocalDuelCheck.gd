@@ -142,6 +142,7 @@ func configure() -> void:
 	stage.length_index = stage.B.ROUND_LENGTHS.find(10)
 	click(menu.start)
 	check(not paused and stage.judge.phase == Phase.INTRO, "Launch")
+	check(stage.physical_body_balance and not stage.bots[0].kit.frame_rise.is_zero_approx(), "Living PvP")
 	check(
 		stage.names == ["И2 · Оникс", "И1 · Азимут"] and stage.tape.names == stage.names,
 		"Ring names"

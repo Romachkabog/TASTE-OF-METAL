@@ -12,6 +12,7 @@ const LEAGUE_PLATE = preload("res://ui/league.gdshader")
 const ICE := Color("#62e6ff")
 const SILVER := Color("#e1f4ff")
 enum Page { HOME, FIGHT, REPLAY, SETTINGS, EXIT }
+const SETTINGS_KEYS := ["music", "sound", "motion", "living_robots"]
 
 var lobby
 var host
@@ -24,7 +25,7 @@ const GUIDE := [
 	"Стойка  /  Тактика  /  Комбо  /  Модули",
 	"Упражнения  /  Сравнение тактик  /  Механик",
 	"Последний бой  /  Хайлайты",
-	"Музыка  /  Звуки кнопок  /  Анимация меню",
+	"Звук  /  Анимация меню  /  Живые роботы",
 	"Выход с подтверждением"
 ]
 var guide: Label
@@ -305,9 +306,9 @@ func navigate(next: Page, index := 0) -> void:
 			labels = ["СВОБОДНЫЙ БОЙ", "ЛОКАЛЬНЫЙ PVP", "НАЗАД"]
 			hints = ["ПРОБЕЛ", "P", "ESC"]
 		Page.SETTINGS:
-			description.text = "Звук и движение главного меню. Изменения сохраняются автоматически."
-			labels = ["МУЗЫКА", "ЗВУКИ КНОПОК", "АНИМАЦИЯ МЕНЮ", "НАЗАД"]
-			for option in ["music", "sound", "motion"]:
+			description.text = "«Живые роботы» меняют движения и физику в следующем бою. Выключи для сравнения."
+			labels = ["МУЗЫКА", "ЗВУКИ КНОПОК", "АНИМАЦИЯ МЕНЮ", "ЖИВЫЕ РОБОТЫ", "НАЗАД"]
+			for option in SETTINGS_KEYS:
 				hints.append("ВКЛ" if enabled_option(option) else "ВЫКЛ")
 			hints.append("ESC")
 		Page.REPLAY:
@@ -327,7 +328,7 @@ func navigate(next: Page, index := 0) -> void:
 	active_count = labels.size()
 	selected = index
 	guide.visible = section == Page.HOME
-	version.visible = not guide.visible
+	version.visible = not guide.visible and section != Page.SETTINGS
 	guide.text = GUIDE[selected]
 	for i in items.size():
 		var b := items[i]
@@ -383,10 +384,10 @@ func activate(index: int) -> void:
 				_:
 					back()
 		Page.SETTINGS:
-			if index == 3:
+			if index == SETTINGS_KEYS.size():
 				back()
 				return
-			var option: String = ["music", "sound", "motion"][index]
+			var option: String = SETTINGS_KEYS[index]
 			settings.set_value("menu", option, not enabled_option(option))
 			apply_settings()
 			navigate(section, index)

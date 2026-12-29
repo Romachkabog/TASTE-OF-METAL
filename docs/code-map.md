@@ -1,9 +1,10 @@
 # Карта кода Taste Of Metal
 
-Вход — `project.godot` → `scenes/Main.tscn` → экземпляр `scenes/Sparring.tscn` с `with_menu = true`. Большинство экранов создаётся из кода. Имена в таблице относятся к `scripts/*.gd`, проверки к `tests/*Check.gd` (в таблице без суффикса Check).
+Вход — `project.godot` → `scenes/Main.tscn` → `scenes/HeightStand.tscn` → `scenes/Sparring.tscn` с `with_menu = true`. Большинство экранов создаётся из кода. Имена в таблице относятся к `scripts/*.gd`, проверки к `tests/*Check.gd` (в таблице без суффикса Check).
 
 | Задача | Где искать | Проверки |
 |---|---|---|
+| [Живые роботы в обычных режимах](living-robots-2.md) | Underground.SETTINGS_KEYS, Sparring.reset_ring, HeightRig, ActiveRig, MatchTape.begin | LivingModes, Menu, LocalDuel, Practice, Replay |
 | [Ходьба, остановка и путь в угол](living-robots-2.md) | ArenaRig, motion/WalkMotion, Footwork.load_step, CornerWalk | WalkCheck, WalkCheck --baseline, ArenaViews --walk |
 | [Боковой шаг и поворот](living-robots-2.md) | ArenaRig, Footwork.flank_step, ActiveRig.floor_contact | TurnCheck, TurnCheck --baseline, ArenaViews --turn |
 | [Возврат рук после блока](living-robots-2.md) | MassRig, FighterDynamics, motion/GuardReturn | GuardImpactCheck, ResponseCheck, SteadyCheck |
