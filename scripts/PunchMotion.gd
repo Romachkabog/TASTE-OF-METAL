@@ -58,7 +58,7 @@ static func title(kind: int, side: String, low: bool, front := "R") -> String:
 		STEP_JAB:
 			return "Джеб с шагом"
 		RUSH:
-			return "Удар с разбега"
+			return "Удар с подшагом"
 		RETREAT:
 			return "На отходе"
 		HEADBUTT:

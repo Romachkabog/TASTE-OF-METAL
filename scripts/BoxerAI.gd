@@ -190,7 +190,7 @@ func evade_high(bot: Rig, other: Rig) -> void:
 
 
 func cancel_entry(bot: Rig) -> void:
-	combo.stop("Разбег сорван")
+	combo.stop("Сближение сорвано")
 	entry = -1
 	bot.running = false
 	bot.bracing_entry = false
@@ -206,13 +206,14 @@ func approach(bot: Rig, other: Rig, distance: float, error: float, dt: float) ->
 	entry_time += dt
 	var head := entry == Action.HEADBUTT
 	var ram := entry == Action.RAM
+	var limit := B.RUSH_STEP_LIMIT if entry == Action.RUSH else B.RUN_LIMIT
 	var unsafe := not bot.mobile() or bot.yielding or bot.stagger > 0. or other.unbalanced_air
 	if (
 		(head and bot.hp.Head < bot.capacity.Head * B.MIN_HEAD_RATIO)
 		or (ram and not bot.working(&"ArmR"))
 		or not other.upright()
 		or not other.working(&"Head")
-		or entry_time > (B.HEAD_STEP_LIMIT if head else B.RUN_LIMIT)
+		or entry_time > (B.HEAD_STEP_LIMIT if head else limit)
 		or error > .42
 		or unsafe
 	):
@@ -243,7 +244,7 @@ func approach(bot: Rig, other: Rig, distance: float, error: float, dt: float) ->
 	trigger -= minf(.18, retreat * horizon)
 	trigger -= maxf(0., (target.global_position - other.pelvis.global_position).dot(axis) - .035)
 	bot.sidestep = 0.
-	bot.stride = .82 if bot.short_entry else 1.48
+	bot.stride = .82 if entry == Action.HEADBUTT else 1.48
 	if (
 		offset.dot(axis) <= 0.
 		or distance > (B.HEAD_RANGE + .06 if head else B.RUN_RANGE + .12)
@@ -274,10 +275,15 @@ func approach(bot: Rig, other: Rig, distance: float, error: float, dt: float) ->
 		return
 	if not head:
 		var travel := (bot.pelvis.global_position - entry_origin).dot(axis)
+		var speed := bot.chassis_velocity().dot(axis)
 		var required := B.RAM_MIN_SPEED if ram else B.MIN_RUN_SPEED
+		# Speed dips during weight transfer. Finish the step while there
+		# is still room, then recheck the lane and actual chassis speed.
+		if not ram and distance > reach - .10 and closing > 0. and speed < required:
+			return
 		if (
 			travel < B.MIN_RUN_TRAVEL
-			or bot.chassis_velocity().dot(axis) < required
+			or speed < required
 			or (ram and closing < B.RAM_MIN_CLOSING)
 		):
 			cancel_entry(bot)
@@ -376,6 +382,10 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 		cpu.tick(bot, other, distance, dt, timers)
 		throttle = cpu.delay
 	var desired := atan2(-delta.z, delta.x)
+	# Angle the approach into a circling opponent, then commit before the punch.
+	if entry == Action.RUSH and distance > 1.35:
+		var lag := angle_difference(bot.pelvis.rotation.y, desired)
+		desired += clampf(1.25 * lag, -.24, .24) * smoothstep(1.35, 1.80, distance)
 	# Committed punches cannot track a circling opponent indefinitely.
 	var error := absf(angle_difference(bot.pelvis.rotation.y, desired))
 	bot.tracking_error = error
@@ -827,11 +837,12 @@ func strike(bot: Rig, other: Rig, target := Action.ADAPT) -> void:
 		entry_origin = bot.pelvis.global_position
 		entry_time = 0.
 		bot.running = true
-		bot.short_entry = target == Action.HEADBUTT
+		# Keep the approach cue for chip reactions. Only a ram uses the sprint cycle.
+		bot.short_entry = target != Action.RAM
 		bot.bracing_entry = false
 		bot.guarding = false
 		bot.sidestep = 0.
-		bot.stride = .82 if bot.short_entry else 1.48
+		bot.stride = .82 if entry == Action.HEADBUTT else 1.48
 		if target in Program.RUNS:
 			bot.spend(B.RUN_COST)
 		return

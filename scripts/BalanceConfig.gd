@@ -177,6 +177,7 @@ const RUN_SPEED := 1.59
 const RUN_PACE := 2.30
 const RUN_ACCEL := 7.6
 const RUN_LIMIT := 1.85
+const RUSH_STEP_LIMIT := 2.85
 const RUN_COST := 8.
 # The run-up and the striking motion have separate activation conditions.
 const MIN_RUN_TRAVEL := .20

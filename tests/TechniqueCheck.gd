@@ -35,7 +35,7 @@ func setup(profile: int, gap: float) -> void:
 		await physics_frame
 
 
-func sprint(profile: int) -> void:
+func power_step(profile: int) -> void:
 	await setup(profile, 2.59)
 	var a: Rig = stage.rig
 	var b: Rig = stage.rival
@@ -48,12 +48,12 @@ func sprint(profile: int) -> void:
 	var lo := Vector2(INF, INF)
 	var hi := -lo
 	var samples := 0
-	var opposite := 0
+	var stepping := false
 	var previous := {}
 	var turn := 0.
 	var jump := 0.
 	var last := {}
-	for tick in 310:
+	for tick in 470:
 		if not a.running and not a.attacking:
 			break
 		ai.decide(a, b, DT)
@@ -76,27 +76,20 @@ func sprint(profile: int) -> void:
 		width += r.z - l.z
 		narrowest = minf(narrowest, r.z - l.z)
 		clearance = minf(clearance, minf(r.z, -l.z))
-		var elbows := 0.
-		var knees := 0.
+		check(a.short_entry and not a.feet.sprint_step and a.feet.sprint == 0., "Sprint during step")
+		stepping = stepping or a.feet.swing != 0
 		for side in ["L", "R"]:
-			var sign_z := 1. if side == "R" else -1.
 			var arm: RigidBody3D = a.get_node("Arm" + side)
-			elbows += (
-				sign_z * a.torso.to_local(arm.to_global(Vector3.DOWN * Rig.B.UPPER_ARM * .5)).x
-			)
-			knees += sign_z * a.pelvis.to_local(a.get_node("Thigh" + side).global_position).x
 			var rotation := (a.torso.basis.inverse() * arm.basis).get_rotation_quaternion()
 			if previous.has(side):
 				turn = maxf(turn, rotation.angle_to(previous[side]))
 			previous[side] = rotation
 			last[side] = a.targets["Arm" + side]
-		if elbows * knees < 0.:
-			opposite += 1
 		samples += 1
-	var title := "Run %d" % profile
+	var title := "Power step %d" % profile
 	print(
 		(
-			"%s / n %d / width mean %.3f min %.3f / midline %.3f / swing R %.3f L %.3f / opposite %d / turn %.2f / entry %.2f"
+			"%s / n %d / width mean %.3f min %.3f / midline %.3f / swing R %.3f L %.3f / turn %.2f / entry %.2f"
 			% [
 				title,
 				samples,
@@ -105,7 +98,6 @@ func sprint(profile: int) -> void:
 				clearance,
 				hi.x - lo.x,
 				hi.y - lo.y,
-				opposite,
 				rad_to_deg(turn),
 				rad_to_deg(jump)
 			]
@@ -117,8 +109,8 @@ func sprint(profile: int) -> void:
 	)
 	check(narrowest > .59 and clearance > .27, title + " hands crossed inward")
 	check(
-		hi.x - lo.x > .33 and hi.y - lo.y > .33 and opposite > samples * .60,
-		title + " missing opposite swing"
+		stepping and hi.x - lo.x < .15 and hi.y - lo.y < .15,
+		title + " missing step or excessive glove swing"
 	)
 	check(turn < deg_to_rad(8.) and jump < deg_to_rad(15.), title + " abrupt arm reversal")
 
@@ -201,7 +193,7 @@ func run() -> void:
 	root.add_child(stage)
 	stage.set_process(false)
 	for profile in [0, 2, 4, 6]:
-		await sprint(profile)
+		await power_step(profile)
 	for profile in [0, 2, 4]:
 		for side in ["R", "L"]:
 			await sweep(profile, side, Action.LARIAT, .96)

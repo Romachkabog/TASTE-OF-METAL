@@ -1577,7 +1577,7 @@ func stabilize() -> void:
 			# Limit boot thrust to the planned running speed and supported stance.
 			var forward := pelvis.global_basis.x.slide(Vector3.UP).normalized()
 			var speed := pelvis.linear_velocity.dot(forward)
-			var pace := 1.12 if short_entry else B.RUN_PACE * run_tempo()
+			var pace := maxf(stride, 1.12) if short_entry else B.RUN_PACE * run_tempo()
 			var traction := clampf((pace * step_rate - speed) * 7., 0., run_acceleration())
 			var support_factor := 1. - smoothstep(.16, .33, tilt.length())
 			pelvis.apply_central_force(forward * total_mass * traction * support_factor)
@@ -1702,7 +1702,7 @@ func box_arm(side: String, reach: float) -> void:
 		else:
 			pose = pose.lerp(Vector3(.37, 2.85, -.84), shoulder_entry)
 		if short_entry:
-			# Tuck the gloves until the visor is in range for the sweep.
+			# Keep both gloves tucked on the approach to a power step or headbutt.
 			pose = Vector3(-.24, 2.8, -.08)
 		pose = pose.lerp(Vector3(-1.04, -.59, .06), head_sweep)
 		var guard := smoothstep(0., 1., entry_guard)

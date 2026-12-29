@@ -25,6 +25,7 @@
 | [Удар в корпус и опора](living-robots-2.md) | HeightStand, Sparring.resolve_impacts, ActiveRig.update_balance | BodyBalanceCheck, ArenaViews --height, SystemsCheck |
 | [Рост и пропорции](living-robots-2.md) | HeightStand, HeightRig, RobotKit.frame_rise, FighterShell | HeightCheck, HeightViews, MassCheck --height, SteadyCheck --height, GuardImpactCheck --height |
 | [Калибровка массы и разгона](living-robots-2.md) | MassStand, MassRig, ActiveRig | MassCheck, BrakeCheck, SteadyCheck, RunCheck, SizeCheck |
+| [Удар с подшагом и таран](living-robots-2.md) | BoxerAI.strike, approach, choose_move, ActiveRig.short_entry, stabilize | ChargeCheck, ChargeCheck --main, TechniqueCheck, ImpactCheck |
 | [Бег, рывок и отскок](living-robots-2.md) | ArenaRig, motion/RunMotion, RingMovement.push | RunCheck, RunCheck --baseline, ArenaViews --run |
 | [Индивидуальный ритм и смена дистанции](living-robots-2.md) | ArenaRig.start_rhythm, ArenaRig.perform, LivingStand | RhythmCheck, ArenaViews |
 | [Стойка вблизи и выход в джеб](living-robots-2.md) | ArenaRig, motion/CloseGuard, GloveHit | CloseCheck, CloseCheck --baseline, ArenaViews |

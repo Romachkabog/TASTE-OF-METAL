@@ -9,6 +9,7 @@ const Punch = Rig.Punch
 const Hit = preload("res://scripts/GloveHit.gd")
 const DT := 1. / 120.
 
+var main := OS.get_cmdline_user_args().has("--main")
 var failed := false
 var ring
 
@@ -28,6 +29,8 @@ func setup(profile: int, distance: float) -> void:
 		var kit := Rig.Kit.new()
 		kit.models.fill(profile)
 		ring.loadouts[i].kit = kit
+	if main:
+		ring.judge.phase = ring.Phase.READY
 	ring.prepare()
 	ring.rig.position.x = -distance * .5
 	ring.rival.position.x = distance * .5
@@ -37,6 +40,10 @@ func setup(profile: int, distance: float) -> void:
 
 func exercise(profile: int, action: int, kind: int, distance: float) -> void:
 	await setup(profile, distance)
+	if main:
+		ring.judge.phase = ring.Phase.FIGHT
+		ring.rig.live = true
+		ring.rival.live = true
 	var a: Rig = ring.rig
 	var b: Rig = ring.rival
 	var plan := Program.new()
@@ -53,10 +60,15 @@ func exercise(profile: int, action: int, kind: int, distance: float) -> void:
 	var elbow_flare := 0.
 	var arm_turn := 0.
 	var previous := {}
+	var had_sprint := false
 	var name := "%s, profile %d" % [Program.ACTIONS[action], profile]
+	if action == Action.HEADBUTT:
+		var gap := (b.pelvis.global_position - a.pelvis.global_position).slide(Vector3.UP).length()
+		check(gap <= Rig.B.HEAD_RANGE, "Settled outside headbutt range")
+		check(plan.choose(a, b, Rig.B.HEAD_RANGE + .001, true) != 17, "Headbutt beyond range")
 	ai.decide(a, b, DT)
 	check(ai.active_slot == 17, "Chip failed to start " + name)
-	for tick in 360:
+	for tick in 480:
 		if a.running or a.attacking:
 			ai.decide(a, b, DT)
 		else:
@@ -65,6 +77,7 @@ func exercise(profile: int, action: int, kind: int, distance: float) -> void:
 		var travel := a.pelvis.global_position.x - start
 		back = minf(back, travel)
 		if a.running:
+			had_sprint = had_sprint or a.feet.sprint_step or a.feet.sprint > 0.
 			check(not a.can_hit(), "Premature run contact")
 			# A glove can stay high while its elbow swings out. Measure the actual
 			# joint under physics, relative to the moving chest, on both sides.
@@ -113,6 +126,7 @@ func exercise(profile: int, action: int, kind: int, distance: float) -> void:
 	check(hit.resolved and ai.strikes == 1, "Missed open target for " + name)
 	check(not a.running and not a.attacking, "Stalled motion for " + name)
 	if action in Program.RUNS:
+		check(had_sprint == (action == Action.RAM), "Incorrect approach for " + name)
 		check(reach > .36, "Missing run-up for " + name)
 		print(
 			(
@@ -178,13 +192,28 @@ func restrictions() -> void:
 
 
 func run() -> void:
-	ring = load("res://scenes/Sparring.tscn").instantiate()
+	var scene := "res://scenes/Sparring.tscn"
+	if main:
+		scene = ProjectSettings.get_setting("application/run/main_scene")
+	ring = load(scene).instantiate()
 	ring.save_path = "user://charge_check_%d.json" % OS.get_process_id()
 	root.add_child(ring)
+	if main:
+		ring.menu.hide()
+		ring.set_process(false)
+		ring.set_physics_process(false)
+		paused = false
+		for profile in 6:
+			await exercise(profile, Action.RUSH, Punch.RUSH, 1.55)
+		await exercise(2, Action.RAM, Punch.RAM, 1.55)
+		ring.free()
+		quit(int(failed))
+		return
 	for profile in [0, 2, 4, 5]:
 		await exercise(profile, Action.RUSH, Punch.RUSH, 1.55)
 		await exercise(profile, Action.RETREAT, Punch.RETREAT, .88)
-		await exercise(profile, Action.HEADBUTT, Punch.HEADBUTT, .8)
+		# Grom frames at .80 settle beyond .99 during setup.
+		await exercise(profile, Action.HEADBUTT, Punch.HEADBUTT, .90 if profile == 5 else .80)
 		await exercise(profile, Action.RAM, Punch.RAM, 1.55)
 	await restrictions()
 	quit(1 if failed else 0)

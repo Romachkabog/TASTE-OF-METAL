@@ -1105,7 +1105,7 @@ func refresh() -> void:
 				% [cost + B.OVERHEAT, cost]
 			)
 		Program.Action.RUSH, Program.Action.RAM:
-			hint.text = "Для разбега нужно 1,42–2,62 м и ещё 8 стамины. Добавьте второй удар на ближней дистанции."
+			hint.text = "Для сближения нужно 1,42–2,62 м и ещё 8 стамины. Добавьте второй удар на ближней дистанции."
 		Program.Action.HEADBUTT:
 			hint.text = "Удар вблизи расходует 23 стамины и изнашивает шлем. При прочности головы ниже 38% он недоступен."
 		Program.Action.RETREAT:
@@ -1146,7 +1146,7 @@ func refresh() -> void:
 		and slot.sensor in [Program.Sensor.NEAR, Program.Sensor.INSIDE]
 		and slot.link != Program.Link.ANY
 	):
-		hint.text = "Слишком близко для разбега. Выберите условие «Враг далеко»."
+		hint.text = "Слишком близко для сближения. Выберите условие «Враг далеко»."
 	elif (
 		slot.enabled
 		and slot.action in Program.ATTACKS
@@ -1156,7 +1156,7 @@ func refresh() -> void:
 		and slot.sensor == Program.Sensor.FAR
 		and slot.link != Program.Link.ANY
 	):
-		hint.text = "Слишком далеко для этого удара. Выберите разбег или условие «В зоне удара»."
+		hint.text = "Слишком далеко для этого удара. Выберите удар с подшагом или условие «В зоне удара»."
 	if (
 		Program.HISTORY.has(slot.sensor)
 		or (slot.link != Program.Link.SINGLE and Program.HISTORY.has(slot.secondary))
