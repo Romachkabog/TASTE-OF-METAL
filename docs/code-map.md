@@ -13,7 +13,7 @@
 | [Диагональный уклон и смена блока](living-robots-2.md) | HeightRig.evade, drive_legs, guard_pose, Footwork.tick | DodgeStepCheck, KickDefenseCheck, GuardImpactCheck --height |
 | [Нижний блок и уход с линии толчка](living-robots-2.md) | ActiveRig.low_cover, HeightRig.low_cover, push_pose | KickDefenseCheck, GuardImpactCheck --height, PushKickCheck |
 | [Толчок стопой](living-robots-2.md) | HeightRig.push_pose, boot_supported, ActiveRig.kick_duration | KickHeightCheck, PushKickCheck, BodyBalanceCheck, WeightExchangeCheck, GripCheck |
-| [Апперкот в голову вблизи](living-robots-2.md) | HeightRig.uppercut_load, aim, arm_recovery, brace_weight | UppercutCheck, StrikeSupportCheck (Main) |
+| [Апперкот в голову, разница в росте, блок и промах](living-robots-2.md) | HeightRig.uppercut_load, aim, arm_recovery, brace_weight | UppercutCheck, StrikeSupportCheck (Main) |
 | [Прямой сверху вниз по низкой цели](living-robots-2.md) | HeightRig.cross_pose | CrossCheck (Main), CloseCrossCheck |
 | [Упреждение при боковом шаге](living-robots-2.md) | ActiveRig.strike_target, HeightRig.lead_horizon | CrossCheck (Main), CloseCrossCheck |
 | [Кросс в голову вблизи](living-robots-2.md) | GloveHit.sample, HeightRig.contact_response, cross_pose | CloseCrossCheck, CrossCheck (Main), ImpactCheck |

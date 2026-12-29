@@ -17,6 +17,7 @@ var hook_entry := true
 var hook_mass := 0.
 var hook_level := 0.
 var hook_entry_speed := 0.
+var uppercut_rise := 0.
 var push_kick := true
 var high_chamber := true
 var pressing := false
@@ -197,6 +198,10 @@ func cross_origin() -> Vector3:
 
 
 func attack_motion(dt: float) -> float:
+	if strike_time == 0. and technique == Punch.UPPERCUT:
+		uppercut_rise = 0.
+		if high_target and is_instance_valid(punch_node):
+			uppercut_rise = smoothstep(.08, .32, punch_node.global_position.y - get_node("Head").global_position.y)
 	if strike_time == 0. and head_hook():
 		hook_mass = smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
 		hook_level = 0.
@@ -314,6 +319,15 @@ func aim(reach: float) -> void:
 		cross_pose()
 	elif attacking and technique == Punch.UPPERCUT and high_target and not feint and upright() \
 			and not yielding and working("Arm" + hand):
+		# Keep the glove close until it clears the chest. Open the elbow
+		# before lowering the upper arm, then blend out from the hit pose.
+		var lift := uppercut_rise * smoothstep(0., .20, strike_time)
+		var drive := extension if release_time < 0. else release_reach
+		if release_time >= 0.:
+			lift *= 1. - smoothstep(0., .15, strike_time - release_time)
+		targets["Arm" + hand] += lift * (1.08 - .73 * smoothstep(.50, 1., drive))
+		targets["Fore" + hand] += lift * (1.00 - 1.10 * smoothstep(.30, 1., drive))
+		line[hand] += (1. if hand == "R" else -1.) * lift * lerpf(.18, .39 if hand == lead_hand else .41, smoothstep(.16, .32, strike_time))
 		var tuck := .25 if hand == lead_hand else .14
 		line[hand] += (tuck if hand == "R" else -tuck) * uppercut_load()
 		if connected and hand != lead_hand and release_time >= 0.:
