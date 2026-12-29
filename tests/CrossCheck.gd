@@ -1,0 +1,98 @@
+extends "res://tests/ImpactCheck.gd"
+
+const Roster = preload("res://scripts/FreeFight.gd")
+
+
+func run() -> void:
+	ring = load(ProjectSettings.get_setting("application/run/main_scene")).instantiate()
+	ring.save_path = "user://cross-%d.json" % Time.get_ticks_usec()
+	root.add_child(ring)
+	ring.menu.hide()
+	ring.set_process(false)
+	ring.set_physics_process(false)
+	paused = false
+	for pair in [[2, 2], [0, 0], [5, 5], [0, 5], [5, 0]]:
+		for side in ["L", "R"]:
+			await strike(pair, side)
+	for mode in ["block", "miss", "step"]:
+		for side in ["L", "R"]:
+			await strike([2, 2], side, mode)
+	ring.free()
+	quit(int(failed))
+
+
+func strike(pair: Array, side: String, mode := "head") -> void:
+	ring.judge.phase = ring.Phase.READY
+	for i in 2:
+		var profile = ring.loadouts[i]
+		profile.kit = Roster.preset(pair[i]).kit
+		if i == 0:
+			profile.preset_stances[profile.choice].left = side == "R"
+	ring.prepare()
+	var a: Rig = ring.rig
+	var b: Rig = ring.rival
+	var gap := 1.65 if mode == "miss" else 1.02
+	a.position.x = -gap * .5
+	b.position.x = gap * .5
+	for i in 75:
+		await physics_frame
+	ring.judge.phase = ring.Phase.FIGHT
+	a.live = true
+	b.live = true
+	check(a.lead_hand != side, "Not rear hand")
+	var head: RigidBody3D = b.get_node("Head")
+	var limb: RigidBody3D = a.get_node("Fore" + side)
+	var hit := Hit.new()
+	var last := {}
+	var earlier := {}
+	var start := Vector3.ZERO
+	var elbow := 0.
+	var turn := 0.
+	var supported := false
+	for t in range(-25, 115):
+		a.stride = .80 if mode == "step" and t < 0 else 0.
+		b.guarding = mode == "block"
+		b.high_guard = true
+		if t == 0:
+			start = a.pelvis.position
+			a.begin_attack(true, false, side, head, Rig.Punch.STRAIGHT)
+		for body in b.bodies:
+			earlier[body] = last.get(body, Transform3D.IDENTITY)
+			last[body] = body.global_transform.affine_inverse() * limb.global_transform
+		a.dynamics.observe(a, b, false, DT)
+		b.dynamics.observe(b, a, false, DT)
+		await physics_frame
+		if t < 0:
+			continue
+		supported = supported or Rig.Motion.supported(a)
+		var joint := limb.to_global(Vector3.UP * Rig.B.LOWER_ARM * .5)
+		elbow = maxf(elbow, absf(a.pelvis.to_local(joint).z))
+		turn = maxf(turn, a.torso.rotation.y * (1. if side == "R" else -1.))
+		if not hit.sample(a, b):
+			continue
+		var point := limb.to_local(hit.impact)
+		var velocity: Vector3 = (last[hit.receiver] * point - earlier[hit.receiver] * point) / DT
+		var axis := hit.receiver.global_basis.inverse() * hit.contact_direction
+		var advance := a.pelvis.position.x - start.x
+		var path := await measure(hit, a, b)
+		print("%d%d %s %s t%d %s normal %.2f tang %.2f slide %.2f elbow %.2f hip %.3f turn %.2f" % [
+			pair[0], pair[1], side, mode, t, hit.receiver.name, velocity.dot(axis),
+			velocity.slide(axis).length(), path * 100., elbow, advance, turn])
+		check(mode != "miss" and hit.source == limb, "Out of range or wrong hand")
+		if mode == "block":
+			check(hit.blocked and hit.zone in [&"ArmL", &"ArmR"], "Bypassed high guard")
+		else:
+			check(hit.receiver == head and not hit.blocked, "Wrong target")
+			check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing cross")
+			check(path < .20, "Excessive sliding")
+			check(supported and advance > .03 and turn > .20, "Missing weight transfer")
+			check(elbow < a.kit.shoulder_span() + .12, "Wide elbow")
+		for i in 115:
+			await physics_frame
+		check(a.upright() and not a.attacking and a.ik_weight == 0., "Incomplete recovery")
+		return
+	print(pair, side, " miss")
+	check(mode == "miss" and not a.connected, "Missing contact")
+	for i in 55:
+		await physics_frame
+	check(a.upright() and not a.attacking, "Failed to recover after miss")

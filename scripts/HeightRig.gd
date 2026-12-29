@@ -19,6 +19,9 @@ var high_chamber := true
 var pressing := false
 var height_jab := true
 var jab_level := 0.
+var cross_guard := Vector3.ZERO
+var cross_axis := Vector3.BACK
+var cross_end := Vector3.ZERO
 var was_running := false
 var entry_pose := {}
 var entry_line := {}
@@ -102,6 +105,48 @@ func change_phase(next: Phase) -> void:
 	super(next)
 
 
+# The rear glove starts at the actual guard. Lift it during the shoulder
+# draw, then drive it down the committed line as the hip turns.
+func rear_cross() -> bool:
+	return kit != null and attacking and technique == Punch.STRAIGHT and high_target \
+			and hand != lead_hand and not feint and upright() and not yielding and working("Arm" + hand)
+
+
+func cross_origin() -> Vector3:
+	var span := kit.shoulder_span() * (1. if hand == "R" else -1.)
+	return torso.position + torso.basis * Vector3(0., .18 * kit.core_scale().y, span)
+
+
+func attack_motion(dt: float) -> float:
+	if strike_time == 0. and rear_cross():
+		cross_guard = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
+		cross_axis = Basis(Vector3.UP, pelvis.rotation.y).z
+	return super(dt)
+
+
+func cross_pose() -> void:
+	var length := B.UPPER_ARM + B.LOWER_ARM - .005
+	var aim_line := (punch_point - cross_origin()).normalized()
+	var lag := maxf(0., 1. - shoulder_rates[hand])
+	var rise := smoothstep(.08, .35, punch_point.y - get_node("Head").position.y)
+	var finish := aim_line.rotated(cross_axis, .20 + .48 * lag + .12 * rise) * length
+	var draw := smoothstep(0., B.CROSS_DRAW, strike_time)
+	var ready := cross_guard
+	ready.y = lerpf(ready.y, finish.y, .80 * draw) + .09 * rise * draw
+	ready += cross_axis * (finish - ready).dot(cross_axis) * .5 * draw
+	var goal := ready.lerp(finish, extension)
+	var pull := strike_time - release_time if release_time >= 0. else 0.
+	if release_time >= 0.:
+		goal = cross_end.lerp(cross_guard, smoothstep(.025, .24, pull))
+		if connected and outcome == Outcome.LANDED:
+			var unload := smoothstep(.015, .085, pull) * (1. - smoothstep(.085, .20, pull))
+			goal -= cross_end.normalized() * .10 * unload
+	else:
+		cross_end = goal
+	var weight := smoothstep(0., .06, strike_time) * (1. - smoothstep(.18, .32, pull))
+	solve_glove(goal, weight)
+
+
 # Only carry the last running command into the draw. The attack clock
 # already tracks shoulder inertia, wear and available power.
 func aim(reach: float) -> void:
@@ -125,6 +170,8 @@ func aim(reach: float) -> void:
 		if entry_weight <= 0.:
 			entry_pose.clear()
 	super(reach)
+	if rear_cross():
+		cross_pose()
 	if push_kick and kicking and technique == Punch.KICK and upright() and not yielding:
 		push_pose()
 	else:
@@ -136,6 +183,8 @@ func spread_drive() -> bool:
 
 
 func contact_response(blocked: bool, part: RigidBody3D) -> void:
+	if rear_cross():
+		cross_end = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
 	super(blocked, part)
 	pressing = push_kick and kicking and technique == Punch.KICK and not blocked \
 			and part == get_node("Foot" + hand) and boot_supported(part)
@@ -236,6 +285,8 @@ func jab_release_weight() -> float:
 
 func brace_weight() -> float:
 	var hold := super()
+	if connected and rear_cross() and outcome == Outcome.LANDED:
+		hold *= 1. - smoothstep(.015, .080, strike_time - release_time)
 	if pressing:
 		hold *= 1. - smoothstep(.008, .065, strike_time - release_time)
 	if connected and technique == Punch.STEP_JAB and ik_weight > 0.:

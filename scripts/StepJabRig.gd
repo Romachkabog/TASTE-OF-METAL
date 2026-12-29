@@ -80,7 +80,7 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 	if mixer.count > 0 and upright():
 		var part := joint.node_b.get_name(joint.node_b.get_name_count() - 1)
 		target = mixer.rotation(part, target)
-	if ik_weight > 0. and joint == shoulders.get("R"):
+	if ik_weight > 0. and joint == shoulders.get(hand):
 		# Express both orientations in the moving motor frame before computing error.
 		var frame: Basis = joint.get_meta("arm_bind") * relative.inverse()
 		var axes := Basis.IDENTITY.slerp(frame, ik_weight)
@@ -129,17 +129,23 @@ func aim(reach: float) -> void:
 	var offset := jab_offset(direction, a + b - .004, progress)
 	if connected:
 		offset = contact_offset.lerp(guard_offset, jab_return(pull))
-	var goal := pelvis.basis.inverse() * offset
-	arm_ik.solve(goal, a, b)
-	var old_bend: float = targets["ForeR"] - targets["ArmR"]
-	targets["ArmR"] = lerpf(targets["ArmR"], arm_ik.pitch, ik_weight)
-	targets["ForeR"] = targets["ArmR"] + lerpf(old_bend, arm_ik.bend, ik_weight)
-	line["R"] = lerpf(line["R"], arm_ik.yaw, ik_weight)
-	arm_roll *= 1. - ik_weight
+	solve_glove(offset, ik_weight)
+
+
+func solve_glove(offset: Vector3, weight: float) -> void:
+	ik_weight = weight
+	arm_ik.solve(pelvis.basis.inverse() * offset, B.UPPER_ARM, B.LOWER_ARM)
+	var upper := "Arm" + hand
+	var lower := "Fore" + hand
+	var bend: float = targets[lower] - targets[upper]
+	targets[upper] = lerpf(targets[upper], arm_ik.pitch, weight)
+	targets[lower] = targets[upper] + lerpf(bend, arm_ik.bend, weight)
+	line[hand] = lerpf(line[hand], arm_ik.yaw, weight)
+	arm_roll *= 1. - weight
 
 
 func contact_response(blocked: bool, part: RigidBody3D) -> void:
-	if ik_weight > 0.:
+	if technique == Punch.STEP_JAB and ik_weight > 0.:
 		contact_offset = to_local(get_node("ForeR/Glove").global_position) - shoulder_origin()
 	super(blocked, part)
 
