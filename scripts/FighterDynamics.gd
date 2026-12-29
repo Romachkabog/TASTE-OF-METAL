@@ -36,7 +36,15 @@ var guard_load := 0.
 var link := 0.
 var body_next := false
 var level_change := 0.
+var level_gap := 0.
 var last_hand := ""
+
+
+# Sample once before the hook. Do not copy the defender's recoil into
+# the knees or chase a changing target after the line is committed.
+func prepare_level(attacker_y: float, defender_y: float) -> void:
+	var gap := attacker_y - defender_y
+	level_gap = signf(gap) * smoothstep(.12, .25, absf(gap))
 
 
 func can_link(bot) -> bool:
@@ -231,14 +239,16 @@ func load_turn(bot) -> float:
 
 func sink() -> float:
 	var bounce := (.006 + .004 * weight) * (1. - cos(cycle * 2.))
-	return .055 * level_change + landing + compression + blend * (.025 * fatigue + bounce) + shock * .19
+	var dip := (.055 + .035 * maxf(0., level_gap)) * level_change
+	return dip + landing + compression + blend * (.025 * fatigue + bounce) + shock * .19
 
 
 func pose(bot) -> void:
 	if not active or not bot.upright():
 		return
 	var targets: Dictionary = bot.targets
-	targets.Torso += pitch - .105 * level_change - blend * fatigue * .065 - shock * .42
+	var lean := (.105 + .075 * maxf(0., level_gap)) * level_change
+	targets.Torso += pitch - lean - blend * fatigue * .065 - shock * .42
 	targets.Head += pitch * .58 + threat * .044 - nod + shock
 	if bot.guarding and cover:
 		cover.apply(bot)

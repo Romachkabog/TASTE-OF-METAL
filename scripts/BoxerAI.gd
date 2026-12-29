@@ -1007,6 +1007,8 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	bot.link_intent = not exiting and not combo.active
 	if combo.active and combo.step + 1 < combo.plan.moves.size() and bot.stamina >= combo.plan.reserve:
 		var following: int = combo.plan.moves[combo.step + 1]
+		if kind == Punch.HOOK and following in [Action.BODY, Action.RIBS]:
+			bot.dynamics.prepare_level(bot.torso.global_position.y, other.torso.global_position.y)
 		bot.link_intent = following in [
 			Action.JAB, Action.CROSS, Action.BODY, Action.HEAD, Action.ADAPT, Action.RIBS,
 			Action.HOOK, Action.UPPERCUT, Action.OVERHAND, Action.BLOCK, Action.COVER_HIGH, Action.COVER_LOW

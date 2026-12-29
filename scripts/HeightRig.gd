@@ -27,6 +27,7 @@ var cross_axis := Vector3.BACK
 var cross_end := Vector3.ZERO
 var cross_mass := 0.
 var cross_brake := 0.
+var cross_rise := 0.
 var was_running := false
 var entry_pose := {}
 var entry_line := {}
@@ -200,6 +201,9 @@ func attack_motion(dt: float) -> float:
 		var entry := 0. if high_target else smoothstep(.10, .45, chassis_velocity().dot(forward))
 		cross_mass = smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
 		cross_brake = maxf(cross_mass, entry)
+		# Keep the normal knee load when reaching up. Raise the line of
+		# the rear glove only during a prepared level change.
+		cross_rise = maxf(0., -dynamics.level_gap) if not high_target and dynamics.level_change > 0. else 0.
 	return super(dt)
 
 
@@ -214,7 +218,7 @@ func cross_pose() -> void:
 	var aim_line := (punch_point - cross_origin()).normalized()
 	var lag := maxf(0., 1. - shoulder_rates[hand])
 	var rise := smoothstep(.08, .35, punch_point.y - get_node("Head").position.y) if high_target else 0.
-	var pitch := .20 + .48 * lag + .12 * rise if high_target else -.12
+	var pitch := .20 + .48 * lag + .12 * rise if high_target else -.12 + .19 * cross_rise
 	var finish := aim_line.rotated(cross_axis, pitch) * length
 	var draw := smoothstep(0., B.CROSS_DRAW, strike_time)
 	var ready := cross_guard
