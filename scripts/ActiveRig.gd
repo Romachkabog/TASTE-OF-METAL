@@ -1635,6 +1635,17 @@ func low_cover(_broad: float, lead: bool) -> Vector3:
 	return Vector3(.13 if lead else .07, 1.95, .39)
 
 
+func guard_pose(broad: float, lead: bool) -> Vector3:
+	if not high_guard:
+		return low_cover(broad, lead)
+	return high_cover(broad, lead)
+
+
+func high_cover(broad: float, lead: bool) -> Vector3:
+	var arm := lerpf(1.46, 1.22, broad) if lead else lerpf(1.41, 1.16, broad)
+	return Vector3(arm, lerpf(3.03, 2.90, broad), lerpf(.337, .48, broad))
+
+
 # Aim from the moving shoulder. The plan drives joints, never the glove transform.
 func box_arm(side: String, reach: float) -> void:
 	var right := side == "R"
@@ -1658,15 +1669,10 @@ func box_arm(side: String, reach: float) -> void:
 		# Wide shoulders need a tighter elbow line to catch a charging shoulder.
 		# Extend the forearms a little so the gloves stay clear of the visor.
 		var broad := smoothstep(.32, .345, span)
-		if high_guard:
-			upper = lerpf(1.46, 1.22, broad) if lead else lerpf(1.41, 1.16, broad)
-			lower = lerpf(3.03, 2.90, broad)
-			yaw = sign_z * lerpf(.337, .48, broad)
-		else:
-			var cover := low_cover(broad, lead)
-			upper = cover.x
-			lower = cover.y
-			yaw = sign_z * cover.z
+		var cover := guard_pose(broad, lead)
+		upper = cover.x
+		lower = cover.y
+		yaw = sign_z * cover.z
 	elif running or (attacking and Punch.charge(technique)) or (entry_guard > 0. and not attacking):
 		# Drive the elbow back opposite the lifted thigh. Keep the hinge in
 		# the sagittal plane instead of twisting the wrist around the chest.
@@ -2007,7 +2013,7 @@ func aim(reach: float) -> void:
 					minf(height, pelvis.position.y - B.ANKLE_Y - .032)
 				)
 			var lateral := (
-				feet.offset.y * sign_z + feet.transfer - feet.slip * B.DODGE_SHIFT + gesture.shift
+				feet.offset.y * sign_z + feet.transfer - feet.slip * (.13 if feet.dodge_step else B.DODGE_SHIFT) + gesture.shift
 			)
 			if shoulder_entry > 0.:
 				# Load both knees under the pad. Keep the rear boot back and

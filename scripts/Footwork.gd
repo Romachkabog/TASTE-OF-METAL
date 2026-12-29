@@ -21,6 +21,8 @@ var waiting := 0.0
 var slip := 0.0
 var dodge_time := 0.0
 var dodge_side := 0.
+var dodge_step := false
+var dodge_launched := false
 var cooldown := 0.
 var sprint := 0.
 var brake := 0.
@@ -63,6 +65,8 @@ func landing(side: int, relaxed: float) -> float:
 
 
 func evade(side: float) -> void:
+	dodge_step = false
+	dodge_launched = false
 	dodge_time = B.DODGE_TIME
 	cooldown = B.DODGE_RECOVERY
 	dodge_side = signf(side)
@@ -102,8 +106,14 @@ func tick(
 	slip = dodge_side * smoothstep(0., .18, elapsed) * smoothstep(0., .25, dodge_time)
 	var control := (1. - smoothstep(.15, .51, error)) * (1. - smoothstep(.14, .36, lean))
 	var goal := request.limit_length(1.55) * control if dodge_time <= 0. else Vector2.ZERO
+	var opening_dodge := dodge_step and dodge_time > 0. and elapsed < .23
+	if opening_dodge and swing == 0 and not (left if dodge_side > 0. else right):
+		dodge_step = false
+		opening_dodge = false
+	if opening_dodge:
+		goal = Vector2(-.80, dodge_side) * control
 	var braking := goal.dot(intent) < intent.length_squared()
-	var acceleration := 6. if braking else 4.
+	var acceleration := 9. if opening_dodge else (6. if braking else 4.)
 	if load_step and goal.dot(intent) < 0.:
 		acceleration = 9.
 	intent = intent.move_toward(goal, dt * reserve * acceleration)
@@ -120,7 +130,7 @@ func tick(
 		next = -swing
 		swing = 0
 	if swing == 0:
-		if dodge_time > 0.:
+		if dodge_time > 0. and not dodge_step:
 			return
 		var moving := intent.length() >= .32 and goal.length() > .16 and intent.dot(goal) > 0.
 		var pivoting := absf(turn) > .295 and lean < .31 and relaxed <= 0.
@@ -185,6 +195,10 @@ func tick(
 			* lerpf(B.GAIT_TIME, B.RETURN_GAIT, relaxed)
 			/ lerpf(rate, 1., relaxed)
 		)
+		if opening_dodge and moving and start.is_zero_approx():
+			swing = int(dodge_side)
+			finish = Vector2(-.12 * swing, .26) * reserve
+			duration = .31 / rate
 		phase = 0.
 		waiting = 0.
 	# Compress the recovery phase on a stop, never skip contact.

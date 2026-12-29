@@ -10,6 +10,7 @@ const RISE := [
 
 
 const IMPACT_FRICTION := 1.6
+var cover_level := -1.
 var firm_contact := true
 var limited_balance := true
 var hook_entry := true
@@ -29,6 +30,7 @@ func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	was_running = false
+	cover_level = -1.
 	jab_level = 0.
 	pressing = false
 	entry_flare.clear()
@@ -103,6 +105,12 @@ func change_phase(next: Phase) -> void:
 # Only carry the last running command into the draw. The attack clock
 # already tracks shoulder inertia, wear and available power.
 func aim(reach: float) -> void:
+	if guarding and upright() and not yielding:
+		var goal := 1. if high_guard else 0.
+		cover_level = goal if cover_level < 0. else move_toward(
+			cover_level, goal, get_physics_process_delta_time() / .15)
+	else:
+		cover_level = -1.
 	var drawing := hook_entry and attacking and technique == Punch.HOOK and upright() \
 			and not yielding and stagger <= 0. and release_time < 0. and not feint
 	if drawing and was_running:
@@ -245,3 +253,30 @@ func jab_return(pull: float) -> float:
 # tighter line and lower wrists to meet a rising boot between the elbows.
 func low_cover(broad: float, _lead: bool) -> Vector3:
 	return Vector3(.42, 1.48, .59).lerp(Vector3(.42, 1.18, .82), broad)
+
+
+func guard_pose(broad: float, lead: bool) -> Vector3:
+	if cover_level <= 0. or cover_level >= 1.:
+		return super(broad, lead)
+	return low_cover(broad, lead).lerp(high_cover(broad, lead), smoothstep(0., 1., cover_level))
+
+
+func evade(side: float) -> void:
+	var ready := not evading and feet.swing == 0 and feet.offset.is_zero_approx()
+	super(side)
+	if ready and evading and foot_down(rear_foot if side > 0. else forward_foot):
+		feet.dodge_step = Motion.space(self, Vector2(-.80, feet.dodge_side).normalized())
+
+
+func drive_legs() -> void:
+	# One toe-off after loading the opposite leg. A missed window cannot
+	# turn into a delayed launch on the closing step.
+	if evading and feet.dodge_step and not feet.dodge_launched and feet.phase > .11 \
+			and feet.swing == int(feet.dodge_side):
+		feet.dodge_launched = true
+		var axis := Vector2(-.80, feet.dodge_side).normalized()
+		var support_foot := rear_foot if feet.dodge_side > 0. else forward_foot
+		if live and upright() and mobile() and not attacking and not yielding and stagger <= 0. \
+				and foot_down(support_foot) and Motion.space(self, axis):
+			Motion.push(self, axis, 1.40 * step_rate * support_reserve(), 0., true)
+	super()

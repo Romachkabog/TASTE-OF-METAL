@@ -24,6 +24,9 @@ func run() -> void:
 			await defend(2, "step", lead, side)
 	for side in [-1, 1]:
 		await defend(2, "evade", 15, side)
+		await defend(2, "evade", 0, side)
+	for mode in ["lower", "raise"]:
+		await defend(2, mode, 32)
 	quit(int(failed))
 
 
@@ -48,8 +51,8 @@ func defend(profile: int, mode: String, lead := 0, side := 0) -> void:
 	var frames := []
 	var rails := []
 	for t in range(-lead, 150):
-		b.guarding = mode in ["low", "high"]
-		b.high_guard = mode == "high"
+		b.guarding = mode in ["low", "high", "lower", "raise"]
+		b.high_guard = mode == "high" or (mode == "lower" and t < 0) or (mode == "raise" and t >= 0)
 		b.sidestep = float(side) if mode == "step" and t < 64 else 0.
 		if mode == "evade" and t == -lead:
 			b.evade(side)
@@ -59,6 +62,12 @@ func defend(profile: int, mode: String, lead := 0, side := 0) -> void:
 		a.dynamics.observe(a, b, false, DT)
 		b.dynamics.observe(b, a, false, DT)
 		await physics_frame
+		if mode in ["lower", "raise"] and t in [8, 24]:
+			var level: float = ring.rival.cover_level
+			if t == 8:
+				check(absf(level - .5) < .1, "Guard skipped transition")
+			else:
+				check(is_equal_approx(level, 1. if mode == "raise" else 0.), "Guard stalled")
 		var hit := Hit.new()
 		if hit.sample(a, b):
 			check(first < 0, "Duplicate kick")
@@ -97,13 +106,16 @@ func defend(profile: int, mode: String, lead := 0, side := 0) -> void:
 		output.flush()
 	print("%d %s %d %d z%.3f t%d %s block %s push%d torso%d lost%d" % [
 		profile, mode, lead, side, offset, first, receiver, blocked, active, torso_ticks, lost_contact])
-	if mode == "low":
+	if mode in ["low", "lower"]:
 		check(blocked and receiver in [&"ForeL", &"ForeR"] and active == 0, "Low cover")
 		check(torso_ticks == 0, "Boot slipped past forearms")
-	elif mode == "high":
+	elif mode in ["high", "raise"]:
 		check(receiver == &"Torso" and not blocked and active > 0, "High cover protected belly")
 	elif mode == "evade":
 		check(not blocked and (active == 0 or receiver == &"Torso"), "Dodge contact")
+		check(b.upright() and not b.evading, "Dodge recovery")
+		if lead == 15:
+			check(torso_ticks == 0 and active == 0 and absf(offset) > .40, "Early escape failed")
 	elif mode == "step" and side == 1 and lead == 125:
 		check(first < 0 and torso_ticks == 0 and active == 0, "Expected sidestep miss")
 	elif mode == "step" and side == 1 and lead == 90:
