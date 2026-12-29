@@ -1631,6 +1631,10 @@ func lariat_carry(reach: float) -> float:
 	return smoothstep(0., .13, strike_time - release_time) * reach
 
 
+func low_cover(_broad: float, lead: bool) -> Vector3:
+	return Vector3(.13 if lead else .07, 1.95, .39)
+
+
 # Aim from the moving shoulder. The plan drives joints, never the glove transform.
 func box_arm(side: String, reach: float) -> void:
 	var right := side == "R"
@@ -1654,13 +1658,15 @@ func box_arm(side: String, reach: float) -> void:
 		# Wide shoulders need a tighter elbow line to catch a charging shoulder.
 		# Extend the forearms a little so the gloves stay clear of the visor.
 		var broad := smoothstep(.32, .345, span)
-		upper = (.13 if lead else .07)
-		lower = 1.95
-		yaw = sign_z * .39
 		if high_guard:
 			upper = lerpf(1.46, 1.22, broad) if lead else lerpf(1.41, 1.16, broad)
 			lower = lerpf(3.03, 2.90, broad)
 			yaw = sign_z * lerpf(.337, .48, broad)
+		else:
+			var cover := low_cover(broad, lead)
+			upper = cover.x
+			lower = cover.y
+			yaw = sign_z * cover.z
 	elif running or (attacking and Punch.charge(technique)) or (entry_guard > 0. and not attacking):
 		# Drive the elbow back opposite the lifted thigh. Keep the hinge in
 		# the sagittal plane instead of twisting the wrist around the chest.

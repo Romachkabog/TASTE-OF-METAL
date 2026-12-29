@@ -166,7 +166,7 @@ func push_pose() -> void:
 		pressing = false
 		return
 	# Only change motor targets. No second hit or impulse is applied.
-	var press := smoothstep(.01, .14, elapsed) * (1. - smoothstep(.14, .19, elapsed))
+	var press := smoothstep(.01, .13, elapsed) * (1. - smoothstep(.16, .19, elapsed))
 	targets[thigh] = lerpf(targets[thigh], 2.03, press)
 	targets[shin] = lerpf(targets[shin], 1.86, press)
 
@@ -239,3 +239,9 @@ func jab_return(pull: float) -> float:
 	if jab_level >= 0.:
 		return super(pull)
 	return lerpf(super(pull), smoothstep(.008, .14, pull), jab_release_weight())
+
+
+# Bring the forearms across the abdomen. Broader shoulders need a
+# tighter line and lower wrists to meet a rising boot between the elbows.
+func low_cover(broad: float, _lead: bool) -> Vector3:
+	return Vector3(.42, 1.48, .59).lerp(Vector3(.42, 1.18, .82), broad)
