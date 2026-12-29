@@ -11,17 +11,18 @@ func run() -> void:
 	ring.set_process(false)
 	ring.set_physics_process(false)
 	paused = false
+	var high := not OS.get_cmdline_user_args().has("--body")
 	for pair in [[2, 2], [0, 0], [5, 5], [0, 5], [5, 0]]:
 		for side in ["L", "R"]:
-			await strike(pair, side)
+			await strike(pair, side, high)
 	for mode in ["block", "miss", "step"]:
 		for side in ["L", "R"]:
-			await strike([2, 2], side, mode)
+			await strike([2, 2], side, high, mode)
 	ring.free()
 	quit(int(failed))
 
 
-func strike(pair: Array, side: String, mode := "head") -> void:
+func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 	ring.judge.phase = ring.Phase.READY
 	for i in 2:
 		var profile = ring.loadouts[i]
@@ -40,7 +41,7 @@ func strike(pair: Array, side: String, mode := "head") -> void:
 	a.live = true
 	b.live = true
 	check(a.lead_hand != side, "Not rear hand")
-	var head: RigidBody3D = b.get_node("Head")
+	var mark: RigidBody3D = b.get_node("Head") if high else b.torso
 	var limb: RigidBody3D = a.get_node("Fore" + side)
 	var hit := Hit.new()
 	var last := {}
@@ -52,10 +53,10 @@ func strike(pair: Array, side: String, mode := "head") -> void:
 	for t in range(-25, 115):
 		a.stride = .80 if mode == "step" and t < 0 else 0.
 		b.guarding = mode == "block"
-		b.high_guard = true
+		b.high_guard = high
 		if t == 0:
 			start = a.pelvis.position
-			a.begin_attack(true, false, side, head, Rig.Punch.STRAIGHT)
+			a.begin_attack(high, false, side, mark, Rig.Punch.STRAIGHT)
 		for body in b.bodies:
 			earlier[body] = last.get(body, Transform3D.IDENTITY)
 			last[body] = body.global_transform.affine_inverse() * limb.global_transform
@@ -80,9 +81,9 @@ func strike(pair: Array, side: String, mode := "head") -> void:
 			velocity.slide(axis).length(), path * 100., elbow, advance, turn])
 		check(mode != "miss" and hit.source == limb, "Out of range or wrong hand")
 		if mode == "block":
-			check(hit.blocked and hit.zone in [&"ArmL", &"ArmR"], "Bypassed high guard")
+			check(hit.blocked and hit.zone in [&"ArmL", &"ArmR"], "Bypassed guard")
 		else:
-			check(hit.receiver == head and not hit.blocked, "Wrong target")
+			check(hit.receiver == mark and not hit.blocked, "Wrong target")
 			check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing cross")
 			check(path < .20, "Excessive sliding")
 			check(supported and advance > .03 and turn > .20, "Missing weight transfer")

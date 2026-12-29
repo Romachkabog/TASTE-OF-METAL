@@ -22,6 +22,8 @@ var jab_level := 0.
 var cross_guard := Vector3.ZERO
 var cross_axis := Vector3.BACK
 var cross_end := Vector3.ZERO
+var cross_mass := 0.
+var cross_brake := 0.
 var was_running := false
 var entry_pose := {}
 var entry_line := {}
@@ -108,7 +110,7 @@ func change_phase(next: Phase) -> void:
 # The rear glove starts at the actual guard. Lift it during the shoulder
 # draw, then drive it down the committed line as the hip turns.
 func rear_cross() -> bool:
-	return kit != null and attacking and technique == Punch.STRAIGHT and high_target \
+	return kit != null and attacking and technique == Punch.STRAIGHT and not low_target \
 			and hand != lead_hand and not feint and upright() and not yielding and working("Arm" + hand)
 
 
@@ -121,6 +123,12 @@ func attack_motion(dt: float) -> float:
 	if strike_time == 0. and rear_cross():
 		cross_guard = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
 		cross_axis = Basis(Vector3.UP, pelvis.rotation.y).z
+		# A moving chassis can carry the fist past the contact. Start
+		# unloading earlier without stacking the two corrections.
+		var forward := pelvis.global_basis.x.slide(Vector3.UP).normalized()
+		var entry := 0. if high_target else smoothstep(.10, .45, chassis_velocity().dot(forward))
+		cross_mass = smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
+		cross_brake = maxf(cross_mass, entry)
 	return super(dt)
 
 
@@ -128,19 +136,26 @@ func cross_pose() -> void:
 	var length := B.UPPER_ARM + B.LOWER_ARM - .005
 	var aim_line := (punch_point - cross_origin()).normalized()
 	var lag := maxf(0., 1. - shoulder_rates[hand])
-	var rise := smoothstep(.08, .35, punch_point.y - get_node("Head").position.y)
-	var finish := aim_line.rotated(cross_axis, .20 + .48 * lag + .12 * rise) * length
+	var rise := smoothstep(.08, .35, punch_point.y - get_node("Head").position.y) if high_target else 0.
+	var pitch := .20 + .48 * lag + .12 * rise if high_target else -.12
+	var finish := aim_line.rotated(cross_axis, pitch) * length
 	var draw := smoothstep(0., B.CROSS_DRAW, strike_time)
 	var ready := cross_guard
-	ready.y = lerpf(ready.y, finish.y, .80 * draw) + .09 * rise * draw
-	ready += cross_axis * (finish - ready).dot(cross_axis) * .5 * draw
+	if high_target:
+		ready.y = lerpf(ready.y, finish.y, .80 * draw) + .09 * rise * draw
+	else:
+		ready.y = lerpf(ready.y, finish.y, draw)
+	# Set the body line during the draw so the elbow need not sweep
+	# across the chest at contact. A heavy glove needs a longer lead.
+	var alignment := .5 + .10 * cross_mass if high_target else .82 + .12 * cross_mass
+	ready += cross_axis * (finish - ready).dot(cross_axis) * alignment * draw
 	var goal := ready.lerp(finish, extension)
 	var pull := strike_time - release_time if release_time >= 0. else 0.
 	if release_time >= 0.:
 		goal = cross_end.lerp(cross_guard, smoothstep(.025, .24, pull))
 		if connected and outcome == Outcome.LANDED:
-			var unload := smoothstep(.015, .085, pull) * (1. - smoothstep(.085, .20, pull))
-			goal -= cross_end.normalized() * .10 * unload
+			var unload := smoothstep(.015, .085 - .025 * cross_brake, pull) * (1. - smoothstep(.085, .20, pull))
+			goal -= cross_end.normalized() * (.10 + .08 * cross_brake) * unload
 	else:
 		cross_end = goal
 	var weight := smoothstep(0., .06, strike_time) * (1. - smoothstep(.18, .32, pull))
@@ -286,7 +301,7 @@ func jab_release_weight() -> float:
 func brace_weight() -> float:
 	var hold := super()
 	if connected and rear_cross() and outcome == Outcome.LANDED:
-		hold *= 1. - smoothstep(.015, .080, strike_time - release_time)
+		hold *= 1. - smoothstep(.015, .080 - .035 * cross_brake, strike_time - release_time)
 	if pressing:
 		hold *= 1. - smoothstep(.008, .065, strike_time - release_time)
 	if connected and technique == Punch.STEP_JAB and ik_weight > 0.:
