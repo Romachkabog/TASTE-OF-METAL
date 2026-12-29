@@ -34,6 +34,8 @@ var cover: GuardReturn
 var guard_side := 0.
 var guard_load := 0.
 var link := 0.
+var body_next := false
+var level_change := 0.
 var last_hand := ""
 
 
@@ -55,13 +57,21 @@ func load_link(side: String, progress: float) -> void:
 
 
 func fade_link(bot, dt: float) -> void:
-	if link <= 0.:
+	if link <= 0. and level_change <= 0.:
 		return
 	if not bot.live or not bot.upright() or bot.yielding or bot.stagger > 0. or bot.motion.active or bot.running or bot.evading:
 		link = 0.
-	else:
-		var speed := 14. if bot.guarding else (10. if bot.attacking else 2.8)
-		link = move_toward(link, 0., dt * speed)
+		level_change = 0.
+		return
+	# Ease into the knees as the hook folds. Carry the dip into the
+	# next draw, then leave the rest of the stroke to its own leg drive.
+	var prepare: bool = body_next and link > 0. and bot.high_target and bot.technique == Punch.HOOK and can_link(bot)
+	var speed := 14. if bot.guarding else (10. if bot.attacking else 2.8)
+	if prepare and not bot.attacking:
+		speed = 1.4
+	link = move_toward(link, 0., dt * speed)
+	var depth := smoothstep(.0, .65, link) if prepare else 0.
+	level_change = move_toward(level_change, depth, dt * 6.)
 
 
 func link_turn() -> float:
@@ -221,14 +231,14 @@ func load_turn(bot) -> float:
 
 func sink() -> float:
 	var bounce := (.006 + .004 * weight) * (1. - cos(cycle * 2.))
-	return landing + compression + blend * (.025 * fatigue + bounce) + shock * .19
+	return .055 * level_change + landing + compression + blend * (.025 * fatigue + bounce) + shock * .19
 
 
 func pose(bot) -> void:
 	if not active or not bot.upright():
 		return
 	var targets: Dictionary = bot.targets
-	targets.Torso += pitch - blend * fatigue * .065 - shock * .42
+	targets.Torso += pitch - .105 * level_change - blend * fatigue * .065 - shock * .42
 	targets.Head += pitch * .58 + threat * .044 - nod + shock
 	if bot.guarding and cover:
 		cover.apply(bot)

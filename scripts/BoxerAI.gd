@@ -102,6 +102,7 @@ func stop(bot: Rig) -> void:
 	escape_time = 0.
 	bait_exit = false
 	combo.stop("Бой остановлен")
+	bot.dynamics.body_next = false
 	cpu.samples.fill(false)
 	if cpu.trace:
 		cpu.trace.latest.clear()
@@ -316,6 +317,14 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 	if escape_time > 0.:
 		bot.stride = retreat_stride
 	choose_move(bot, other, dt)
+	# Only preview an explicit level change. The chip still decides if
+	# and when the next punch can start, and which technique to use.
+	bot.dynamics.body_next = (
+		combo.active and combo.step + 1 < combo.plan.moves.size()
+		and combo.plan.moves[combo.step] == Action.HOOK
+		and combo.plan.moves[combo.step + 1] in [Action.BODY, Action.RIBS]
+		and bot.stamina >= combo.plan.reserve and not bot.guarding
+	)
 	retreat_stride = bot.stride
 	escape_time = maxf(0., escape_time - dt)
 	if (not bot.upright() or not bot.mobile() or bot.attacking or bot.running
