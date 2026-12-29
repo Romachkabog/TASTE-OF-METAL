@@ -85,7 +85,12 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		else:
 			check(hit.receiver == mark and not hit.blocked, "Wrong target")
 			check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing cross")
-			check(path < .20, "Excessive sliding")
+			var limit := .20
+			if high and pair == [5, 5]:
+				limit = .085
+			elif not high and mode == "step":
+				limit = .065
+			check(path < limit, "Excessive sliding %s %s %s" % [pair, side, mode])
 			check(supported and advance > .03 and turn > .20, "Missing weight transfer")
 			check(elbow < a.kit.shoulder_span() + .12, "Wide elbow")
 		for i in 115:

@@ -132,6 +132,12 @@ func attack_motion(dt: float) -> float:
 	return super(dt)
 
 
+# Advance both the brace release and the glove return by up to 10 ms.
+# The same clock keeps the shoulder from pushing against the retreating fist.
+func cross_release_clock() -> float:
+	return strike_time - release_time + .010 * cross_brake
+
+
 func cross_pose() -> void:
 	var length := B.UPPER_ARM + B.LOWER_ARM - .005
 	var aim_line := (punch_point - cross_origin()).normalized()
@@ -154,7 +160,7 @@ func cross_pose() -> void:
 	if release_time >= 0.:
 		goal = cross_end.lerp(cross_guard, smoothstep(.025, .24, pull))
 		if connected and outcome == Outcome.LANDED:
-			var unload := smoothstep(.015, .085 - .025 * cross_brake, pull) * (1. - smoothstep(.085, .20, pull))
+			var unload := smoothstep(.015, .085 - .025 * cross_brake, cross_release_clock()) * (1. - smoothstep(.085, .20, pull))
 			goal -= cross_end.normalized() * (.10 + .08 * cross_brake) * unload
 	else:
 		cross_end = goal
@@ -301,7 +307,7 @@ func jab_release_weight() -> float:
 func brace_weight() -> float:
 	var hold := super()
 	if connected and rear_cross() and outcome == Outcome.LANDED:
-		hold *= 1. - smoothstep(.015, .080 - .035 * cross_brake, strike_time - release_time)
+		hold *= 1. - smoothstep(.015, .080 - .035 * cross_brake, cross_release_clock())
 	if pressing:
 		hold *= 1. - smoothstep(.008, .065, strike_time - release_time)
 	if connected and technique == Punch.STEP_JAB and ik_weight > 0.:
