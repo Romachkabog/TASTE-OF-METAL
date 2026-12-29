@@ -150,6 +150,8 @@ func hook_pose(reach: float) -> void:
 # Release the striking shoulder before folding the elbow. Otherwise a
 # trapped glove can lever the lighter chassis off its front foot.
 func arm_recovery() -> float:
+	if attacking and connected and release_time >= 0. and technique == Punch.UPPERCUT and high_target and hand != lead_hand:
+		return lerpf(.20, 1., smoothstep(.08, .22, strike_time - release_time))
 	if connected and release_time >= 0. and head_hook():
 		# Keep braking torque on a heavy glove while it is in contact.
 		var brake := lerpf(.08, 1., hook_mass)
@@ -272,6 +274,19 @@ func cross_pose() -> void:
 	solve_glove(goal, weight)
 
 
+# Open the knees with the rising glove. Freeze the drive at release
+# so folding the arm cannot start another dip.
+func uppercut_load() -> float:
+	if not high_target or feint:
+		return super()
+	var draw := smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
+	var drive := release_reach if release_time >= 0. else extension
+	var load := .45 * draw * (1. - smoothstep(0., .80, drive))
+	if release_time >= 0.:
+		load *= 1. - smoothstep(0., .14, strike_time - release_time)
+	return load
+
+
 # Only carry the last running command into the draw. The attack clock
 # already tracks shoulder inertia, wear and available power.
 func aim(reach: float) -> void:
@@ -297,6 +312,15 @@ func aim(reach: float) -> void:
 	super(reach)
 	if rear_cross():
 		cross_pose()
+	elif attacking and technique == Punch.UPPERCUT and high_target and not feint and upright() \
+			and not yielding and working("Arm" + hand):
+		var tuck := .25 if hand == lead_hand else .14
+		line[hand] += (tuck if hand == "R" else -tuck) * uppercut_load()
+		if connected and hand != lead_hand and release_time >= 0.:
+			var pull := strike_time - release_time
+			var fold := smoothstep(.015, .105, pull) * (1. - smoothstep(.105, .27, pull))
+			targets["Arm" + hand] -= .40 * fold
+			targets["Fore" + hand] += .35 * fold
 	elif head_hook():
 		if release_time < 0.:
 			hook_pose(reach)
@@ -419,6 +443,8 @@ func jab_release_weight() -> float:
 
 func brace_weight() -> float:
 	var hold := super()
+	if connected and technique == Punch.UPPERCUT and high_target and hand != lead_hand and outcome == Outcome.LANDED:
+		hold *= 1. - smoothstep(.012, .060, strike_time - release_time)
 	if connected and head_hook() and outcome == Outcome.LANDED:
 		var level := 1. - smoothstep(.10, .26, absf(hook_level))
 		hold *= 1. - level * smoothstep(.012, .060, strike_time - release_time)

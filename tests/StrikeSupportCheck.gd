@@ -71,3 +71,5 @@ func strike(kind: int, profile: int, arm: String, drift := 0.) -> void:
 		check(longest <= 2 and rise < .05, "Grounded strike lifted the chassis")
 	else:
 		check(error < .10, "Lateral tracking error")
+		if kind == P.UPPERCUT:
+			check(longest == 0 and rise < .05, "Uppercut against a moving target lifted the chassis")

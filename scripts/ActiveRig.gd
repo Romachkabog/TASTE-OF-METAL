@@ -1847,7 +1847,12 @@ func recoil_angle() -> float:
 	)
 
 
+func uppercut_load() -> float:
+	return windup
+
+
 func aim(reach: float) -> void:
+	var scoop := uppercut_load() if kit and attacking and technique == Punch.UPPERCUT else 0.
 	var tuck := crouch()
 	rebrace = Vector3.ZERO
 	# If the first brace cannot roll the chassis onto its soles, clear
@@ -1881,7 +1886,7 @@ func aim(reach: float) -> void:
 		if power_stroke():
 			targets["Torso"] -= .048 * reach + .056 * hip_drive
 		if attacking and technique == Punch.UPPERCUT:
-			targets["Torso"] += .09 * reach - .10 * windup
+			targets["Torso"] += .09 * reach - .10 * scoop
 		elif attacking and not high_target and not low_target:
 			# Carry the shoulder forward on a body shot as the knees load.
 			targets["Torso"] -= .067 * reach
@@ -2015,7 +2020,7 @@ func aim(reach: float) -> void:
 		if kit and attacking and technique == Punch.UPPERCUT:
 			# Load the knees under the hip, then drive through the rising arc.
 			height = maxf(
-				height - .105 * windup, minf(height, pelvis.position.y - B.ANKLE_Y - .032)
+				height - .105 * scoop, minf(height, pelvis.position.y - B.ANKLE_Y - .032)
 			)
 		elif power_stroke() and high_target:
 			height -= .028 * knee_load
