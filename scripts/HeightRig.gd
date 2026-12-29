@@ -261,11 +261,29 @@ func guard_pose(broad: float, lead: bool) -> Vector3:
 	return low_cover(broad, lead).lerp(high_cover(broad, lead), smoothstep(0., 1., cover_level))
 
 
+func step_lane(side: float) -> bool:
+	return feet.swing == 0 and feet.offset.is_zero_approx() \
+			and foot_down(rear_foot if side > 0. else forward_foot) \
+			and Motion.space(self, Vector2(-.80, side).normalized())
+
+
+func slip_side(foe) -> float:
+	if foe.high_target:
+		return super(foe)
+	if foe.low_target or foe.technique not in [Punch.STRAIGHT, Punch.STEP_JAB, Punch.KICK]:
+		return 0.
+	var side := 1. if foe.hand == "R" else -1.
+	if step_lane(side):
+		return side
+	return -side if step_lane(-side) else 0.
+
+
 func evade(side: float) -> void:
-	var ready := not evading and feet.swing == 0 and feet.offset.is_zero_approx()
+	if evading:
+		return
 	super(side)
-	if ready and evading and foot_down(rear_foot if side > 0. else forward_foot):
-		feet.dodge_step = Motion.space(self, Vector2(-.80, feet.dodge_side).normalized())
+	if evading:
+		feet.dodge_step = step_lane(feet.dodge_side)
 
 
 func drive_legs() -> void:

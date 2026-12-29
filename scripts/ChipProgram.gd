@@ -1102,10 +1102,11 @@ func blocked_by(action: int, bot: Rig, foe: Rig, distance: float, can_strike: bo
 		Action.SLIP:
 			if (
 				not bot.can_evade()
-				or not matches(Sensor.HIGH, bot, foe, distance)
+				or not matches(Sensor.ATTACK, bot, foe, distance)
 				or foe.extension > .64
+				or is_zero_approx(bot.slip_side(foe))
 			):
-				return "Нужен ранний замах в голову и готовность к уклону."
+				return "Уклоняйтесь в начале замаха. Для ухода от прямого в корпус или толчка стопой нужно место для шага и опора."
 		Action.LEFT, Action.RIGHT:
 			if distance > B.CHIP_BACKSTEP_RANGE:
 				return "Слишком далеко для обхода."

@@ -1,6 +1,15 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://scenes/HeightStand.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/Sparring.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/HeightRig.gd" id="2"]
 
 [node name="TasteOfMetal" instance=ExtResource("1")]
 with_menu = true
+physical_body_balance = true
+
+[node name="RobotRig" parent="." index="0"]
+script = ExtResource("2")
+
+[node name="Opponent" parent="." index="1"]
+script = ExtResource("2")
+opponent = true

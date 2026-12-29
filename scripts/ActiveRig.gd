@@ -1111,6 +1111,19 @@ func can_evade() -> bool:
 	)
 
 
+# A stationary slip can clear a head shot but leaves the torso in the lane.
+func slip_side(foe) -> float:
+	if not foe.high_target:
+		return 0.
+	var side := 1. if foe.hand == "R" else -1.
+	var at := pelvis.global_position
+	var tangent := pelvis.global_basis.z.slide(Vector3.UP).normalized()
+	var projected := at + tangent * side * .45
+	if absf(projected.x) > B.RING_HALF_SIZE.x or absf(projected.z) > B.RING_HALF_SIZE.y:
+		return -signf(at.dot(tangent))
+	return side
+
+
 func evade(side: float) -> void:
 	if is_zero_approx(side) or not can_evade():
 		return

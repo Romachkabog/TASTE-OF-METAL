@@ -186,14 +186,7 @@ func evade_high(bot: Rig, other: Rig) -> void:
 		or other.extension > .64
 	):
 		return
-	# Move across the incoming line unless that would move into the ropes.
-	var side := 1. if other.hand == "R" else -1.
-	var at := bot.pelvis.global_position
-	var tangent := bot.pelvis.global_basis.z.slide(Vector3.UP).normalized()
-	var projected := at + tangent * side * .45
-	if absf(projected.x) > B.RING_HALF_SIZE.x or absf(projected.z) > B.RING_HALF_SIZE.y:
-		side = -signf(at.dot(tangent))
-	bot.evade(side)
+	bot.evade(bot.slip_side(other))
 
 
 func cancel_entry(bot: Rig) -> void:
@@ -718,8 +711,8 @@ func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> 
 			if action == Action.BLOCK and bot.stamina > 52. and not Program.at_ropes(bot):
 				evade_high(bot, other)
 		Action.SLIP:
-			defended = true
-			evade_high(bot, other)
+			bot.evade(bot.slip_side(other))
+			defended = bot.evading
 		Action.LEFT, Action.RIGHT:
 			escape_time = 0.
 			direction = -1. if action == Action.LEFT else 1.

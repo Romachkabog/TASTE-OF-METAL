@@ -1,6 +1,6 @@
 # Карта кода Taste Of Metal
 
-Вход — `project.godot` → `scenes/Main.tscn` → `scenes/HeightStand.tscn` → `scenes/Sparring.tscn` с `with_menu = true`. Большинство экранов создаётся из кода. Имена в таблице относятся к `scripts/*.gd`, проверки к `tests/*Check.gd` (в таблице без суффикса Check).
+Вход — `project.godot` → `scenes/Main.tscn` → `scenes/Sparring.tscn` с `with_menu = true`. Большинство экранов создаётся из кода. Имена в таблице относятся к `scripts/*.gd`, проверки к `tests/*Check.gd` (в таблице без суффикса Check).
 
 | Задача | Где искать | Проверки |
 |---|---|---|
@@ -8,6 +8,7 @@
 | [Ходьба, остановка и путь в угол](living-robots-2.md) | ArenaRig, motion/WalkMotion, Footwork.load_step, CornerWalk | WalkCheck, WalkCheck --baseline, ArenaViews --walk |
 | [Боковой шаг и поворот](living-robots-2.md) | ArenaRig, Footwork.flank_step, ActiveRig.floor_contact | TurnCheck, TurnCheck --baseline, ArenaViews --turn |
 | [Возврат рук после блока](living-robots-2.md) | MassRig, FighterDynamics, motion/GuardReturn | GuardImpactCheck, ResponseCheck, SteadyCheck |
+| [Уход от прямого в корпус и ответ](living-robots-2.md) | ChipProgram.blocked_by, BoxerAI.perform, HeightRig.slip_side, step_lane | BodySlipCheck (Main), TacticsCheck |
 | [Диагональный уклон и смена блока](living-robots-2.md) | HeightRig.evade, drive_legs, guard_pose, Footwork.tick | DodgeStepCheck, KickDefenseCheck, GuardImpactCheck --height |
 | [Нижний блок и уход с линии толчка](living-robots-2.md) | ActiveRig.low_cover, HeightRig.low_cover, push_pose | KickDefenseCheck, GuardImpactCheck --height, PushKickCheck |
 | [Толчок стопой](living-robots-2.md) | HeightRig.push_pose, boot_supported, ActiveRig.kick_duration | KickHeightCheck, PushKickCheck, BodyBalanceCheck, WeightExchangeCheck, GripCheck |
