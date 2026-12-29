@@ -131,6 +131,10 @@ func aim(reach: float) -> void:
 		pressing = false
 
 
+func spread_drive() -> bool:
+	return firm_contact
+
+
 func contact_response(blocked: bool, part: RigidBody3D) -> void:
 	super(blocked, part)
 	pressing = push_kick and kicking and technique == Punch.KICK and not blocked \

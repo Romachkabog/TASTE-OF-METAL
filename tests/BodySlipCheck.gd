@@ -16,16 +16,19 @@ func run() -> void:
 		for side in ["L", "R"]:
 			await exchange(corner, side, Rig.Punch.STRAIGHT)
 		await exchange(corner, "R", Rig.Punch.KICK)
-		await exchange(corner, "R", Rig.Punch.STEP_JAB, 1.04)
+		for gap in [.98, 1.04, 1.08]:
+			await exchange(corner, "R", Rig.Punch.STEP_JAB, gap)
+		for model in [0, 4]:
+			await exchange(corner, "R", Rig.Punch.STEP_JAB, 1.04, model)
 		await exchange(corner, "R", Rig.Punch.STRAIGHT, .91)
 	await ropes()
 	ring.free()
 	quit(int(failed))
 
 
-func exchange(corner: int, side: String, kind: int, gap := 1.08) -> void:
+func exchange(corner: int, side: String, kind: int, gap := 1.08, model := 2) -> void:
 	ring.judge.phase = ring.Phase.READY
-	await setup(2, gap)
+	await setup(model, gap)
 	var a: Rig = ring.bots[corner]
 	var b: Rig = ring.bots[1 - corner]
 	ring.judge.phase = ring.Phase.FIGHT
@@ -51,7 +54,8 @@ func exchange(corner: int, side: String, kind: int, gap := 1.08) -> void:
 	var receiver := &"Miss"
 	var shift := 0.
 	var reply := -1
-	for t in 150:
+	var counter := Hit.new()
+	for t in (220 if kind == Rig.Punch.STEP_JAB else 150):
 		brain.decide(b, a, DT)
 		if t == 0:
 			check(b.evading and brain.active_slot == 0, "Slip rule ignored")
@@ -62,17 +66,35 @@ func exchange(corner: int, side: String, kind: int, gap := 1.08) -> void:
 		b.dynamics.observe(b, a, false, DT)
 		await physics_frame
 		var hit := Hit.new()
-		if hit.sample(a, b):
+		var incoming := hit.sample(a, b)
+		var returning := counter.sample(b, a)
+		if incoming:
 			receiver = hit.receiver.name
 			hit.resolve(a, b)
+		if returning:
+			check(reply >= 0 and counter.contact_impulse >= Rig.B.MIN_HAND_CONTACT, "False counter")
+			counter.resolve(b, a)
 		if t == 45:
 			shift = (b.pelvis.global_position - start).dot(b.global_basis.z)
-	print("corner %d %s kind %d shift %.3f hit %s reply %d" % [corner, side, kind, shift, receiver, reply])
+	print("corner %d model %d gap %.2f %s kind %d shift %.3f hit %s reply %d %s %.2f" % [
+		corner, model, gap, side, kind, shift, receiver, reply, counter.zone, counter.contact_impulse
+	])
+	if model != 2:
+		check(reply < 0 and not counter.resolved, "Forced counter")
+		check(receiver == (&"Miss" if model == 0 else &"Torso"), "Chassis response")
+		return
 	check(shift * (1. if side == "R" else -1.) > .2, "Wrong lane")
 	if gap < .95:
 		check(receiver == &"Torso", "Close punch must still be able to connect")
 	elif kind == Rig.Punch.STEP_JAB:
-		check(receiver == &"Miss" and reply >= 0, "Missed counter opportunity")
+		check(reply >= 0, "Missed counter opportunity")
+		check(receiver == (&"Torso" if gap < 1. else &"Miss"), "Unexpected incoming jab")
+		if gap < 1.:
+			check(counter.zone == &"ArmL", "Arm did not intercept")
+		elif gap > 1.05:
+			check(counter.zone in [&"Head", &"ArmL"], "No physical contact on return")
+		else:
+			check(not counter.resolved, "Miss scored")
 	else:
 		check(receiver not in [&"Pelvis", &"Torso"] and reply < 0, "Out-of-range counter or body hit")
 	check(b.upright() and not b.evading, "Failed to recover")

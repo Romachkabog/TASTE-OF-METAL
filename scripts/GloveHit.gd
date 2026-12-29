@@ -21,6 +21,13 @@ var recoil_damage := 0
 var blocked := false
 var impact := Vector3.ZERO
 var striking_zone: StringName
+var loads: Array[LoadPoint] = []
+
+
+class LoadPoint:
+	var body: RigidBody3D
+	var point: Vector3
+	var push: Vector3
 
 
 # Select the strongest zone, and the strongest contact within it for the actuator.
@@ -132,7 +139,34 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 		else:
 			drive = direction * limb_drive(attacker)
 		impulse += drive.length()
+		if totals.size() > 1 and not (ram or head_attack) and attacker.spread_drive():
+			distribute(state, totals, contacts, minimum_contact(attacker))
 	return true
+
+
+# Keep the original scoring zone and actuator budget. Jolt already applied
+# the collision at each surface, so only apportion the additional drive.
+func distribute(
+	state: PhysicsDirectBodyState3D, totals: Dictionary, contacts: Dictionary, minimum: float
+) -> void:
+	var sum := 0.
+	for part in totals:
+		if totals[part] >= minimum:
+			sum += totals[part]
+	if sum <= contact_impulse:
+		return
+	var budget := drive.length()
+	drive = Vector3.ZERO
+	for part in totals:
+		if totals[part] < minimum:
+			continue
+		var index: int = contacts[part]
+		var load := LoadPoint.new()
+		load.body = state.get_contact_collider_object(index)
+		load.point = state.get_contact_local_position(index)
+		load.push = -state.get_contact_local_normal(index) * (budget * totals[part] / sum)
+		loads.append(load)
+		drive += load.push
 
 
 func limb_drive(attacker: Rig) -> float:
@@ -168,7 +202,7 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 		return
 	resolved = true
 	# Jolt already delivered the collision. Only add the paired follow-through.
-	if not drive.is_zero_approx():
+	if not loads.is_empty() or not drive.is_zero_approx():
 		# A braced shoulder transmits load through the chassis. Split the
 		# same pair of impulses at the contact point, conserving recoil.
 		var frame := drive * B.RAM_FRAME_SHARE if ram and not blocked else Vector3.ZERO
@@ -177,15 +211,18 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 			attacker.torso.apply_impulse(-frame, impact - attacker.torso.global_position)
 		# The piston adds paired knockback only. HP and judges use the
 		# original impact, so a push cannot buy extra score or a knockdown.
-		var transfer := drive - frame
+		var gain := 1.
 		if (
 			not (blocked or kick or ram or head_attack)
 			and attacker.working(striking_zone)
 			and attacker.modules.has(striking_zone, Rig.Rack.PUSH)
 		):
-			transfer *= 1.25
-		receiver.apply_impulse(transfer, impact - receiver.global_position)
-		source.apply_impulse(-transfer, impact - source.global_position)
+			gain = 1.25
+		if loads.is_empty():
+			transfer(receiver, impact, (drive - frame) * gain)
+		else:
+			for load in loads:
+				transfer(load.body, load.point, load.push * gain)
 	attacker.connected = true
 	attacker.remember(Rig.Outcome.BLOCKED if blocked else Rig.Outcome.LANDED)
 	attacker.contact_response(blocked, source)
@@ -237,7 +274,12 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 	)
 
 
-func select_contact(attacker: Rig, totals: Dictionary) -> void:
+func transfer(body: RigidBody3D, point: Vector3, push: Vector3) -> void:
+	body.apply_impulse(push, point - body.global_position)
+	source.apply_impulse(-push, point - source.global_position)
+
+
+func minimum_contact(attacker: Rig) -> float:
 	# A brush against a passing forearm should neither end the stroke
 	# nor earn a point. Later contact must still pass the same physical test.
 	var threshold := (
@@ -248,6 +290,11 @@ func select_contact(attacker: Rig, totals: Dictionary) -> void:
 	if ram:
 		# The shoulder has to drive through the surface, never score a sliding brush.
 		threshold = B.MIN_HAND_CONTACT * clampf(sqrt(attacker.total_mass / 114.), .85, 1.2)
+	return threshold
+
+
+func select_contact(attacker: Rig, totals: Dictionary) -> void:
+	var threshold := minimum_contact(attacker)
 	for part in totals:
 		if totals[part] > impulse and totals[part] >= threshold:
 			zone = part

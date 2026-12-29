@@ -2389,6 +2389,10 @@ func reset_drive() -> void:
 	follow_time = -1.
 
 
+func spread_drive() -> bool:
+	return false
+
+
 func contact_response(blocked: bool, part: RigidBody3D) -> void:
 	brace_contact(part)
 	if kit and not Punch.charge(technique) and upright() and not yielding:
