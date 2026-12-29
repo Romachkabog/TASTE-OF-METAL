@@ -227,7 +227,7 @@ func cross_pose() -> void:
 	else:
 		ready.y = lerpf(ready.y, finish.y, draw)
 	# Set the body line during the draw so the elbow need not sweep
-	# across the chest at contact. A heavy glove needs a longer lead.
+	# across the target at contact. A heavy glove needs a longer lead.
 	var alignment := .5 + .10 * cross_mass if high_target else .82 + .12 * cross_mass
 	ready += cross_axis * (finish - ready).dot(cross_axis) * alignment * draw
 	var goal := ready.lerp(finish, extension)
@@ -297,14 +297,14 @@ func spread_drive() -> bool:
 	return firm_contact
 
 
-func contact_response(blocked: bool, part: RigidBody3D, chest_slip := 0.) -> void:
+func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0.) -> void:
 	if rear_cross():
-		# A fast glancing contact can drag the glove back across the chest
+		# A fast glancing contact can drag the glove back across the target
 		# as the elbow folds. Unload along the actual arm line first.
-		if not high_target and not blocked:
-			cross_brake = maxf(cross_brake, smoothstep(.6, 1.6, chest_slip))
+		if not blocked:
+			cross_brake = maxf(cross_brake, smoothstep(.6, 1.6, contact_slip))
 		cross_end = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
-	super(blocked, part, chest_slip)
+	super(blocked, part, contact_slip)
 	pressing = push_kick and kicking and technique == Punch.KICK and not blocked \
 			and part == get_node("Foot" + hand) and boot_supported(part)
 

@@ -7,7 +7,7 @@ const B = preload("res://scripts/BalanceConfig.gd")
 var zone := &""
 var impulse := 0.0
 var contact_impulse := 0.0
-var chest_slip := 0.
+var contact_slip := 0.
 var contact_direction := Vector3.ZERO
 var drive := Vector3.ZERO
 var receiver: RigidBody3D
@@ -110,10 +110,10 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 	receiver_shape = state.get_contact_collider_shape(index)
 	# Sample the same contact that won the hit, before either rig applies
 	# follow-through. Point velocities include rotation of both parts.
-	if receiver == defender.torso and attacker.technique == Rig.Punch.STRAIGHT:
+	if attacker.technique == Rig.Punch.STRAIGHT and (receiver == defender.torso or zone == &"Head"):
 		var relative := state.get_contact_local_velocity_at_position(index)
 		relative -= state.get_contact_collider_velocity_at_position(index)
-		chest_slip = relative.slide(state.get_contact_local_normal(index)).length()
+		contact_slip = relative.slide(state.get_contact_local_normal(index)).length()
 	source = striker
 	contact_impulse = impulse
 	contact_direction = -state.get_contact_local_normal(index)
@@ -232,7 +232,7 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 				transfer(load.body, load.point, load.push * gain)
 	attacker.connected = true
 	attacker.remember(Rig.Outcome.BLOCKED if blocked else Rig.Outcome.LANDED)
-	attacker.contact_response(blocked, source, chest_slip)
+	attacker.contact_response(blocked, source, contact_slip)
 	var wear_impulse := impulse
 	if attacker.dueling and attacker.power_stroke():
 		wear_impulse -= maxf(0., impulse - B.ARMOR_YIELD) * (1. - B.ARMOR_WEAR)

@@ -2413,7 +2413,7 @@ func spread_drive() -> bool:
 	return false
 
 
-func contact_response(blocked: bool, part: RigidBody3D, _chest_slip := 0.) -> void:
+func contact_response(blocked: bool, part: RigidBody3D, _contact_slip := 0.) -> void:
 	brace_contact(part)
 	if kit and not Punch.charge(technique) and upright() and not yielding:
 		# Brake at the real joint angles. Do not keep straightening the

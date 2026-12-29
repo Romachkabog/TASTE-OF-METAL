@@ -114,10 +114,10 @@ func exchange(pair: Array, drift: float) -> void:
 	check(air == 0 and a.upright(), "Lost support during level change")
 	check(seen == 2 and locked and tick > 0 and tick < 176, "Missing committed second contact")
 	check(zones.size() == 2 and zones[1] == &"Torso", "Body shot missed the chest")
-	print("Chest slip %.2f m/s, next 12 ticks %.2f cm, airborne %d" % [hit.chest_slip, late_slide, post_air])
+	print("Chest slip %.2f m/s, next 12 ticks %.2f cm, airborne %d" % [hit.contact_slip, late_slide, post_air])
 	if pair == [0, 2]:
 		check(late_slide < 2. and post_air == 0, "Chest recontact or loss of support during withdrawal")
-		check(hit.chest_slip > 0. and slide_cm < 10., "Excessive sliding on the rear straight")
+		check(hit.contact_slip > 0. and slide_cm < 10., "Excessive sliding on the rear straight")
 	if rise < -.20:
 		check(slide_cm < 14., "Glove dragged up the taller chest")
 	if rise > .20:
