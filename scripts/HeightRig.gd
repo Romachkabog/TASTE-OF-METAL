@@ -116,13 +116,13 @@ func rear_cross() -> bool:
 			and hand != lead_hand and not feint and upright() and not yielding and working("Arm" + hand)
 
 
-func lead_hook() -> bool:
+func head_hook() -> bool:
 	return kit != null and attacking and technique == Punch.HOOK and high_target and not low_target \
-			and hand == lead_hand and not feint and upright() and not yielding and working("Arm" + hand)
+			and not feint and upright() and not yielding and working("Arm" + hand)
 
 
 func hook_pose(reach: float) -> void:
-	var draw := smoothstep(0., Punch.draw(technique, true), strike_time)
+	var draw := smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
 	var sweep := smoothstep(.18, .95, reach)
 	var side := 1. if hand == "R" else -1.
 	var heavy := smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
@@ -130,12 +130,19 @@ func hook_pose(reach: float) -> void:
 	# lift the elbow before opening the forearm and turning inward.
 	var level := smoothstep(-.26, -.10, hook_level)
 	var rise := smoothstep(.10, .30, hook_level)
-	var lift := .25 * draw * (1. - sweep) + (.05 + .14 * heavy - .16 * rise) * sweep
+	var rear := hand != lead_hand
+	var entry := smoothstep(.10, .45, hook_entry_speed)
+	var compensation := .16 if rear else .14
+	var lift := .25 * draw * (1. - sweep) + (.05 + compensation * heavy - .16 * rise) * sweep
+	# The rear elbow travels farther. Clear the opposing forearm before
+	# turning in, while the nearer lead arm can stay folded on entry.
+	if rear:
+		lift += .16 * entry * draw * (1. - sweep)
 	targets["Arm" + hand] += lift * level
-	# Keep more bend when the chassis is already closing the gap.
-	var opening := .25 - .10 * smoothstep(.10, .45, hook_entry_speed)
+	var opening := .25 + (.19 * heavy + .02 * entry if rear else -.10 * entry)
 	targets["Fore" + hand] += (lift - opening * sweep) * level
-	line[hand] += side * (.24 + .22 * heavy) * sweep * level
+	var turn := lerpf(.425, .24, rise) if rear else .24
+	line[hand] += side * lerpf(turn, .46, heavy) * sweep * level
 
 
 func cross_origin() -> Vector3:
@@ -144,7 +151,7 @@ func cross_origin() -> Vector3:
 
 
 func attack_motion(dt: float) -> float:
-	if strike_time == 0. and lead_hook():
+	if strike_time == 0. and head_hook():
 		hook_level = 0.
 		if is_instance_valid(punch_node):
 			hook_level = punch_node.global_position.y - get_node("Head").global_position.y
@@ -222,7 +229,7 @@ func aim(reach: float) -> void:
 	super(reach)
 	if rear_cross():
 		cross_pose()
-	elif lead_hook() and release_time < 0.:
+	elif head_hook() and release_time < 0.:
 		hook_pose(reach)
 	if push_kick and kicking and technique == Punch.KICK and upright() and not yielding:
 		push_pose()
@@ -337,8 +344,9 @@ func jab_release_weight() -> float:
 
 func brace_weight() -> float:
 	var hold := super()
-	if connected and lead_hook() and outcome == Outcome.LANDED:
-		hold *= 1. - smoothstep(.012, .060, strike_time - release_time)
+	if connected and head_hook() and outcome == Outcome.LANDED:
+		var level := 1. - smoothstep(.10, .26, absf(hook_level))
+		hold *= 1. - level * smoothstep(.012, .060, strike_time - release_time)
 	if connected and rear_cross() and outcome == Outcome.LANDED:
 		hold *= 1. - smoothstep(.015, .080 - .035 * cross_brake, cross_release_clock())
 	if pressing:

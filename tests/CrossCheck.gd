@@ -2,7 +2,8 @@ extends "res://tests/ImpactCheck.gd"
 
 const Roster = preload("res://scripts/FreeFight.gd")
 
-var hook := OS.get_cmdline_user_args().has("--hook")
+var rear_hook := OS.get_cmdline_user_args().has("--rear-hook")
+var hook := rear_hook or OS.get_cmdline_user_args().has("--hook")
 
 
 func run() -> void:
@@ -30,7 +31,7 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		var profile = ring.loadouts[i]
 		profile.kit = Roster.preset(pair[i]).kit
 		if i == 0:
-			profile.preset_stances[profile.choice].left = side == ("L" if hook else "R")
+			profile.preset_stances[profile.choice].left = side == ("L" if hook and not rear_hook else "R")
 	ring.prepare()
 	var a: Rig = ring.rig
 	var b: Rig = ring.rival
@@ -42,7 +43,7 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 	ring.judge.phase = ring.Phase.FIGHT
 	a.live = true
 	b.live = true
-	check((a.lead_hand == side) == hook, "Wrong stance")
+	check((a.lead_hand == side) == (hook and not rear_hook), "Wrong stance")
 	var mark: RigidBody3D = b.get_node("Head") if high else b.torso
 	var limb: RigidBody3D = a.get_node("Fore" + side)
 	var hit := Hit.new()
@@ -88,6 +89,11 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 			check(supported and elbow > a.kit.shoulder_span() + .15, "Missing hook arc")
 			if pair == [0, 5]:
 				check(hit.zone in [&"ArmL", &"ArmR"], "Unexpected interception")
+			elif rear_hook and mode == "step":
+				# At this gap the step puts the opposing arm inside the rear arc.
+				check(hit.receiver.name == ("ArmR" if side == "L" else "ForeL"), "Missed close interception")
+				check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing arm contact")
+				check(path < .10, "Sliding along the arm")
 			else:
 				check(hit.receiver == mark and not hit.blocked, "Wrong hook target")
 				check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing hook")
