@@ -90,6 +90,14 @@ func shoulder_origin() -> Vector3:
 	return torso.position + torso.basis * Vector3(0, .18 * kit.core_scale().y, kit.shoulder_span())
 
 
+func jab_return(pull: float) -> float:
+	return smoothstep(.02, .24, pull)
+
+
+func jab_offset(direction: Vector3, length: float, progress: float) -> Vector3:
+	return guard_offset.lerp(direction * length, progress)
+
+
 func aim(reach: float) -> void:
 	super(reach)
 	mixer.clear()
@@ -115,9 +123,9 @@ func aim(reach: float) -> void:
 	var lag := maxf(0., 1. - shoulder_rates["R"])
 	direction = direction.rotated(Vector3.BACK, B.VISOR_BIAS + .48 * lag)
 	var progress := Jab.extension(pose.time)
-	var offset := guard_offset.lerp(direction * (a + b - .004), progress)
+	var offset := jab_offset(direction, a + b - .004, progress)
 	if connected:
-		offset = contact_offset.lerp(guard_offset, smoothstep(.02, .24, pull))
+		offset = contact_offset.lerp(guard_offset, jab_return(pull))
 	var goal := pelvis.basis.inverse() * offset
 	arm_ik.solve(goal, a, b)
 	var old_bend: float = targets["ForeR"] - targets["ArmR"]

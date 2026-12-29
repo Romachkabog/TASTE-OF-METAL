@@ -13,6 +13,8 @@ const IMPACT_FRICTION := 1.6
 var firm_contact := true
 var limited_balance := true
 var hook_entry := true
+var height_jab := true
+var jab_level := 0.
 var was_running := false
 var entry_pose := {}
 var entry_line := {}
@@ -24,6 +26,7 @@ func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	was_running = false
+	jab_level = 0.
 	entry_flare.clear()
 	super(use_heavy, carried_hp, design, plan)
 	dynamics.mass_recoil = kit != null
@@ -136,3 +139,41 @@ func shoulder_flare(side: String) -> float:
 
 func steady_arms() -> bool:
 	return entry_weight > 0. or super()
+
+
+# Lift the glove during the draw so a short striker clears the chest
+# before extension. Only use the target sampled by the normal jab clock.
+func jab_offset(direction: Vector3, length: float, progress: float) -> Vector3:
+	var offset := super(direction, length, progress)
+	if not height_jab:
+		return offset
+	if strike_time <= .100:
+		jab_level = clampf(punch_point.y - get_node("Head").position.y, -.45, .45)
+	var lift := smoothstep(.025, .16, pose.time) * (1. - smoothstep(.31, .55, pose.time))
+	lift *= smoothstep(.025, .14, absf(jab_level))
+	offset.y += jab_level * (.35 if jab_level > 0. else .22) * lift * (1. - .45 * progress)
+	# Bring the elbow in early, then open the line as the chest turns.
+	offset.z += lerpf(-.08, .055, progress) * lift
+	return offset.limit_length(length)
+
+
+# A downward jab can peel off sooner. Allow more settling time when
+# reaching up. Preserve the existing hold on blocks and at equal height.
+func jab_release_weight() -> float:
+	if not height_jab or outcome != Outcome.LANDED:
+		return 0.
+	return smoothstep(.025, .14, absf(jab_level))
+
+
+func brace_weight() -> float:
+	var hold := super()
+	if connected and technique == Punch.STEP_JAB and ik_weight > 0.:
+		var pull := strike_time - release_time
+		var ease := smoothstep(.018, .075, pull) if jab_level > 0. else smoothstep(.008, .053, pull)
+		hold *= 1. - ease * jab_release_weight()
+	return hold
+
+
+func jab_return(pull: float) -> float:
+	var fast := smoothstep(.012, .16, pull) if jab_level > 0. else smoothstep(.008, .14, pull)
+	return lerpf(super(pull), fast, jab_release_weight())
