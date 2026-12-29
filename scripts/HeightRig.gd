@@ -14,6 +14,7 @@ var cover_level := -1.
 var firm_contact := true
 var limited_balance := true
 var hook_entry := true
+var hook_mass := 0.
 var hook_level := 0.
 var hook_entry_speed := 0.
 var push_kick := true
@@ -125,7 +126,7 @@ func hook_pose(reach: float) -> void:
 	var draw := smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
 	var sweep := smoothstep(.18, .95, reach)
 	var side := 1. if hand == "R" else -1.
-	var heavy := smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
+	var heavy := hook_mass
 	# Keep the descending arc when punching down. On a level line,
 	# lift the elbow before opening the forearm and turning inward.
 	var level := smoothstep(-.26, -.10, hook_level)
@@ -145,6 +146,39 @@ func hook_pose(reach: float) -> void:
 	line[hand] += side * lerpf(turn, .46, heavy) * sweep * level
 
 
+# Release the striking shoulder before folding the elbow. Otherwise a
+# trapped glove can lever the lighter chassis off its front foot.
+func arm_recovery() -> float:
+	if connected and release_time >= 0. and head_hook():
+		# Keep braking torque on a heavy glove while it is in contact.
+		var brake := lerpf(.08, 1., hook_mass)
+		return lerpf(brake, 1., smoothstep(.10, .24, strike_time - release_time))
+	return super()
+
+
+func folding_hook() -> bool:
+	return release_time >= 0. and head_hook() and strike_time - release_time >= .13 * hook_mass
+
+
+func hook_return() -> void:
+	var pull := strike_time - release_time
+	var fold := pull - .13 * hook_mass
+	var hold := 1. - smoothstep(.24, .39, pull)
+	var retract := smoothstep(.055 * (1. - hook_mass), lerpf(.185, .10, hook_mass), fold)
+	# A wide chassis needs a steeper inward angle to cover the visor.
+	var broad := smoothstep(.32, .345, kit.shoulder_span())
+	var cover := Vector3(1.19, 3.07, lerpf(.25, .39, broad))
+	for side in [hand, Stance.other(hand)]:
+		if not working("Arm" + side):
+			continue
+		var weight := hold * (retract if side == hand else smoothstep(0., .09, fold))
+		targets["Arm" + side] = lerpf(targets["Arm" + side], cover.x, weight)
+		targets["Fore" + side] = lerpf(targets["Fore" + side], cover.y, weight)
+		line[side] = lerpf(line[side], cover.z * (1. if side == "R" else -1.), weight)
+		if side == hand:
+			arm_roll *= 1. - weight
+
+
 func cross_origin() -> Vector3:
 	var span := kit.shoulder_span() * (1. if hand == "R" else -1.)
 	return torso.position + torso.basis * Vector3(0., .18 * kit.core_scale().y, span)
@@ -152,6 +186,7 @@ func cross_origin() -> Vector3:
 
 func attack_motion(dt: float) -> float:
 	if strike_time == 0. and head_hook():
+		hook_mass = smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
 		hook_level = 0.
 		if is_instance_valid(punch_node):
 			hook_level = punch_node.global_position.y - get_node("Head").global_position.y
@@ -238,8 +273,11 @@ func aim(reach: float) -> void:
 	super(reach)
 	if rear_cross():
 		cross_pose()
-	elif head_hook() and release_time < 0.:
-		hook_pose(reach)
+	elif head_hook():
+		if release_time < 0.:
+			hook_pose(reach)
+		elif folding_hook():
+			hook_return()
 	if push_kick and kicking and technique == Punch.KICK and upright() and not yielding:
 		push_pose()
 	else:
@@ -324,7 +362,7 @@ func shoulder_flare(side: String) -> float:
 
 
 func steady_arms() -> bool:
-	return entry_weight > 0. or super()
+	return entry_weight > 0. or (connected and folding_hook()) or super()
 
 
 # Lift the glove during the draw so a short striker clears the chest

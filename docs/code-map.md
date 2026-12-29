@@ -15,7 +15,7 @@
 | [Толчок стопой](living-robots-2.md) | HeightRig.push_pose, boot_supported, ActiveRig.kick_duration | KickHeightCheck, PushKickCheck, BodyBalanceCheck, WeightExchangeCheck, GripCheck |
 | [Возврат кросса и замах оверхенда по видео](living-robots-2.md) | HeightRig.cross_pose, ActiveRig.box_arm | CrossCheck, StrikeSupportCheck, ImpactCheck |
 | [Опора и наведение удара](living-robots-2.md) | ActiveRig.strike_target, box_arm, arm_recovery, servo | StrikeSupportCheck (Main), ImpactCheck |
-| [Боковые обеими руками в голову](living-robots-2.md) | HeightRig.head_hook, hook_pose, attack_motion, brace_weight | CrossCheck --hook и --rear-hook (Main), EntryPowerCheck |
+| [Боковые обеими руками в голову](living-robots-2.md) | HeightRig.head_hook, hook_pose, hook_return, arm_recovery, steady_arms, brace_weight | CrossCheck --hook и --rear-hook (Main), EntryPowerCheck |
 | [Кросс в голову и корпус обеими руками](living-robots-2.md) | HeightRig.cross_pose, cross_release_clock, cross_brake, cross_origin, StepJabRig.solve_glove | CrossCheck (Main, --body для корпуса), MixedCrossCheck, GuardImpactCheck --height |
 | [Джеб после разворота](living-robots-2.md) | StepJabRig.jab_lateral, aim, HeightRig.jab_offset | TurnJabCheck (Main), BodySlipCheck |
 | [Джеб по целям разного роста](living-robots-2.md) | HeightRig.jab_offset, jab_return, StepJabRig | JabHeightCheck, GuardImpactCheck --height, JabCheck |

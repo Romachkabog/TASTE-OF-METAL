@@ -112,6 +112,14 @@ func strike(pair: Array, side: String, high: bool, mode := "open") -> void:
 		# measure() already followed the first 12 ticks of contact.
 		for i in 115:
 			await physics_frame
+			if hook and pair == [2, 2] and mode == "open" and i <= 25:
+				check(a.foot_down(a.forward_foot) or a.foot_down(a.rear_foot), "Hook lifted both feet on return")
+				if i == 19:
+					var visor := a.get_node("Head") as Node3D
+					for arm in ["L", "R"]:
+						var fist := a.get_node("Fore" + arm + "/Glove") as Node3D
+						var gap_y := visor.global_position.y - fist.global_position.y
+						check(absf(gap_y) < .14, "Hook left glove away from visor " + arm)
 			if i == 7 and high and not hook and pair == [2, 2] and mode == "open":
 				var glove := limb.get_node("Glove") as Node3D
 				var head := a.get_node("Head") as Node3D
