@@ -226,7 +226,8 @@ func cross_pose() -> void:
 	var length := B.UPPER_ARM + B.LOWER_ARM - .005
 	var aim_line := (punch_point - cross_origin()).normalized()
 	var lag := maxf(0., 1. - shoulder_rates[hand])
-	var rise := smoothstep(.08, .35, punch_point.y - get_node("Head").position.y) if high_target else 0.
+	var head_gap: float = punch_point.y - get_node("Head").position.y if high_target else 0.
+	var rise := smoothstep(.08, .35, head_gap)
 	var pitch := .20 + .48 * lag + .12 * rise if high_target else -.12 + .19 * cross_rise
 	var finish := aim_line.rotated(cross_axis, pitch) * length
 	var draw := smoothstep(0., B.CROSS_DRAW, strike_time)
@@ -238,6 +239,11 @@ func cross_pose() -> void:
 	# Set the body line during the draw so the elbow need not sweep
 	# across the target at contact. A heavy glove needs a longer lead.
 	var alignment := .5 + .10 * cross_mass if high_target else .82 + .12 * cross_mass
+	if high_target:
+		# Line up a descending cross before extension. Leave some room
+		# for hip rotation so the glove does not clip the visor edge.
+		var drop := smoothstep(.10, .30, -head_gap)
+		alignment = lerpf(alignment, .74, drop)
 	ready += cross_axis * (finish - ready).dot(cross_axis) * alignment * draw
 	var goal := ready.lerp(finish, extension)
 	var pull := strike_time - release_time if release_time >= 0. else 0.

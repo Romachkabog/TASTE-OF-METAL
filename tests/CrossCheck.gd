@@ -101,6 +101,9 @@ func strike(pair: Array, side: String, high: bool, mode := "open", drift := 0.) 
 			# shoulder needs extra lead. Check sliding on both paths.
 			var away := drift < 0. if side == "L" else drift > 0.
 			check(offset < (.11 if away else .14), "Cross trails moving head")
+			if pair == [5, 0] and not away:
+				check(velocity.slide(axis).length() < .80 * velocity.dot(axis),
+						"Descending cross swept sideways into the visor")
 		var path := await measure(hit, a, b)
 		print("%d%d %s %s t%d %s normal %.2f tang %.2f slide %.2f elbow %.2f hip %.3f turn %.2f" % [
 			pair[0], pair[1], side, mode, t, hit.receiver.name, velocity.dot(axis),
