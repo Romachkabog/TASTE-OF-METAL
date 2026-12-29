@@ -63,6 +63,10 @@ func hook(mode: String) -> int:
 	check(is_equal_approx(100. - a.stamina, Actor.B.RUN_COST), "Run charged twice")
 	a.running = false
 	a.stride = 0.
+	if mode == "down":
+		# An early knockdown can cut power before the first heating tick.
+		a.thermal.heat.ArmR = 5.
+		a.thermal.heat.ForeR = 5.
 	if mode == "hot":
 		a.thermal.heat.ArmR = 90.
 		check(a.motor_rate(&"ArmR") < .8 and a.motor_rate(&"ArmL") == 1., "Heat leaked")

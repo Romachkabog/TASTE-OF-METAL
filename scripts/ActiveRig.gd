@@ -278,6 +278,14 @@ func motor_rate(part: StringName) -> float:
 	return thermal.rate(part)
 
 
+# A body hook can catch under a forearm. Yield the striking joints after
+# contact so the return stroke cannot lever the chassis off the mat.
+func arm_recovery() -> float:
+	if kit and attacking and connected and release_time >= 0. and technique == Punch.HOOK and not high_target:
+		return lerpf(.08, 1., smoothstep(.10, .24, strike_time - release_time))
+	return 1.
+
+
 func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: float) -> void:
 	if joint_probe.is_valid():
 		joint_probe.call(joint.node_b.get_name(joint.node_b.get_name_count() - 1), target, relative)
@@ -308,6 +316,8 @@ func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: floa
 	if kit:
 		var part := joint.node_b.get_name(joint.node_b.get_name_count() - 1)
 		var factor := motor_rate(part)
+		if joint == shoulders.get(hand):
+			factor *= arm_recovery()
 		command *= factor
 		if factor < 1. or joint.has_meta("limited"):
 			var torque := B.WAIST_TORQUE
@@ -1760,6 +1770,9 @@ func box_arm(side: String, reach: float) -> void:
 		if technique == Punch.UPPERCUT and high_target and kit.core_scale().y > 1.2 and release_time < 0.:
 			pose.y += .15 * sin(PI * reach)
 		if technique == Punch.OVERHAND and high_target and release_time < 0.:
+			# Round the crest and meet the visor from the front. A steep
+			# descent can plant the glove on top of the opponent instead.
+			pose.x += .17 * reach - .28 * sin(PI * reach)
 			# Compact gloves clear the guard sooner. Start descending earlier
 			# without shifting the committed target or extending the hit window.
 			var clearance := clampf((.167 - fist) / .036, 0., 1.)
@@ -2432,6 +2445,23 @@ func kick_duration() -> float:
 	return .156 if Punch.jumping(technique) else B.KICK_EXTEND
 
 
+# A visor can shake much faster than the chassis moves. Predict lateral
+# travel from the mass centre, keeping the actual height of the chosen part.
+func strike_target(draw: float, duration: float, tempo: float) -> Vector3:
+	var lead := punch_node.linear_velocity.limit_length(1.3) * .06
+	var foe := punch_node.get_parent()
+	if not low_target and not kicking and not Punch.charge(technique) and not Punch.jumping(technique) \
+			and foe.has_method("chassis_velocity"):
+		var across := pelvis.global_basis.z.slide(Vector3.UP).normalized()
+		var speed: float = foe.chassis_velocity().dot(across)
+		var moving := smoothstep(.055, .18, absf(speed))
+		var remaining := (draw + .80 * duration - strike_time) / maxf(.5, tempo)
+		var horizon := minf(remaining, .11 if high_target else .16)
+		var shift := clampf(speed * maxf(0., horizon), -.10, .10)
+		lead += across * (shift - lead.dot(across)) * moving
+	return to_local(punch_node.global_position + lead)
+
+
 func attack_motion(dt: float) -> float:
 	if not attacking:
 		return 0.0
@@ -2469,11 +2499,6 @@ func attack_motion(dt: float) -> float:
 	# faster than a fully extending arm can correct its aim.
 	if feint:
 		draw_time = .16
-	var tracking := strike_time <= minf(draw_time, .100) if high_target else extension < .48
-	if kit and is_instance_valid(punch_node) and tracking and release_time < 0:
-		# Commit before contact. Moving off the line can make the punch miss.
-		var lead := punch_node.linear_velocity.limit_length(1.3) * .06
-		punch_point = to_local(punch_node.global_position + lead)
 	if (
 		technique == Punch.LARIAT
 		and not committed
@@ -2505,6 +2530,10 @@ func attack_motion(dt: float) -> float:
 		duration = .148
 	elif charge:
 		duration = .21 if technique == Punch.HEADBUTT else .205
+	# End tracking before the swing. A late slip must still beat the punch.
+	var tracking := strike_time <= minf(draw_time, .100) if high_target else extension < .48
+	if kit and is_instance_valid(punch_node) and tracking and release_time < 0.:
+		punch_point = strike_target(draw_time, duration, tempo)
 	windup = smoothstep(0, draw_time, strike_time) * (1 - smoothstep(0, duration * 0.6, t))
 	extension = smoothstep(0, duration, t)
 	if kicking and release_time < 0.:
@@ -2796,6 +2825,8 @@ func _physics_process(dt: float) -> void:
 		if kit and upright() and zones[b.name] in [&"LegL", &"LegR"]:
 			gain *= 1. + .38 * feet.sprint
 		var efficiency := drive_rate(zones[b.name]) * motor_rate(b.name)
+		if b.name == StringName("Fore" + hand):
+			efficiency *= arm_recovery()
 		var limit := B.DRIVE_LIMIT
 		if kit:
 			if zones[b.name] in [&"LegL", &"LegR"]:
