@@ -7,6 +7,7 @@
 | [Живые роботы в обычных режимах](living-robots-2.md) | Underground.SETTINGS_KEYS, Sparring.reset_ring, HeightRig, ActiveRig, MatchTape.begin | LivingModes, Menu, LocalDuel, Practice, Replay |
 | [Ходьба, остановка и путь в угол](living-robots-2.md) | ArenaRig, motion/WalkMotion, Footwork.load_step, CornerWalk | WalkCheck, WalkCheck --baseline, ArenaViews --walk |
 | [Боковой шаг и поворот](living-robots-2.md) | ArenaRig, Footwork.flank_step, ActiveRig.floor_contact | TurnCheck, TurnCheck --baseline, ArenaViews --turn |
+| [Блок, уклон и ответ в серии](living-robots-2.md) | HeightRig.drive_waist, motion/DefenseFlow, motion/PoseMixer | DefenseFlowCheck, GuardImpactCheck --height, HeightLinkCheck |
 | [Возврат рук после блока](living-robots-2.md) | MassRig, FighterDynamics, motion/GuardReturn | GuardImpactCheck, ResponseCheck, SteadyCheck |
 | [Распределение усилия при нескольких контактах](living-robots-2.md) | GloveHit.distribute, transfer, HeightRig.spread_drive | SharedContactCheck, KickDefenseCheck, DriveCheck |
 | [Уход от прямого в корпус и ответ](living-robots-2.md) | ChipProgram.blocked_by, BoxerAI.perform, HeightRig.slip_side, step_lane | BodySlipCheck (Main), TacticsCheck |

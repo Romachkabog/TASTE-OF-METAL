@@ -10,6 +10,7 @@ const RISE := [
 
 
 const IMPACT_FRICTION := 1.6
+var defense := preload("res://scripts/motion/DefenseFlow.gd").new()
 var cover_level := -1.
 var firm_contact := true
 var limited_balance := true
@@ -43,6 +44,7 @@ func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	was_running = false
+	defense.reset()
 	cover_level = -1.
 	jab_level = 0.
 	pressing = false
@@ -111,6 +113,7 @@ func reset_drive() -> void:
 func change_phase(next: Phase) -> void:
 	if next == Phase.FALLING:
 		was_running = false
+		defense.reset()
 		entry_flare.clear()
 	super(next)
 
@@ -470,6 +473,7 @@ func drive_waist(reach: float) -> void:
 				targets[id] = lerpf(targets[id], entry_pose[id], entry_weight)
 			line[side] = lerpf(line[side], entry_line[side], entry_weight)
 		arm_roll *= 1. - entry_weight
+	defense.advance(self, get_physics_process_delta_time())
 	super(reach)
 
 
