@@ -18,6 +18,7 @@ var hook_mass := 0.
 var hook_level := 0.
 var hook_entry_speed := 0.
 var uppercut_rise := 0.
+var uppercut_edge := 0.
 var push_kick := true
 var high_chamber := true
 var pressing := false
@@ -152,7 +153,8 @@ func hook_pose(reach: float) -> void:
 # trapped glove can lever the lighter chassis off its front foot.
 func arm_recovery() -> float:
 	if attacking and connected and release_time >= 0. and technique == Punch.UPPERCUT and high_target and hand != lead_hand:
-		return lerpf(.20, 1., smoothstep(.08, .22, strike_time - release_time))
+		var brake := lerpf(.20, .35, uppercut_edge)
+		return lerpf(brake, 1., smoothstep(.08, .22, strike_time - release_time))
 	if connected and release_time >= 0. and head_hook():
 		# Keep braking torque on a heavy glove while it is in contact.
 		var brake := lerpf(.08, 1., hook_mass)
@@ -199,6 +201,7 @@ func cross_origin() -> Vector3:
 
 func attack_motion(dt: float) -> float:
 	if strike_time == 0. and technique == Punch.UPPERCUT:
+		uppercut_edge = 0.
 		uppercut_rise = 0.
 		if high_target and is_instance_valid(punch_node):
 			uppercut_rise = smoothstep(.08, .32, punch_node.global_position.y - get_node("Head").global_position.y)
@@ -321,18 +324,22 @@ func aim(reach: float) -> void:
 			and not yielding and working("Arm" + hand):
 		# Keep the glove close until it clears the chest. Open the elbow
 		# before lowering the upper arm, then blend out from the hit pose.
+		var lead := hand == lead_hand
 		var lift := uppercut_rise * smoothstep(0., .20, strike_time)
 		var drive := extension if release_time < 0. else release_reach
 		if release_time >= 0.:
 			lift *= 1. - smoothstep(0., .15, strike_time - release_time)
-		targets["Arm" + hand] += lift * (1.08 - .73 * smoothstep(.50, 1., drive))
-		targets["Fore" + hand] += lift * (1.00 - 1.10 * smoothstep(.30, 1., drive))
-		line[hand] += (1. if hand == "R" else -1.) * lift * lerpf(.18, .39 if hand == lead_hand else .41, smoothstep(.16, .32, strike_time))
-		var tuck := .25 if hand == lead_hand else .14
+		targets["Arm" + hand] += lift * (1.08 - (.73 if lead else .75) * smoothstep(.50, 1., drive))
+		targets["Fore" + hand] += lift * (1.00 - (1.10 if lead else 1.06) * smoothstep(.30, 1., drive))
+		# Finish turning the rear shoulder before the last part of the
+		# rising arc so the glove does not sweep across the visor.
+		var turn := smoothstep(.16, .32 if lead else .28, strike_time)
+		line[hand] += (1. if hand == "R" else -1.) * lift * lerpf(.18, .39 if lead else .42, turn)
+		var tuck := .25 if lead else .14
 		line[hand] += (tuck if hand == "R" else -tuck) * uppercut_load()
 		if connected and hand != lead_hand and release_time >= 0.:
 			var pull := strike_time - release_time
-			var fold := smoothstep(.015, .105, pull) * (1. - smoothstep(.105, .27, pull))
+			var fold := smoothstep(.015, lerpf(.105, .045, uppercut_edge), pull) * (1. - smoothstep(.105, .27, pull))
 			targets["Arm" + hand] -= .40 * fold
 			targets["Fore" + hand] += .35 * fold
 	elif head_hook():
@@ -350,14 +357,18 @@ func spread_drive() -> bool:
 	return firm_contact
 
 
-func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0.) -> void:
+func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0., visor_side := 0.) -> void:
 	if rear_cross():
 		# A fast glancing contact can drag the glove back across the target
 		# as the elbow folds. Unload along the actual arm line first.
 		if not blocked:
 			cross_brake = maxf(cross_brake, smoothstep(.6, 1.6, contact_slip))
 		cross_end = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
-	super(blocked, part, contact_slip)
+	elif technique == Punch.UPPERCUT and high_target and not blocked:
+		# Fold sooner on a sloped side plate, but keep the normal return
+		# when the glove meets the flat front of the visor.
+		uppercut_edge = uppercut_rise * smoothstep(.20, .65, visor_side)
+	super(blocked, part, contact_slip, visor_side)
 	pressing = push_kick and kicking and technique == Punch.KICK and not blocked \
 			and part == get_node("Foot" + hand) and boot_supported(part)
 

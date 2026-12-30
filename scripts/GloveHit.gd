@@ -232,7 +232,10 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 				transfer(load.body, load.point, load.push * gain)
 	attacker.connected = true
 	attacker.remember(Rig.Outcome.BLOCKED if blocked else Rig.Outcome.LANDED)
-	attacker.contact_response(blocked, source, contact_slip)
+	var visor_side := 0.
+	if zone == &"Head" and attacker.technique == Rig.Punch.UPPERCUT:
+		visor_side = absf(receiver.global_basis.z.dot(contact_direction))
+	attacker.contact_response(blocked, source, contact_slip, visor_side)
 	var wear_impulse := impulse
 	if attacker.dueling and attacker.power_stroke():
 		wear_impulse -= maxf(0., impulse - B.ARMOR_YIELD) * (1. - B.ARMOR_WEAR)
