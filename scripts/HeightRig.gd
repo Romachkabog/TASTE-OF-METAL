@@ -282,14 +282,23 @@ func cross_pose() -> void:
 	solve_glove(goal, weight)
 
 
+# A taller chest gives the fist more room to rise without a deep dip.
+func tall_chest() -> float:
+	return smoothstep(1.12, 1.20, kit.core_scale().y) if kit else 0.
+
+
 # Open the knees with the rising glove. Freeze the drive at release
 # so folding the arm cannot start another dip.
 func uppercut_load() -> float:
-	if not high_target or feint:
+	if low_target or feint:
 		return super()
 	var draw := smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
 	var drive := release_reach if release_time >= 0. else extension
-	var load := .45 * draw * (1. - smoothstep(0., .80, drive))
+	var depth := .45
+	if not high_target:
+		# The rear shoulder already has a longer path to build momentum.
+		depth = lerpf(.60, .30 if hand == lead_hand else .25, tall_chest())
+	var load := depth * draw * (1. - smoothstep(0., .80, drive))
 	if release_time >= 0.:
 		load *= 1. - smoothstep(0., .14, strike_time - release_time)
 	return load
@@ -320,6 +329,14 @@ func aim(reach: float) -> void:
 	super(reach)
 	if rear_cross():
 		cross_pose()
+	elif attacking and technique == Punch.UPPERCUT and not high_target and not low_target and kit != null \
+			and not feint and upright() and not yielding and working("Arm" + hand) and release_time < 0.:
+		var draw := smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
+		# Align during the draw and unwind before full extension.
+		var tuck := draw * (1. - smoothstep(.08, .95, extension))
+		line[hand] += (.22 if hand == "R" else -.22) * tuck
+		targets["Arm" + hand] -= .16 * tuck
+		targets["Fore" + hand] -= lerpf(.20, .10, tall_chest()) * tuck
 	elif attacking and technique == Punch.UPPERCUT and high_target and not feint and upright() \
 			and not yielding and working("Arm" + hand):
 		# Keep the glove close until it clears the chest. Open the elbow
