@@ -590,15 +590,28 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				# Keep physical recovery and the normal reaction delay.
 				if wait_time > 0. or combo.elapsed < 1.25:
 					return
-			if program.can_execute(move, bot, other, distance, ready):
+			var following_ribs: bool = (
+				ready and bot.mobile() and move == Action.HOOK
+				and combo.plan.moves[combo.step] == Action.RIBS and bot.outcome == Rig.Outcome.LANDED
+				and bot.hand != bot.lead_hand and bot.working("Arm" + bot.lead_hand)
+				and program.stance.hand_for(move, bot.lead_hand, next_hand) == bot.lead_hand
+			)
+			var margin := hook_margin(bot, other) if following_ribs else 0.
+			var close_first := following_ribs and distance + margin > B.ATTACK_DISTANCE
+			if not close_first and program.can_execute(move, bot, other, distance, ready):
 				combo.advance()
 				if cpu.trace:
 					cpu.trace.record(self, bot, other, distance, ready, source, true)
 				perform(bot, other, distance, source, move)
 				return
-			if ready and bot.mobile() and combo.may_close(move, distance):
-				advance(bot, distance)
+			if ready and bot.mobile() and combo.may_close(move, distance, margin):
+				if following_ribs:
+					bot.stride = 1.10
+				else:
+					advance(bot, distance)
 				return
+			if following_ribs and combo.follow_until >= 0.:
+				bot.stride = 0.
 			combo.stop("Недоступно · " + Program.ACTIONS[move])
 			if index == source:
 				return
@@ -753,6 +766,18 @@ func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> 
 			strike(bot, other, action)
 	if action in Program.ATTACKS and entry < 0 and not bot.attacking:
 		combo.stop("Удар сорван")
+
+
+# Reserve room for the arc until the next decision. Closing speed
+# can use up this margin, but never extend the chip's legal range.
+func hook_margin(bot: Rig, other: Rig) -> float:
+	var gap := other.pelvis.global_position - bot.pelvis.global_position
+	var relative := other.chassis_velocity() - bot.chassis_velocity()
+	var separating := relative.dot(gap.slide(Vector3.UP).normalized())
+	# Broader shoulders put more of the lead arm across the body.
+	var broad := smoothstep(.32, .345, bot.kit.shoulder_span()) if bot.kit else 0.
+	var margin := lerpf(.09, .14, broad)
+	return maxf(0., margin + clampf(separating * .14, -.07, .08))
 
 
 func advance(bot: Rig, distance: float) -> void:

@@ -68,7 +68,7 @@ func update(bot: Rig, foe: Rig, dt: float, approaching: bool) -> void:
 
 
 # One short pursuit window. Never increase reach or move a body directly.
-func may_close(move: int, distance: float) -> bool:
+func may_close(move: int, distance: float, margin := 0.) -> bool:
 	if (
 		move not in P.ATTACKS
 		or move in P.RUNS
@@ -81,7 +81,7 @@ func may_close(move: int, distance: float) -> bool:
 		reach = P.REACH[move].y
 	elif move == P.Action.KICK:
 		reach = P.B.KICK_RANGE
-	if distance <= reach or distance > reach + .36:
+	if distance + margin <= reach or distance > reach + .36:
 		return false
 	if follow_until < 0.:
 		follow_until = elapsed + .65
