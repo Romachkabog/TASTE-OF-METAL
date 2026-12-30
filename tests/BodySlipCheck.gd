@@ -89,12 +89,10 @@ func exchange(corner: int, side: String, kind: int, gap := 1.08, model := 2) -> 
 	elif kind == Rig.Punch.STEP_JAB:
 		check(reply >= 0, "Missed counter opportunity")
 		check(receiver == (&"Torso" if gap < 1. else &"Miss"), "Unexpected incoming jab")
-		if gap < 1.:
-			check(counter.zone == &"ArmL", "Arm did not intercept")
-		elif gap > 1.05:
-			check(counter.zone in [&"Head", &"ArmL"], "No physical contact on return")
-		else:
-			check(not counter.resolved, "Miss scored")
+		# The replant now releases the clinch retreat in time to turn back
+		# toward the visor. Require a real collision in both corners.
+		check(counter.resolved and counter.zone == &"Head" and counter.receiver == a.get_node("Head"),
+				"Counter failed to reach the visor after replanting")
 	else:
 		check(receiver not in [&"Pelvis", &"Torso"] and reply < 0, "Out-of-range counter or body hit")
 	check(b.upright() and not b.evading, "Failed to recover")

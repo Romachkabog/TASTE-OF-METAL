@@ -1085,8 +1085,10 @@ func blocked_by(action: int, bot: Rig, foe: Rig, distance: float, can_strike: bo
 			return "Повреждена голова. Удар головой заблокирован."
 		if action == Action.RETREAT and (distance > B.WITHDRAW_RANGE or at_ropes(bot)):
 			return "Недостаточно места для прямого на отходе или цель далеко."
-		if action == Action.COUNTER and not matches(Sensor.RETURNING, bot, foe, distance):
-			return "Окно контратаки закрыто. Дождитесь возврата руки врага."
+		if action == Action.COUNTER:
+			if not matches(Sensor.RETURNING, bot, foe, distance):
+				return "Окно контратаки закрыто. Дождитесь возврата руки врага."
+			return bot.counter_obstacle(foe, distance)
 		if action in [Action.JAB, Action.CROSS]:
 			var side := bot.lead_hand if action == Action.JAB else Stance.other(bot.lead_hand)
 			if not bot.working("Arm" + side):

@@ -1134,7 +1134,15 @@ func slip_side(foe) -> float:
 	return side
 
 
-func evade(side: float) -> void:
+func counter_line(_foe, distance: float) -> Vector2:
+	return Vector2(distance, 0.)
+
+
+func counter_obstacle(_foe, _distance: float) -> String:
+	return ""
+
+
+func evade(side: float, _compact := false) -> void:
 	if is_zero_approx(side) or not can_evade():
 		return
 	feet.evade(side)

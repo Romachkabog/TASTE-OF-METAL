@@ -572,12 +572,36 @@ func slip_side(foe) -> float:
 	return -side if step_lane(-side) else 0.
 
 
-func evade(side: float) -> void:
+# Estimate the line once at decision time. Do not feed this prediction
+# back into punch_point once the shoulder has committed.
+func counter_line(foe, distance: float) -> Vector2:
+	var gap: Vector3 = (foe.torso.global_position - pelvis.global_position).slide(Vector3.UP)
+	var velocity: Vector3 = (foe.pelvis.linear_velocity - pelvis.linear_velocity).slide(Vector3.UP)
+	var travel := (velocity * .15).limit_length(.16)
+	return Vector2(distance + travel.dot(gap.normalized()), (gap + travel).dot(pelvis.global_basis.z))
+
+
+func counter_obstacle(foe, distance: float) -> String:
+	if not live:
+		return ""
+	if foe.can_hit() or foe.counter_window <= 0.:
+		return "Для ответа дождитесь окончания опасной фазы удара."
+	if evading or yielding or not (foot_down(forward_foot) or foot_down(rear_foot)):
+		return "Для ответа нужно закончить уклон и опереться на ринг."
+	var lane := counter_line(foe, distance)
+	if absf(lane.y) > .32:
+		return "Нужно довернуться к сопернику."
+	if lane.x > B.ATTACK_DISTANCE + .045:
+		return "Соперник выходит из зоны ответа."
+	return ""
+
+
+func evade(side: float, compact := false) -> void:
 	if evading:
 		return
 	super(side)
 	if evading:
-		feet.dodge_step = step_lane(feet.dodge_side)
+		feet.dodge_step = not compact and step_lane(feet.dodge_side)
 
 
 func drive_legs() -> void:

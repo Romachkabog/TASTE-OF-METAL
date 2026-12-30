@@ -10,6 +10,7 @@ var finished := ""
 var elapsed := 0.
 var follow_until := -1.
 var working_mask := 0
+var reply_open := false
 var active: bool:
 	get:
 		return source >= 0
@@ -28,6 +29,7 @@ func start(index: int, sequence: Dictionary, bot: Rig) -> void:
 	step = 0
 	elapsed = 0.
 	follow_until = -1.
+	reply_open = false
 	finished = ""
 	working_mask = limbs(bot)
 
@@ -41,14 +43,26 @@ func stop(reason: String) -> void:
 func advance() -> int:
 	elapsed = 0.
 	follow_until = -1.
+	reply_open = false
 	step += 1
 	return plan.moves[step]
+
+
+func preparing_counter() -> bool:
+	return active and step + 1 < plan.moves.size() and plan.moves[step + 1] == P.Action.COUNTER
 
 
 func update(bot: Rig, foe: Rig, dt: float, approaching: bool) -> void:
 	if not active:
 		return
 	elapsed += dt
+	if preparing_counter() and plan.moves[step] in P.DEFENSE:
+		if foe.counter_window > 0.:
+			reply_open = true
+		elif reply_open:
+			bot.stride = 0.
+			stop("Окно ответа закрылось")
+			return
 	if not bot.upright() or not foe.upright():
 		stop("Падение")
 	elif limbs(bot) != working_mask:

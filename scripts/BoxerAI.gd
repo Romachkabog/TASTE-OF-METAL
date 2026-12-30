@@ -179,6 +179,16 @@ func circle(bot: Rig, other: Rig, distance: float, dt: float) -> void:
 		bot.sidestep = clampf(-at.dot(tangent) * 1.4, -1.2, 1.2)
 
 
+func slip(bot: Rig, other: Rig) -> void:
+	# Leave the feet under the hips for a planned answer to a high straight.
+	# A body shot still needs a full step off the line.
+	var compact := combo.preparing_counter() and other.high_target \
+			and other.technique in [Punch.STRAIGHT, Punch.STEP_JAB] \
+			and bot.foot_down(bot.forward_foot) and bot.foot_down(bot.rear_foot) \
+			and bot.pelvis.global_position.distance_to(other.pelvis.global_position) >= .96
+	bot.evade(bot.slip_side(other), compact)
+
+
 func evade_high(bot: Rig, other: Rig) -> void:
 	if (
 		not other.attacking
@@ -187,7 +197,7 @@ func evade_high(bot: Rig, other: Rig) -> void:
 		or other.extension > .64
 	):
 		return
-	bot.evade(bot.slip_side(other))
+	slip(bot, other)
 
 
 func cancel_entry(bot: Rig) -> void:
@@ -520,6 +530,14 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 	# Let a close-range rule work before automatically clearing a clinch.
 	if distance < .79 or bot.yielding or other.unbalanced_air:
 		clear_time = .30
+	# Yielding during a wide slip is not a clinch. Once a sole is loaded
+	# again, let the chip evaluate the opening before it expires.
+	elif clear_time > 0. and opening and not bot.evading and bot.feet.dodge_step \
+			and bot.feet.cooldown > 0. and distance >= B.RETREAT_DISTANCE \
+			and (bot.foot_down(bot.forward_foot) or bot.foot_down(bot.rear_foot)):
+		clear_time = 0.
+		bot.stride = 0.
+		bot.sidestep = 0.
 	if clear_time > 0.0:
 		clear_time = maxf(0.0, clear_time - dt)
 		bot.guarding = guard_time > 0. and bot.can_guard()
@@ -611,6 +629,15 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				if cpu.trace:
 					cpu.trace.record(self, bot, other, distance, ready, source, true)
 				perform(bot, other, distance, source, move)
+				return
+			# Retain a requested reply only while this particular opening lasts.
+			# A missed opportunity must not turn into a delayed attack.
+			if move == Action.COUNTER and ready and opening and bot.mobile() \
+					and distance >= B.RETREAT_DISTANCE and distance <= B.ATTACK_DISTANCE + .24:
+				bot.sidestep = 0.
+				bot.stride = 0.
+				if distance > B.ATTACK_DISTANCE and error < .22 and other.counter_window > .14:
+					bot.stride = clampf((distance - 1.) * 3., .35, .85)
 				return
 			if ready and bot.mobile() and combo.may_close(move, distance, margin):
 				if lead_after_ribs:
@@ -751,7 +778,7 @@ func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> 
 			if action == Action.BLOCK and bot.stamina > 52. and not Program.at_ropes(bot):
 				evade_high(bot, other)
 		Action.SLIP:
-			bot.evade(bot.slip_side(other))
+			slip(bot, other)
 			defended = bot.evading
 		Action.LEFT, Action.RIGHT:
 			escape_time = 0.
@@ -921,10 +948,13 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	var gap := other.pelvis.global_position - bot.pelvis.global_position
 	var distance := gap.slide(Vector3.UP).length()
 	var side := next_hand
+	var lane := bot.counter_line(other, distance) if target == Action.COUNTER else Vector2(distance, 0.)
+	if absf(lane.y) > .12:
+		side = "R" if lane.y > 0. else "L"
 	# Meet a retreating opponent with the lead step. Explicit hand orders still win.
 	if (
 		target == Action.RETREAT
-		or (target == Action.COUNTER and (distance > 1.02 or last_aim_high or bot.stamina < 55.))
+		or (target == Action.COUNTER and (lane.x > 1.02 or last_aim_high or bot.stamina < 55.))
 	):
 		side = bot.lead_hand
 	side = program.stance.hand_for(target, bot.lead_hand, side)
@@ -1016,7 +1046,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		mark = other.get_node("Head")
 	elif low or target == Action.LOW_KICK:
 		mark = other.get_node("ThighR" if program.readout.integrity.LegR > 0 else "ThighL")
-	var kind := choose_technique(target, side, distance, high, low, bot.lead_hand)
+	var kind := choose_technique(target, side, lane.x, high, low, bot.lead_hand)
 	if range_finder:
 		kind = Punch.STEP_JAB if side == bot.lead_hand and distance > .98 else Punch.STRAIGHT
 	# A high counter in the pocket can finish outside the return line.
@@ -1024,8 +1054,8 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 		target == Action.COUNTER
 		and high
 		and bot.mobile()
-		and distance >= .80
-		and distance <= .96
+		and lane.x >= .80
+		and lane.x <= .96
 		and previous_technique != Punch.CHECK_HOOK
 	):
 		kind = Punch.CHECK_HOOK
