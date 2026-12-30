@@ -590,14 +590,17 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				# Keep physical recovery and the normal reaction delay.
 				if wait_time > 0. or combo.elapsed < 1.25:
 					return
-			var following_ribs: bool = (
-				ready and bot.mobile() and move == Action.HOOK
-				and combo.plan.moves[combo.step] == Action.RIBS and bot.outcome == Rig.Outcome.LANDED
-				and bot.hand != bot.lead_hand and bot.working("Arm" + bot.lead_hand)
-				and program.stance.hand_for(move, bot.lead_hand, next_hand) == bot.lead_hand
-			)
-			var margin := hook_margin(bot, other) if following_ribs else 0.
-			var close_first := following_ribs and distance + margin > B.ATTACK_DISTANCE
+			var lead_after_ribs := false
+			if (ready and bot.mobile() and move == Action.HOOK
+					and combo.plan.moves[combo.step] == Action.RIBS and bot.outcome == Rig.Outcome.LANDED):
+				var side := program.stance.hand_for(move, bot.lead_hand, next_hand)
+				if bot.working("Arm" + side) and side != bot.hand:
+					lead_after_ribs = side == bot.lead_hand
+					if not lead_after_ribs and distance <= B.ATTACK_DISTANCE and not rear_hook_support(bot, distance):
+						bot.stride = 0.
+						return
+			var margin := hook_margin(bot, other) if lead_after_ribs else 0.
+			var close_first := lead_after_ribs and distance + margin > B.ATTACK_DISTANCE
 			if not close_first and program.can_execute(move, bot, other, distance, ready):
 				combo.advance()
 				if cpu.trace:
@@ -605,12 +608,12 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				perform(bot, other, distance, source, move)
 				return
 			if ready and bot.mobile() and combo.may_close(move, distance, margin):
-				if following_ribs:
+				if lead_after_ribs:
 					bot.stride = 1.10
 				else:
 					advance(bot, distance)
 				return
-			if following_ribs and combo.follow_until >= 0.:
+			if lead_after_ribs and combo.follow_until >= 0.:
 				bot.stride = 0.
 			combo.stop("Недоступно · " + Program.ACTIONS[move])
 			if index == source:
@@ -766,6 +769,16 @@ func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> 
 			strike(bot, other, action)
 	if action in Program.ATTACKS and entry < 0 and not bot.attacking:
 		combo.stop("Удар сорван")
+
+
+# With the trailing boot still swinging, let the lead leg brake
+# the approach before adding the rear shoulder rotation.
+func rear_hook_support(bot: Rig, distance: float) -> bool:
+	if not bot.foot_down(bot.forward_foot):
+		return false
+	var forward := bot.pelvis.global_basis.x.slide(Vector3.UP).normalized()
+	var travel := maxf(0., bot.chassis_velocity().dot(forward)) * .14
+	return bot.foot_down(bot.rear_foot) or distance - travel >= 1.
 
 
 # Reserve room for the arc until the next decision. Closing speed

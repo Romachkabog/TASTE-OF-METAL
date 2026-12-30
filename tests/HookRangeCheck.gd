@@ -70,6 +70,8 @@ func exchange(profile: int, rear: bool, retreat: bool) -> void:
 			if seen == 2:
 				var gap := (b.pelvis.global_position - a.pelvis.global_position).slide(Vector3.UP)
 				print("%d rear %s retreat %s hook t%d gap %.3f" % [profile, rear, retreat, i, gap.length()])
+				if not rear:
+					check(a.foot_down(a.forward_foot), "Rear hook started before lead foot landed")
 				check(gap.length() <= P.B.ATTACK_DISTANCE, "Hook outside legal range")
 				check(a.technique == Rig.Punch.HOOK and (a.hand == a.lead_hand) == rear, "Changed chip order")
 		if a.attacking and not hit.resolved and hit.sample(a, b):
@@ -84,8 +86,8 @@ func exchange(profile: int, rear: bool, retreat: bool) -> void:
 	print("Contacts ", zones, " air ", air, " ", brain.combo.progress())
 	check(not zones.is_empty() and zones[0] == &"Torso", "Missing body shot")
 	check(a.upright() and not a.attacking, "Unfinished recovery")
+	check(air == 0, "Lost support in hook sequence")
 	if rear:
-		check(air == 0, "Lost support in lead hook sequence")
 		if profile == 5:
 			check(seen == 1 and not brain.combo.active and brain.combo.follow_until > 0., "Forced long hook")
 		else:
