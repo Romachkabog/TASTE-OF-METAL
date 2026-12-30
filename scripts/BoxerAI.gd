@@ -555,6 +555,14 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 			bot.stride = -.48 if absf(bot.sidestep) > .5 else -.80
 			return
 	if reaction > 0:
+		# Ease off a long approach while the lead boot can still shorten
+		# its arc. Keep the normal decision cadence and finish short steps.
+		if (bot.stride > .50 and combo.active and combo.follow_until >= 0.
+				and bot.feet.swing * bot.foot_split > 0. and bot.feet.phase >= .36
+				and distance < B.ATTACK_DISTANCE + .015 and bot.hand == bot.lead_hand
+				and combo.step + 1 < combo.plan.moves.size()
+				and linked_hook_hand(bot, combo.plan.moves[combo.step + 1]) != ""):
+			bot.stride = 0.
 		return
 	reaction = rng.randf_range(B.REACTION_MIN, B.REACTION_MAX) + throttle
 	if bot.turbo_active():
@@ -590,15 +598,12 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				# Keep physical recovery and the normal reaction delay.
 				if wait_time > 0. or combo.elapsed < 1.25:
 					return
-			var lead_after_ribs := false
-			if (ready and bot.mobile() and move == Action.HOOK
-					and combo.plan.moves[combo.step] == Action.RIBS and bot.outcome == Rig.Outcome.LANDED):
-				var side := program.stance.hand_for(move, bot.lead_hand, next_hand)
-				if bot.working("Arm" + side) and side != bot.hand:
-					lead_after_ribs = side == bot.lead_hand
-					if not lead_after_ribs and distance <= B.ATTACK_DISTANCE and not rear_hook_support(bot, distance):
-						bot.stride = 0.
-						return
+			var hook_hand := linked_hook_hand(bot, move) if ready else ""
+			var lead_after_ribs := hook_hand == bot.lead_hand
+			if (hook_hand != "" and not lead_after_ribs and distance <= B.ATTACK_DISTANCE
+					and not rear_hook_support(bot, distance)):
+				bot.stride = 0.
+				return
 			var margin := hook_margin(bot, other) if lead_after_ribs else 0.
 			var close_first := lead_after_ribs and distance + margin > B.ATTACK_DISTANCE
 			if not close_first and program.can_execute(move, bot, other, distance, ready):
@@ -771,14 +776,26 @@ func perform(bot: Rig, other: Rig, distance: float, index: int, action: int) -> 
 		combo.stop("Удар сорван")
 
 
+func linked_hook_hand(bot: Rig, move: int) -> String:
+	if (move != Action.HOOK or combo.plan.moves[combo.step] != Action.RIBS
+			or bot.outcome != Rig.Outcome.LANDED or not bot.mobile()):
+		return ""
+	var side := program.stance.hand_for(move, bot.lead_hand, next_hand)
+	return side if side != bot.hand and bot.working("Arm" + side) else ""
+
+
 # With the trailing boot still swinging, let the lead leg brake
 # the approach before adding the rear shoulder rotation.
 func rear_hook_support(bot: Rig, distance: float) -> bool:
-	if not bot.foot_down(bot.forward_foot):
+	# The rig stores the right boot in forward_foot even in a left stance.
+	var right_lead := bot.foot_split >= 0.
+	var front := bot.forward_foot if right_lead else bot.rear_foot
+	var back := bot.rear_foot if right_lead else bot.forward_foot
+	if bot.feet.swing == (1 if right_lead else -1) or not bot.foot_down(front):
 		return false
 	var forward := bot.pelvis.global_basis.x.slide(Vector3.UP).normalized()
 	var travel := maxf(0., bot.chassis_velocity().dot(forward)) * .14
-	return bot.foot_down(bot.rear_foot) or distance - travel >= 1.
+	return bot.foot_down(back) or distance - travel >= 1.
 
 
 # Reserve room for the arc until the next decision. Closing speed

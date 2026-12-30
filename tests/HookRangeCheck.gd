@@ -21,21 +21,27 @@ func run() -> void:
 		for rear in [true, false]:
 			await exchange(profile, rear, true)
 			await exchange(profile, rear, false)
+	for profile in [2, 0, 5]:
+		await exchange(profile, false, true, true)
+		await exchange(profile, false, false, true)
 	ring.free()
 	quit(int(failed))
 
 
-func exchange(profile: int, rear: bool, retreat: bool) -> void:
+func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 	ring.judge.phase = ring.Phase.READY
 	for i in 2:
 		var kit := Rig.Kit.new()
 		kit.models.fill(profile)
 		ring.loadouts[i].kit = kit
+	var plan = ring.loadouts[0]
+	plan.preset_stances[plan.choice].left = left
 	ring.prepare()
 	var a: Rig = ring.rig
 	var b: Rig = ring.rival
 	a.position.x = -.46
 	b.position.x = .46
+	check(a.lead_hand == ("L" if left else "R"), "Wrong stance")
 	var chip := P.new()
 	for row in chip.slots:
 		row.enabled = false
@@ -69,9 +75,11 @@ func exchange(profile: int, rear: bool, retreat: bool) -> void:
 			hit = Hit.new()
 			if seen == 2:
 				var gap := (b.pelvis.global_position - a.pelvis.global_position).slide(Vector3.UP)
-				print("%d rear %s retreat %s hook t%d gap %.3f" % [profile, rear, retreat, i, gap.length()])
+				print("%d left %s rear %s retreat %s hook t%d gap %.3f" % [profile, left, rear, retreat, i, gap.length()])
 				if not rear:
-					check(a.foot_down(a.forward_foot), "Rear hook started before lead foot landed")
+					if profile == 2:
+						check(i < 170, "Delayed rear hook after closing")
+					check(a.foot_down(a.rear_foot if left else a.forward_foot), "Rear hook started before lead foot landed")
 				check(gap.length() <= P.B.ATTACK_DISTANCE, "Hook outside legal range")
 				check(a.technique == Rig.Punch.HOOK and (a.hand == a.lead_hand) == rear, "Changed chip order")
 		if a.attacking and not hit.resolved and hit.sample(a, b):
