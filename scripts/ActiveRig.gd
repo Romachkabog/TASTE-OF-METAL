@@ -2410,6 +2410,7 @@ func brace_weight() -> float:
 
 
 func reset_drive() -> void:
+	dynamics.counter_follow = false
 	# The unused stroke allowance is neither a charge nor a refund.
 	energy.remaining = 0.
 	energy.budget = 0.

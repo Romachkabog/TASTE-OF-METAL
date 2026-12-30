@@ -327,6 +327,7 @@ func decide(bot: Rig, other: Rig, dt: float) -> void:
 	if escape_time > 0.:
 		bot.stride = retreat_stride
 	choose_move(bot, other, dt)
+	bot.dynamics.counter_recovery = combo.after_counter() and not bot.attacking
 	# Only preview an explicit level change. The chip still decides if
 	# and when the next punch can start, and which technique to use.
 	bot.dynamics.body_next = (
@@ -616,6 +617,10 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				# Keep physical recovery and the normal reaction delay.
 				if wait_time > 0. or combo.elapsed < 1.25:
 					return
+			if combo.after_counter() and combo.recovering:
+				bot.stride = 0.
+				bot.sidestep = 0.
+				return
 			var hook_hand := linked_hook_hand(bot, move) if ready else ""
 			var lead_after_ribs := hook_hand == bot.lead_hand
 			if (hook_hand != "" and not lead_after_ribs and distance <= B.ATTACK_DISTANCE
@@ -624,11 +629,25 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				return
 			var margin := hook_margin(bot, other) if lead_after_ribs else 0.
 			var close_first := lead_after_ribs and distance + margin > B.ATTACK_DISTANCE
+			if combo.after_counter() and ready and move in [Action.ADAPT, Action.BODY, Action.HEAD,
+					Action.JAB, Action.CROSS, Action.HOOK, Action.RIBS, Action.UPPERCUT]:
+				# Keep the requested technique. A retreating target may need a
+				# short correction before committing the second shoulder.
+				var line := bot.counter_line(other, distance)
+				margin = maxf(margin, clampf(line.x - distance, 0., .12))
+				close_first = distance + margin > B.ATTACK_DISTANCE
+				if absf(line.y) > .32:
+					bot.stride = 0.
+					bot.sidestep = 0.
+					return
 			if not close_first and program.can_execute(move, bot, other, distance, ready):
+				var follow := combo.after_counter()
 				combo.advance()
 				if cpu.trace:
 					cpu.trace.record(self, bot, other, distance, ready, source, true)
 				perform(bot, other, distance, source, move)
+				if follow and bot.attacking:
+					bot.dynamics.counter_follow = true
 				return
 			# Retain a requested reply only while this particular opening lasts.
 			# A missed opportunity must not turn into a delayed attack.
@@ -638,6 +657,10 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				bot.stride = 0.
 				if distance > B.ATTACK_DISTANCE and error < .22 and other.counter_window > .14:
 					bot.stride = clampf((distance - 1.) * 3., .35, .85)
+				return
+			if combo.after_counter() and bot.outcome == Rig.Outcome.MISSED and distance > B.ATTACK_DISTANCE + .12:
+				bot.stride = 0.
+				combo.stop("Цель ушла после промаха")
 				return
 			if ready and bot.mobile() and combo.may_close(move, distance, margin):
 				if lead_after_ribs:

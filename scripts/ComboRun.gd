@@ -11,6 +11,9 @@ var elapsed := 0.
 var follow_until := -1.
 var working_mask := 0
 var reply_open := false
+var supported_time := 0.
+var unstable_time := 0.
+var recovering := false
 var active: bool:
 	get:
 		return source >= 0
@@ -23,13 +26,20 @@ func limbs(bot: Rig) -> int:
 	return result
 
 
+func reset_step() -> void:
+	elapsed = 0.
+	follow_until = -1.
+	reply_open = false
+	supported_time = 0.
+	unstable_time = 0.
+	recovering = false
+
+
 func start(index: int, sequence: Dictionary, bot: Rig) -> void:
 	source = index
 	plan = sequence
 	step = 0
-	elapsed = 0.
-	follow_until = -1.
-	reply_open = false
+	reset_step()
 	finished = ""
 	working_mask = limbs(bot)
 
@@ -41,15 +51,43 @@ func stop(reason: String) -> void:
 
 
 func advance() -> int:
-	elapsed = 0.
-	follow_until = -1.
-	reply_open = false
+	reset_step()
 	step += 1
 	return plan.moves[step]
 
 
 func preparing_counter() -> bool:
 	return active and step + 1 < plan.moves.size() and plan.moves[step + 1] == P.Action.COUNTER
+
+
+func after_counter() -> bool:
+	return active and plan.moves[step] == P.Action.COUNTER and step + 1 < plan.moves.size() \
+			and plan.moves[step + 1] in P.ATTACKS
+
+
+# Count consecutive loaded ticks after the arm has returned. A miss needs
+# time to arrest the swing. A clean contact can transfer directly.
+func recover_counter(bot: Rig, dt: float) -> void:
+	var supported := not bot.yielding and bot.stagger <= 0. and bot.pelvis.basis.y.y > .95 \
+			and (bot.foot_down(bot.forward_foot) or bot.foot_down(bot.rear_foot))
+	if not supported:
+		supported_time = 0.
+		unstable_time += dt
+		recovering = true
+		if unstable_time >= .35:
+			stop("Потеря опоры после ответа")
+		return
+	unstable_time = 0.
+	supported_time += dt
+	match bot.outcome:
+		Rig.Outcome.LANDED:
+			recovering = false
+		Rig.Outcome.BLOCKED:
+			recovering = supported_time < .06
+		Rig.Outcome.MISSED:
+			recovering = supported_time < .12
+		_:
+			stop("Ответ сорван")
 
 
 func update(bot: Rig, foe: Rig, dt: float, approaching: bool) -> void:
@@ -79,6 +117,8 @@ func update(bot: Rig, foe: Rig, dt: float, approaching: bool) -> void:
 		stop("Серия завершена")
 	elif step + 1 < plan.moves.size() and bot.stamina < plan.reserve:
 		stop("Недостаточно стамины")
+	elif after_counter():
+		recover_counter(bot, dt)
 
 
 # One short pursuit window. Never increase reach or move a body directly.

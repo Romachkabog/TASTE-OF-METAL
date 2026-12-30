@@ -14,6 +14,7 @@ var reply_hand := ""
 
 func reset() -> void:
 	state = OPEN
+	age = 0.
 	remaining = 0.
 	reply_hand = ""
 	start.clear()
@@ -56,7 +57,7 @@ func advance(bot, dt: float) -> void:
 		return
 	var next := OPEN
 	if bot.attacking:
-		if state == REPLY or remaining > 0. or bot.dynamics.link > 0.:
+		if state == REPLY or remaining > 0. or bot.dynamics.link > 0. or bot.dynamics.counter_follow:
 			next = REPLY
 		else:
 			reset()
@@ -80,7 +81,15 @@ func advance(bot, dt: float) -> void:
 		cover_cheek(bot, "L" if reply_hand == "R" else "R", weight)
 	elif state == SLIP:
 		cover_cheek(bot, "R" if bot.feet.slip > 0. else "L", .72 * absf(bot.feet.slip))
+	elif state == OPEN and bot.dynamics.counter_recovery:
+		# Keep the free glove up while the striking elbow folds back.
+		# A missed or stopped counter has no contact-driven link pose.
+		var weight := 1. - smoothstep(.16, .40, age)
+		cover_cheek(bot, "L" if bot.hand == "R" else "R", .62 * weight)
+		if bot.outcome != bot.Outcome.LANDED:
+			cover_cheek(bot, bot.hand, .45 * weight * smoothstep(.02, .12, age))
 	if start.is_empty():
+		age = minf(age + dt, .40)
 		return
 	# Allow the torso to lead and the elbows to finish folding afterwards.
 	mask[&"Torso"] = 1. - smoothstep(0., .055, age)
