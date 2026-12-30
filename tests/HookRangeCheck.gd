@@ -65,6 +65,12 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 	var hit := Hit.new()
 	var zones := []
 	var air := 0
+	var head := b.get_node("Head") as RigidBody3D
+	var previous := Transform3D.IDENTITY
+	var earlier := previous
+	var locked := false
+	var aim := Vector3.ZERO
+	var arc := 0.
 	for i in 310:
 		b.stride = -.65 if retreat and i >= 70 and i < 114 else 0.
 		a.dynamics.observe(a, b, false, DT)
@@ -82,10 +88,30 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 					check(a.foot_down(a.rear_foot if left else a.forward_foot), "Rear hook started before lead foot landed")
 				check(gap.length() <= P.B.ATTACK_DISTANCE, "Hook outside legal range")
 				check(a.technique == Rig.Punch.HOOK and (a.hand == a.lead_hand) == rear, "Changed chip order")
+		var probe := seen == 2 and profile == 2 and not rear and retreat
+		if probe and not hit.resolved and a.strike_time > .11:
+			if locked:
+				check(aim == a.punch_point and arc == a.hook_retreat, "Late hook tracking")
+			else:
+				locked = true
+				aim = a.punch_point
+				arc = a.hook_retreat
 		if a.attacking and not hit.resolved and hit.sample(a, b):
+			if probe and hit.receiver == head:
+				# Use the two transforms before the collision impulse.
+				var local := hit.source.to_local(hit.impact)
+				var velocity := (previous * local - earlier * local) / DT
+				var axis := head.global_basis.inverse() * hit.contact_direction
+				print("Rear hook normal %.2f tangent %.2f" % [velocity.dot(axis), velocity.slide(axis).length()])
+				check(locked and arc > 0., "Missing retreat correction")
+				check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing rear hook")
 			zones.append(hit.zone)
 			hit.resolve(a, b)
 			b.dynamics.absorb(b, hit)
+		if probe and not hit.resolved:
+			earlier = previous
+			var fore := a.get_node("Fore" + a.hand) as RigidBody3D
+			previous = head.global_transform.affine_inverse() * fore.global_transform
 		await physics_frame
 		if not a.foot_down(a.forward_foot) and not a.foot_down(a.rear_foot):
 			air += 1
@@ -102,3 +128,5 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 			check(zones == [&"Torso", &"Head"], "Lead hook did not reach after closing")
 	else:
 		check(seen == 2 and zones.size() == 2, "Interrupted rear hook")
+		if profile == 2:
+			check(zones == [&"Torso", &"Head"], "Rear hook fell below visor")

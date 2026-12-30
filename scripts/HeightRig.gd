@@ -17,6 +17,7 @@ var hook_entry := true
 var hook_mass := 0.
 var hook_level := 0.
 var hook_entry_speed := 0.
+var hook_retreat := 0.
 var uppercut_rise := 0.
 var uppercut_edge := 0.
 var push_kick := true
@@ -144,8 +145,12 @@ func hook_pose(reach: float) -> void:
 		lift += .16 * entry * draw * (1. - sweep)
 	targets["Arm" + hand] += lift * level
 	var opening := .25 + (.19 * heavy + .02 * entry if rear else -.10 * entry)
+	if rear:
+		# Keep the elbow up and unfold the forearm toward the retreating visor.
+		targets["Arm" + hand] += .09 * hook_retreat * sweep * level
+		opening += .24 * hook_retreat
 	targets["Fore" + hand] += (lift - opening * sweep) * level
-	var turn := lerpf(.425, .24, rise) if rear else .24
+	var turn := lerpf(.425, .24, rise) - .18 * hook_retreat if rear else .24
 	line[hand] += side * lerpf(turn, .46, heavy) * sweep * level
 
 
@@ -185,6 +190,18 @@ func hook_return() -> void:
 			arm_roll *= 1. - weight
 
 
+# Sample separation only during normal target tracking. The arc stays
+# committed even if the defender changes direction after the draw.
+func strike_target(draw: float, duration: float, tempo: float) -> Vector3:
+	if head_hook() and hand != lead_hand:
+		var foe := punch_node.get_parent()
+		if foe.has_method("chassis_velocity"):
+			var axis := pelvis.global_basis.x.slide(Vector3.UP).normalized()
+			var speed: float = (foe.chassis_velocity() - chassis_velocity()).dot(axis)
+			hook_retreat = smoothstep(.08, .23, speed) * smoothstep(0., .14, hook_entry_speed)
+	return super(draw, duration, tempo)
+
+
 func lead_horizon(lateral_speed: float) -> float:
 	# A target crossing away from the rear shoulder needs more lead.
 	# On the glove side the target already steps into the punching lane.
@@ -206,6 +223,7 @@ func attack_motion(dt: float) -> float:
 		if high_target and is_instance_valid(punch_node):
 			uppercut_rise = smoothstep(.08, .32, punch_node.global_position.y - get_node("Head").global_position.y)
 	if strike_time == 0. and head_hook():
+		hook_retreat = 0.
 		hook_mass = smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
 		hook_level = 0.
 		if is_instance_valid(punch_node):
