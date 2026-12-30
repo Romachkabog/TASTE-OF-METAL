@@ -18,6 +18,7 @@ var hook_mass := 0.
 var hook_level := 0.
 var hook_entry_speed := 0.
 var hook_retreat := 0.
+var hook_release := 0.
 var uppercut_rise := 0.
 var uppercut_edge := 0.
 var push_kick := true
@@ -162,7 +163,8 @@ func arm_recovery() -> float:
 		return lerpf(brake, 1., smoothstep(.08, .22, strike_time - release_time))
 	if connected and release_time >= 0. and head_hook():
 		# Keep braking torque on a heavy glove while it is in contact.
-		var brake := lerpf(.08, 1., hook_mass)
+		var resistance := .60 if outcome == Outcome.BLOCKED else .95
+		var brake := lerpf(lerpf(.08, resistance, hook_release), 1., hook_mass)
 		return lerpf(brake, 1., smoothstep(.10, .24, strike_time - release_time))
 	return super()
 
@@ -175,7 +177,9 @@ func hook_return() -> void:
 	var pull := strike_time - release_time
 	var fold := pull - .13 * hook_mass
 	var hold := 1. - smoothstep(.24, .39, pull)
-	var retract := smoothstep(.055 * (1. - hook_mass), lerpf(.185, .10, hook_mass), fold)
+	var start := .055 * (1. - hook_mass) * (1. - hook_release)
+	var finish := .095 if outcome == Outcome.BLOCKED else .065
+	var retract := smoothstep(start, lerpf(lerpf(.185, finish, hook_release), .10, hook_mass), fold)
 	# A wide chassis needs a steeper inward angle to cover the visor.
 	var broad := smoothstep(.32, .345, kit.shoulder_span())
 	var cover := Vector3(1.19, 3.07, lerpf(.25, .39, broad))
@@ -224,6 +228,7 @@ func attack_motion(dt: float) -> float:
 			uppercut_rise = smoothstep(.08, .32, punch_node.global_position.y - get_node("Head").global_position.y)
 	if strike_time == 0. and head_hook():
 		hook_retreat = 0.
+		hook_release = 0.
 		hook_mass = smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
 		hook_level = 0.
 		if is_instance_valid(punch_node):
@@ -393,6 +398,10 @@ func spread_drive() -> bool:
 
 
 func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0., visor_side := 0.) -> void:
+	if head_hook() and hand != lead_hand:
+		# Brake the forward step against a guard. On a clean hit release the elbow
+		# sooner only when the hook was extended to meet a retreating visor.
+		hook_release = smoothstep(.02, .12, hook_entry_speed) if blocked else smoothstep(.05, .35, hook_retreat)
 	if rear_cross():
 		# A fast glancing contact can drag the glove back across the target
 		# as the elbow folds. Unload along the actual arm line first.
@@ -505,9 +514,12 @@ func brace_weight() -> float:
 	var hold := super()
 	if connected and technique == Punch.UPPERCUT and high_target and hand != lead_hand and outcome == Outcome.LANDED:
 		hold *= 1. - smoothstep(.012, .060, strike_time - release_time)
-	if connected and head_hook() and outcome == Outcome.LANDED:
+	if connected and head_hook():
+		var pull := strike_time - release_time
 		var level := 1. - smoothstep(.10, .26, absf(hook_level))
-		hold *= 1. - level * smoothstep(.012, .060, strike_time - release_time)
+		var normal := level * smoothstep(.012, .060, pull) if outcome == Outcome.LANDED else 0.
+		var early := smoothstep(0., .040 if outcome == Outcome.BLOCKED else .025, pull)
+		hold *= 1. - lerpf(normal, early, hook_release)
 	if connected and rear_cross() and outcome == Outcome.LANDED:
 		hold *= 1. - smoothstep(.015, .080 - .035 * cross_brake, cross_release_clock())
 	if pressing:

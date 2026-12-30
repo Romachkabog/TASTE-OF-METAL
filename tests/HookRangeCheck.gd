@@ -24,11 +24,13 @@ func run() -> void:
 	for profile in [2, 0, 5]:
 		await exchange(profile, false, true, true)
 		await exchange(profile, false, false, true)
+	for left in [false, true]:
+		await exchange(2, false, true, left, true)
 	ring.free()
 	quit(int(failed))
 
 
-func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
+func exchange(profile: int, rear: bool, retreat: bool, left := false, block := false) -> void:
 	ring.judge.phase = ring.Phase.READY
 	for i in 2:
 		var kit := Rig.Kit.new()
@@ -65,6 +67,12 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 	var hit := Hit.new()
 	var zones := []
 	var air := 0
+	var tick := -1
+	var cm := 0.
+	var touches := 0
+	var point := Vector3.ZERO
+	var prev := Vector3.ZERO
+	var normal := Vector3.ZERO
 	var head := b.get_node("Head") as RigidBody3D
 	var previous := Transform3D.IDENTITY
 	var earlier := previous
@@ -72,6 +80,9 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 	var aim := Vector3.ZERO
 	var arc := 0.
 	for i in 310:
+		if block and i >= 125:
+			b.guarding = true
+			b.high_guard = true
 		b.stride = -.65 if retreat and i >= 70 and i < 114 else 0.
 		a.dynamics.observe(a, b, false, DT)
 		b.dynamics.observe(b, a, false, DT)
@@ -105,6 +116,12 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 				print("Rear hook normal %.2f tangent %.2f" % [velocity.dot(axis), velocity.slide(axis).length()])
 				check(locked and arc > 0., "Missing retreat correction")
 				check(velocity.dot(axis) > velocity.slide(axis).length(), "Glancing rear hook")
+			if probe:
+				check(hit.blocked == block, "Unexpected hook interception")
+				tick = i
+				point = hit.source.to_local(hit.impact)
+				prev = hit.receiver.to_local(hit.impact)
+				normal = hit.receiver.global_basis.inverse() * hit.contact_direction
 			zones.append(hit.zone)
 			hit.resolve(a, b)
 			b.dynamics.absorb(b, hit)
@@ -113,10 +130,28 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 			var fore := a.get_node("Fore" + a.hand) as RigidBody3D
 			previous = head.global_transform.affine_inverse() * fore.global_transform
 		await physics_frame
+		# Follow the original glove point for 200 ms, counting only
+		# ticks with glove contact on the same rigid body.
+		if tick >= 0 and i - tick < 24:
+			var current := hit.receiver.to_local(hit.source.to_global(point))
+			var state := PhysicsServer3D.body_get_direct_state(hit.source.get_rid())
+			for j in state.get_contact_count():
+				if state.get_contact_collider_object(j) != hit.receiver:
+					continue
+				var owner := hit.source.shape_find_owner(state.get_contact_local_shape(j))
+				if hit.source.shape_owner_get_owner(owner) == hit.source.get_node("Glove"):
+					cm += (current - prev).slide(normal).length() * 100.
+					touches += 1
+					break
+			prev = current
+			check(not a.can_hit(), "Duplicate hook window")
 		if not a.foot_down(a.forward_foot) and not a.foot_down(a.rear_foot):
 			air += 1
 		if seen == 2 and not a.attacking:
 			break
+	if profile == 2 and not rear and retreat:
+		print("Block %s slide %.2f cm over %d ticks" % [block, cm, touches])
+		check(touches > 0 and cm < (8. if block else 10.5), "Excessive hook slide or missing contact")
 	print("Contacts ", zones, " air ", air, " ", brain.combo.progress())
 	check(not zones.is_empty() and zones[0] == &"Torso", "Missing body shot")
 	check(a.upright() and not a.attacking, "Unfinished recovery")
@@ -128,5 +163,5 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false) -> void:
 			check(zones == [&"Torso", &"Head"], "Lead hook did not reach after closing")
 	else:
 		check(seen == 2 and zones.size() == 2, "Interrupted rear hook")
-		if profile == 2:
+		if profile == 2 and not block:
 			check(zones == [&"Torso", &"Head"], "Rear hook fell below visor")
