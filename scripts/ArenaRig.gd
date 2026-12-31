@@ -3,6 +3,8 @@ extends "res://scripts/StepJabRig.gd"
 
 const RoundPhase = preload("res://scripts/Referee.gd").Phase
 const Show = preload("res://scripts/ShowMove.gd")
+const Ringside = preload("res://scripts/motion/RingsideMotion.gd")
+var ringside: Ringside
 var run_enabled := true
 var sprinting := preload("res://scripts/motion/RunMotion.gd").new()
 var turn_enabled := true
@@ -26,6 +28,7 @@ func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	walking.reset()
+	ringside = null
 	sprinting.reset()
 	drift = 0.
 	side_sign = -1. if opponent else 1.
@@ -65,7 +68,10 @@ func _physics_process(dt: float) -> void:
 	else:
 		withdraw()
 		shown = false
-	if walk_enabled and (stage in [RoundPhase.FIGHT, RoundPhase.RETURNING] or clearing):
+	if ringside:
+		ringside.advance(self, ring, dt)
+	var entering := ringside != null and stage == RoundPhase.INTRO
+	if walk_enabled and (stage in [RoundPhase.FIGHT, RoundPhase.RETURNING] or clearing or entering):
 		walking.advance(self, dt)
 	else:
 		walking.reset()
@@ -178,6 +184,11 @@ func travel_request() -> Vector2:
 			or (feet.swing != 0 and absf(feet.finish.x - feet.start.x) > .07)
 	var across := turn_enabled and relaxed <= 0. and (absf(move.y) > .1 or absf(feet.intent.y) > .1 \
 			or (feet.flank_step and feet.swing != 0) or absf(angle_difference(pelvis.rotation.y, heading)) > .295)
+	if ringside and ringside.phase == RoundPhase.RETURNING and relaxed > 0.:
+		# A broad pair of soles can hold the chassis at an angle where
+		# the gait no longer permits a forward or backward stride.
+		across = turn_enabled and (absf(angle_difference(pelvis.rotation.y, heading)) > .38 \
+				or (feet.pivot and feet.swing != 0))
 	feet.load_step = walk_enabled and not attacking and not running and not motion.active \
 			and not evading and (along or across)
 	feet.flank_step = across and feet.load_step
@@ -198,6 +209,8 @@ func aim(reach: float) -> void:
 	super(reach)
 	close_guard.apply(self)
 	walking.apply(self)
+	if ringside:
+		ringside.apply(self)
 	if run_enabled:
 		sprinting.apply(self)
 	if swagger <= 0. or not upright() or live or attacking:

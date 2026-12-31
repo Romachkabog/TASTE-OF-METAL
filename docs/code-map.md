@@ -5,6 +5,8 @@
 | Задача | Где искать | Проверки |
 |---|---|---|
 | [Живые роботы в обычных режимах](living-robots-2.md) | Underground.SETTINGS_KEYS, Sparring.reset_ring, HeightRig, ActiveRig, MatchTape.begin | LivingModes, Menu, LocalDuel, Practice, Replay |
+| [Выход, перерыв и решение судьи](living-robots-2.md#этап-7--вне-обмена-ударами) | Sparring.present_round, portrait, HeightRig.enter_round, ArenaRig, motion/RingsideMotion, ShowMove | RingsideCheck, ShowCheck, CameraCheck, LocalDuelCheck, ReplayCheck |
+| [Доворот по пути в угол](living-robots-2.md#этап-7--вне-обмена-ударами) | CornerWalk.walk, ArenaRig.travel_request, Footwork.tick | RingsideCheck, CornerWalkCheck, BellCheck |
 | [Удар, давление и потеря опоры](living-robots-2.md#этап-6--последствия-ударов) | GloveHit.record_load, CollisionDamage, FighterDynamics.absorb, motion/ImpactResponse, HeightRig.update_balance и push_pose, ActiveRig.leg_support | ImpactRecoveryCheck, BodyBalanceCheck, WeightExchangeCheck, PushKickCheck, KickDefenseCheck |
 | [Падение и подъём](living-robots-2.md#этап-6--последствия-ударов) | HeightRig.protect_landing и crouch, motion/LandingMotion, ArenaRig.perform, ActiveRig.update_balance, Referee | ImpactRecoveryCheck, SingleSupportCheck --height, RecoveryCheck, RopeBalanceCheck |
 | [Перенос веса после попадания](living-robots-2.md#этап-6--последствия-ударов) | BoxerAI.choose_move и hook_margin, HeightRig.hook_return, catch_hook и cross_pose | HookRangeCheck, HeightLinkCheck, CounterFollowCheck, CrossCheck --lead-body |

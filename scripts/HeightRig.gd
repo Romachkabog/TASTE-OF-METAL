@@ -64,6 +64,14 @@ func frame_rise() -> Vector2:
 	return RISE[kit.models[Kit.CORE]]
 
 
+func enter_round(first: bool) -> void:
+	if kit:
+		ringside = Ringside.new()
+		if first:
+			position -= basis.x * Ringside.APPROACH
+			ringside.entering = true
+
+
 func update_balance(dt: float) -> void:
 	if dynamics.reaction and upright():
 		if live:

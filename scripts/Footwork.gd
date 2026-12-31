@@ -133,7 +133,7 @@ func tick(
 		if dodge_time > 0. and not dodge_step:
 			return
 		var moving := intent.length() >= .32 and goal.length() > .16 and intent.dot(goal) > 0.
-		var pivoting := absf(turn) > .295 and lean < .31 and relaxed <= 0.
+		var pivoting := absf(turn) > .295 and lean < .31 and (relaxed <= 0. or flank_step)
 		if not moving and not pivoting and offset.is_zero_approx():
 			next = 0
 			return
@@ -246,6 +246,8 @@ func tick(
 		twist = 0.
 		transfer = swing * weight * .026
 		lift = weight * B.STRIDE_LIFT
+		if pivot and flank_step:
+			yaw = clampf(turn * .65, -.24, .24) * weight
 		return
 	var drive := sprint_step and run_motion != null
 	var key := Clips.pose(run_motion.STRIDE if drive else clip, phase)

@@ -296,6 +296,7 @@ func start_bout(bout_seed: int) -> void:
 	if menu and menu.visible:
 		menu.enter_ring()
 	prepare()
+	present_round(true)
 	match_seed = bout_seed
 	tape.begin(self)
 	wear_view.bind_links(tape, tape.tracks)
@@ -304,6 +305,15 @@ func start_bout(bout_seed: int) -> void:
 	if with_menu and not drill.active:
 		judge.intro += 2. * Show.INTRO
 		track_show(0.)
+
+
+func present_round(first: bool) -> void:
+	# Exercises start from a prescribed distance. Set the opening mark
+	# before binding the replay and before the first physics tick.
+	if with_menu and not drill.active:
+		for bot in bots:
+			if bot.has_method("enter_round"):
+				bot.enter_round(first)
 
 
 func start_brains() -> void:
@@ -416,17 +426,38 @@ func skip_show() -> void:
 
 func portrait() -> void:
 	var bot := bots[subject]
+	# Leave both fighters in frame for their first steps and the reaction
+	# to a points decision. The selected greeting and victory keep their clocks.
+	if physical_body_balance and broadcast.mode in [Broadcast.TV, Broadcast.DIRECTOR]:
+		if celebration:
+			if show_time < .50 and bots[1 - subject].upright():
+				return
+		elif judge.intro > 2. + 2. * Show.INTRO - .54:
+			return
 	var t := show_time / Show.WIN if celebration else (2. - judge.intro) / Show.INTRO + 2. - subject
 	# Keep the lens on the clear side of the opponent, with headroom for raised gloves.
-	var angle := camera_angle + (1. if subject == 0 else -1.) * (.92 - .31 * smoothstep(0., 1., t))
+	var sweep := smoothstep(0., 1., t)
+	var side := 1. if subject == 0 else -1.
+	var angle := camera_angle + side * (.92 - .31 * sweep)
 	var focus := (
 		bot.pelvis.global_position.slide(Vector3.UP) + Vector3.UP * (1.20 if celebration else 1.16)
 	)
 	camera.fov = 43.
+	var radius := 4.39
+	if physical_body_balance and celebration:
+		# Frame the tallest salute below the verdict, even with a tall
+		# chassis. Use link lengths so a moving glove cannot pump the zoom.
+		var top: float = bot.hip_height + B.ANKLE_Y + .57 * bot.kit.core_scale().y
+		top += B.UPPER_ARM + B.LOWER_ARM + .16
+		focus.y = .53 * top
+		radius = top / (2. * tan(deg_to_rad(camera.fov * .5)) * .72)
+		if walk:
+			# After a decision the winner stands against the corner ropes.
+			angle = atan2(-focus.z, -focus.x) + side * (.53 - .22 * sweep)
 	camera.position = (
 		focus
-		+ Vector3(cos(angle), 0, sin(angle)) * 4.39
-		+ Vector3.UP * (.37 - .51 * smoothstep(0., 1., t))
+		+ Vector3(cos(angle), 0, sin(angle)) * radius
+		+ Vector3.UP * (.37 - .51 * sweep)
 	)
 	camera.look_at(focus)
 
@@ -465,6 +496,7 @@ func advance_round() -> void:
 		var plan = corner.plans[i]
 		installed[i] = plan.choice if plan.choice in plan.choices() else plan.packed[0]
 	reset_ring(corner.plans)
+	present_round(false)
 	judge.next_round()
 	if tape.recording:
 		tape.bind_round(bots)
