@@ -2087,6 +2087,10 @@ func aim(reach: float) -> void:
 				# Sink onto the rear leg. The regular gait controls sole contact.
 				lateral += (.058 * reach - .04 * windup) * (1 if hand == "R" else -1)
 				height -= .042 * knee_load
+			if attacking and technique == Punch.RETREAT and not feint and retreat_setup() > 0.:
+				# Settle over the rear boot, then let the walking cycle take over.
+				lateral -= .032 * windup * (1. if lead_hand == "R" else -1.)
+				height -= .025 * windup
 			if (
 				attacking
 				and technique in [Punch.HOOK, Punch.OVERHAND, Punch.UPPERCUT, Punch.CHECK_HOOK]
@@ -2295,6 +2299,15 @@ func attack_cost(side: String) -> float:
 	return B.HEAVY_COST if heavy else B.STRIKE_COST
 
 
+func retreat_setup() -> float:
+	return 0.
+
+
+func retreat_stride(elapsed: float) -> float:
+	var step := elapsed - retreat_setup()
+	return -1.08 if step >= 0. and step < .43 else 0.
+
+
 func begin_attack(
 	high: bool,
 	low: bool,
@@ -2308,6 +2321,8 @@ func begin_attack(
 	reset_drive()
 	failure_time = -1.
 	var draw := Punch.draw(kind, side == lead_hand)
+	if kind == Punch.RETREAT and not trick:
+		draw += retreat_setup()
 	if not mobile() and (Punch.charge(kind) or kind == Punch.RUSH):
 		return
 	if motion.active or (Punch.jumping(kind) and not motion.available(self, true)):
@@ -2536,6 +2551,8 @@ func attack_motion(dt: float) -> float:
 		remember(Outcome.MISSED)
 		return 0.
 	var draw_time := Punch.draw(technique, hand == lead_hand) if kit else B.DRAW
+	var setup := retreat_setup() if technique == Punch.RETREAT and not feint else 0.
+	draw_time += setup
 	# A head shot commits early in the wind-up. The neck can move
 	# faster than a fully extending arm can correct its aim.
 	if feint:
@@ -2572,10 +2589,12 @@ func attack_motion(dt: float) -> float:
 	elif charge:
 		duration = .21 if technique == Punch.HEADBUTT else .205
 	# End tracking before the swing. A late slip must still beat the punch.
-	var tracking := strike_time <= minf(draw_time, .100) if high_target else extension < .48
+	# Track through the load, then commit before the still beat.
+	var ready_time := .70 * setup if setup > 0. else draw_time
+	var tracking := strike_time <= (ready_time if setup > 0. else minf(draw_time, .100)) if high_target else extension < .48
 	if kit and is_instance_valid(punch_node) and tracking and release_time < 0.:
 		punch_point = strike_target(draw_time, duration, tempo)
-	windup = smoothstep(0, draw_time, strike_time) * (1 - smoothstep(0, duration * 0.6, t))
+	windup = smoothstep(0, ready_time, strike_time) * (1 - smoothstep(0, duration * 0.6, t))
 	extension = smoothstep(0, duration, t)
 	if kicking and release_time < 0.:
 		extension = Punch.Clips.pose(Punch.Clips.KICK, t / duration).x

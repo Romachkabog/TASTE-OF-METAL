@@ -421,6 +421,12 @@ func cross_pose() -> void:
 		var drop := smoothstep(.10, .30, -head_gap)
 		alignment = lerpf(alignment, .74, drop)
 	ready += cross_axis * (finish - ready).dot(cross_axis) * alignment * draw
+	if technique == Punch.RETREAT:
+		# Tuck the elbow and bring the striking glove up beside the chin.
+		# The strike then uses the full extension curve at normal speed.
+		var side := 1. if hand == "R" else -1.
+		var chamber := pelvis.basis * Vector3(.30, .14, -.10 * side)
+		ready = cross_guard.lerp(chamber, smoothstep(.045, .32, strike_time))
 	var goal := ready.lerp(finish, extension)
 	var pull := strike_time - release_time if release_time >= 0. else 0.
 	if release_time >= 0.:
@@ -448,11 +454,15 @@ func cross_pose() -> void:
 	solve_glove(goal, weight)
 
 
+func retreat_setup() -> float:
+	return .50 - Punch.draw(Punch.RETREAT, true) if kit else 0.
+
+
 # Cover the jaw before the arm extends. Let the chest follow the
 # backwards step only after the punch, including a miss or a block.
 func retreat_pose() -> void:
 	var pull := strike_time - release_time if release_time >= 0. else 0.
-	var cover := smoothstep(0., .095, strike_time) * (1. - smoothstep(.16, .32, pull))
+	var cover := smoothstep(.015, .255, strike_time) * (1. - smoothstep(.16, .32, pull))
 	var lean := smoothstep(.0, .11, pull) * (1. - smoothstep(.13, .31, pull))
 	targets.Torso += .115 * lean
 	targets.Head -= .055 * cover

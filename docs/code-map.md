@@ -38,7 +38,7 @@
 | [Боковые обеими руками в голову](living-robots-2.md) | HeightRig.head_hook, hook_pose, hook_return, arm_recovery, steady_arms, brace_weight | CrossCheck --hook и --rear-hook (Main), EntryPowerCheck |
 | [Кросс в голову и корпус обеими руками](living-robots-2.md) | HeightRig.cross_pose, cross_release_clock, cross_brake, StepJabRig.shoulder_origin и solve_glove | CrossCheck (Main, --body для корпуса), MixedCrossCheck, GuardImpactCheck --height |
 | [Джеб с шагом в обеих стойках](living-robots-2.md#этап-8а--джеб-с-шагом) | StepJabRig, motion/JabMotion.left_pose, HeightRig.guided_straight, GloveHit.resolve, motion/GloveRecovery | JabStanceCheck, JabHeightCheck, BodySlipCheck |
-| [Прямой на отходе](retreat.gif) | HeightRig.guided_straight, cross_pose, retreat_pose, motion/GloveRecovery | Пробный эпизод в Main, см. этап 8А |
+| [Прямой на отходе](retreat-timing.gif) | HeightRig.retreat_setup, cross_pose и retreat_pose, ActiveRig.retreat_stride и attack_motion, BoxerAI, motion/GloveRecovery | Пробный эпизод в Main, см. этап 8А |
 | [Джеб после разворота](living-robots-2.md) | StepJabRig.jab_lateral, aim, HeightRig.jab_offset | TurnJabCheck (Main), BodySlipCheck |
 | [Джеб по целям разного роста](living-robots-2.md) | HeightRig.jab_offset, jab_return, StepJabRig | JabHeightCheck, GuardImpactCheck --height, JabCheck |
 | [Прерывание замаха и отскока](living-robots-2.md) | HeightRig.reset_drive, change_phase, ActiveRig.reset_drive, DriveEnergy, JointHeat | EntryPowerCheck, EntryLoadCheck, BatteryCheck, HeatCheck |

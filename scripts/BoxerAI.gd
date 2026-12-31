@@ -465,8 +465,8 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				bait_exit = true
 			return
 		if bot.technique == Punch.RETREAT:
-			if bot.strike_time < .43 and not Program.at_ropes(bot):
-				bot.stride = -1.08
+			if not Program.at_ropes(bot):
+				bot.stride = bot.retreat_stride(bot.strike_time)
 		elif bot.release_time < 0:
 			if bot.technique == Punch.RUSH and distance > .93:
 				bot.stride = 1.18
@@ -1100,7 +1100,7 @@ func launch(bot: Rig, other: Rig, target: int) -> void:
 	bot.sidestep = 0.
 	bot.stride = .85 if kind == Punch.STEP_JAB else 0.
 	if kind == Punch.RETREAT:
-		bot.stride = -1.08
+		bot.stride = bot.retreat_stride(0.)
 	elif kind == Punch.RUSH or Punch.charge(kind):
 		bot.stride = 1.
 	defended = false
