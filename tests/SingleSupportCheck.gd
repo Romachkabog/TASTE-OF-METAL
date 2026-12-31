@@ -3,6 +3,7 @@ extends SceneTree
 const Rig = preload("res://scripts/ActiveRig.gd")
 var stage
 var failed := false
+var living := false
 
 
 func _initialize() -> void:
@@ -79,16 +80,28 @@ func recover(profile: int, side: String) -> void:
 	var dir := Vector3(-1., 0, .66 if side == "R" else -.66)
 	bot.torso.apply_central_impulse(dir * bot.total_mass * 1.35)
 	var hand_ticks := 0
+	var supported_lift := 0.
+	var sole := bot.forward_foot if side == "L" else bot.rear_foot
 	for i in 1200:
+		var before := bot.pelvis.position.y
+		var planted := bot.phase == Rig.Phase.RISING and bot.foot_down(sole)
 		await physics_frame
 		if bot.phase == Rig.Phase.RISING and bot.hand_planted(bot.brace_side):
 			hand_ticks += 1
+		if planted and bot.foot_down(sole) and before > .38:
+			supported_lift += maxf(0., bot.pelvis.position.y - before)
 		if bot.upright():
 			break
 	check(
-		bot.upright() and bot.balanced and bot.brace_side != side and hand_ticks > 0,
+		bot.upright() and bot.balanced and bot.brace_side != side,
 		"No working brace %d %s" % [profile, side]
 	)
+	if living:
+		# The working leg can pick up the chassis during the roll even
+		# when the remaining palm is still on the high side.
+		check(supported_lift > .45 and bot.foot_down(sole), "Missing loaded extension")
+	else:
+		check(hand_ticks > 0, "Missing palm support")
 	print(
 		"Model ",
 		profile,
@@ -96,19 +109,20 @@ func recover(profile: int, side: String) -> void:
 		side,
 		" hand support ",
 		hand_ticks,
-		" ticks, recovery %.2f s" % bot.recovery_time
+		" ticks, supported lift %.2f m, recovery %.2f s" % [supported_lift, bot.recovery_time]
 	)
 
 
 func run() -> void:
-	stage = load("res://scenes/Sparring.tscn").instantiate()
+	living = OS.get_cmdline_user_args().has("--height")
+	stage = load("res://scenes/HeightStand.tscn" if living else "res://scenes/Sparring.tscn").instantiate()
 	stage.save_path = "user://single_%d.json" % OS.get_process_id()
 	root.add_child(stage)
 	current_scene = stage
 	for side in ["R", "L"]:
 		await approach(side, true)
 		await approach(side, false)
-	for profile in [0, 2, 4, 5]:
+	for profile in (range(6) if living else [0, 2, 4, 5]):
 		for side in ["R", "L"]:
 			await recover(profile, side)
 	quit(1 if failed else 0)

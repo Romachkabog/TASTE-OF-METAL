@@ -481,6 +481,15 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 				bot.stride = .61
 			elif bot.technique == Punch.STEP_JAB and distance > .96 and error < .22:
 				bot.stride = .85
+		elif (bot.dynamics.reaction and bot.link_intent and bot.technique == Punch.UPPERCUT
+				and bot.strike_time - bot.release_time > .20 and combo.active
+				and combo.step + 1 < combo.plan.moves.size() and bot.dynamics.can_link(bot)
+				and linked_hook_hand(bot, combo.plan.moves[combo.step + 1]) == bot.lead_hand
+				and distance > B.ATTACK_DISTANCE and distance < B.ATTACK_DISTANCE + .24
+				and error < .42 and Rig.Motion.space(bot, Vector2.RIGHT)):
+			# The shot to the ribs has landed and the glove is coming home. Load
+			# the approach without starting the next attack or extending reach.
+			bot.stride = .84
 		elif bot.technique == Punch.CHECK_HOOK and bot.mobile():
 			# Turn off the opponent's line after the short counter, if there
 			# is room for the trailing foot. A miss still commits to the exit.
@@ -576,9 +585,12 @@ func choose_move(bot: Rig, other: Rig, dt: float) -> void:
 	if reaction > 0:
 		# Ease off a long approach while the lead boot can still shorten
 		# its arc. Keep the normal decision cadence and finish short steps.
+		# A rival whose boot is already descending will soon have a base
+		# for a counter. Brake earlier, leaving space for the rear elbow.
+		var settling := bot.dynamics.reaction != null and (other.feet.swing == 0 or other.feet.phase >= .50)
 		if (bot.stride > .50 and combo.active and combo.follow_until >= 0.
-				and bot.feet.swing * bot.foot_split > 0. and bot.feet.phase >= .36
-				and distance < B.ATTACK_DISTANCE + .015 and bot.hand == bot.lead_hand
+				and bot.feet.swing * bot.foot_split > 0. and bot.feet.phase >= (.30 if settling else .36)
+				and distance < B.ATTACK_DISTANCE + (.05 if settling else .015) and bot.hand == bot.lead_hand
 				and combo.step + 1 < combo.plan.moves.size()
 				and linked_hook_hand(bot, combo.plan.moves[combo.step + 1]) != ""):
 			bot.stride = 0.
@@ -857,7 +869,10 @@ func hook_margin(bot: Rig, other: Rig) -> float:
 	# Broader shoulders put more of the lead arm across the body.
 	var broad := smoothstep(.32, .345, bot.kit.shoulder_span()) if bot.kit else 0.
 	var margin := lerpf(.09, .14, broad)
-	return maxf(0., margin + clampf(separating * .14, -.07, .08))
+	# Don't spend the entire closing motion on a lead hook until the
+	# weight has arrived over the lead boot.
+	var credit := .035 if bot.dynamics.reaction and bot.feet.swing * bot.foot_split > 0. else .07
+	return maxf(0., margin + clampf(separating * .14, -credit, .08))
 
 
 func advance(bot: Rig, distance: float) -> void:

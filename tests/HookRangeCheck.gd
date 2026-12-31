@@ -26,11 +26,18 @@ func run() -> void:
 		await exchange(profile, false, false, true)
 	for left in [false, true]:
 		await exchange(2, false, true, left, true)
+	# The rear glove can be clear while the back toe is still the
+	# only support. Vary the approach on both sides of the stance.
+	for left in [false, true]:
+		for distance in [.90, .94, .97]:
+			await exchange(5, false, true, left, false, distance)
 	ring.free()
 	quit(int(failed))
 
 
-func exchange(profile: int, rear: bool, retreat: bool, left := false, block := false) -> void:
+func exchange(
+	profile: int, rear: bool, retreat: bool, left := false, block := false, distance := .92
+) -> void:
 	ring.judge.phase = ring.Phase.READY
 	for i in 2:
 		var kit := Rig.Kit.new()
@@ -41,8 +48,8 @@ func exchange(profile: int, rear: bool, retreat: bool, left := false, block := f
 	ring.prepare()
 	var a: Rig = ring.rig
 	var b: Rig = ring.rival
-	a.position.x = -.46
-	b.position.x = .46
+	a.position.x = -.5 * distance
+	b.position.x = .5 * distance
 	check(a.lead_hand == ("L" if left else "R"), "Wrong stance")
 	var chip := P.new()
 	for row in chip.slots:

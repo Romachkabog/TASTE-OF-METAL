@@ -54,17 +54,18 @@ func _physics_process(dt: float) -> void:
 	var ring = get_parent()
 	var stage: int = ring.judge.phase
 	var other = ring.rig if opponent else ring.rival
-	if stage in [RoundPhase.FIGHT, RoundPhase.COUNT]:
+	var clearing: bool = stage == RoundPhase.RECOVERY and upright() and not other.upright()
+	if stage in [RoundPhase.FIGHT, RoundPhase.COUNT] or clearing:
 		if tempo == 0.:
 			start_rhythm(ring.match_seed, ring.judge.round_number)
 		if upright():
 			var pace := lerpf(5.1, 3.6, motion_weight())
 			beat = fposmod(beat + dt * pace * tempo * (1. - .18 * dynamics.fatigue), TAU)
-		perform(other, stage == RoundPhase.COUNT, ring.judge.knockdowns[1 - int(opponent)], dt)
+		perform(other, stage == RoundPhase.COUNT, ring.judge.knockdowns[1 - int(opponent)], dt, clearing)
 	else:
 		withdraw()
 		shown = false
-	if walk_enabled and stage in [RoundPhase.FIGHT, RoundPhase.RETURNING]:
+	if walk_enabled and (stage in [RoundPhase.FIGHT, RoundPhase.RETURNING] or clearing):
 		walking.advance(self, dt)
 	else:
 		walking.reset()
@@ -86,7 +87,7 @@ func withdraw() -> void:
 	posture.request = Vector2.ZERO
 
 
-func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
+func perform(other, counting: bool, knockdowns: int, dt: float, clearing := false) -> void:
 	if not counting:
 		shown = false
 	if not upright() or not mobile() or attacking or running or guarding or evading or yielding \
@@ -107,7 +108,16 @@ func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
 		return
 	var ready := 1. - smoothstep(1.18, 1.95, distance)
 	posture.request = Vector2(.052 * sin(beat), .042 * sin(beat + .9)) * (1. - .54 * ready)
-	if safe_show:
+	if clearing:
+		# Follow the opponent's rise without crowding the hands or feet.
+		# The referee's step back takes precedence over this lateral walk.
+		close_guard.reset()
+		var local := global_basis.inverse() * delta
+		heading = rotate_toward(heading, atan2(-local.z, local.x), 1.65 * dt)
+		if distance < 2.:
+			drift = 0.
+			return
+	elif safe_show:
 		close_guard.reset()
 		var local := global_basis.inverse() * delta
 		heading = rotate_toward(heading, atan2(-local.z, local.x), 1.85 * dt)
@@ -148,6 +158,14 @@ func perform(other, counting: bool, knockdowns: int, dt: float) -> void:
 		side_sign = -1. if at.dot(tangent) > 0. else 1.
 		turn_in = 1.5
 	var pace := .84 if counting else lerpf(.76, .42, ready)
+	if clearing:
+		if not Motion.space(self, Vector2(0., side_sign)):
+			if not Motion.space(self, Vector2(0., -side_sign)):
+				drift = 0.
+				return
+			side_sign *= -1.
+			turn_in = 1.5
+		pace = .60
 	drift = move_toward(drift, side_sign * pace, dt * 3.6)
 
 

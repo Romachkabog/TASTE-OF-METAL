@@ -10,6 +10,8 @@ const RISE := [
 
 
 const IMPACT_FRICTION := 1.6
+var landing_motion := preload("res://scripts/motion/LandingMotion.gd").new()
+var released := 0.
 var defense := preload("res://scripts/motion/DefenseFlow.gd").new()
 var cover_level := -1.
 var firm_contact := true
@@ -18,6 +20,7 @@ var hook_entry := true
 var hook_mass := 0.
 var hook_level := 0.
 var hook_entry_speed := 0.
+var hook_unload := 0.
 var hook_retreat := 0.
 var hook_release := 0.
 var uppercut_rise := 0.
@@ -25,6 +28,8 @@ var uppercut_edge := 0.
 var push_kick := true
 var high_chamber := true
 var pressing := false
+var intercepted := false
+var stopped_knee := 0.
 var height_jab := true
 var jab_level := 0.
 var cross_guard := Vector3.ZERO
@@ -44,17 +49,75 @@ func reset(
 	use_heavy: bool, carried_hp: Dictionary = {}, design: Kit = null, plan: Stance = null
 ) -> void:
 	was_running = false
+	released = 0.
 	defense.reset()
 	cover_level = -1.
 	jab_level = 0.
 	pressing = false
 	entry_flare.clear()
 	super(use_heavy, carried_hp, design, plan)
-	dynamics.mass_recoil = kit != null
+	if kit:
+		dynamics.reaction = Dynamics.ImpactResponse.new()
 
 
 func frame_rise() -> Vector2:
 	return RISE[kit.models[Kit.CORE]]
+
+
+func update_balance(dt: float) -> void:
+	if dynamics.reaction and upright():
+		if live:
+			dynamics.reaction.support(self)
+		# The standing brake cannot hold a machine tipping past its boots.
+		# Re-engage as the next foot catches the moving centre of mass.
+		var risk := 1. - dynamics.reaction.reserve if live and limited_balance else 0.
+		var amount := move_toward(released, risk, dt * (16. if risk > released else 8.))
+		if amount != released:
+			set_drag(amount)
+	super(dt)
+
+
+func set_drag(amount: float) -> void:
+	released = amount
+	var linear := lerpf(B.LINEAR_DAMP, B.FALL_LINEAR_DAMP, amount)
+	var angular := lerpf(B.FIGHT_ANGULAR_DAMP, B.FALL_ANGULAR_DAMP, amount)
+	for part in bodies:
+		part.linear_damp = linear
+		if part == torso or part == pelvis:
+			part.angular_damp = angular
+
+
+func set_drives(enabled: bool) -> void:
+	super(enabled)
+	released = 0.
+	if enabled and phase == Phase.FALLING and protected_fall():
+		# Keep the joint motors for protection without the standing drag.
+		set_drag(1.)
+
+
+func protect_landing() -> void:
+	landing_motion.brace(self)
+
+
+func crouch() -> float:
+	var tuck := super()
+	if phase == Phase.RISING:
+		# A boot stretched in front of a seated chassis can touch the
+		# canvas long before it is able to carry the remaining mass.
+		tuck = maxf(tuck, landing_motion.seated(self))
+	return tuck
+
+
+func servo(joint: Generic6DOFJoint3D, relative: Basis, target: Basis, gain: float) -> void:
+	if phase == Phase.FALLING and protected_fall():
+		target = landing_motion.goal(self, joint, relative, target)
+	super(joint, relative, target, gain)
+
+
+func recoil_angle() -> float:
+	if dynamics.reaction and dynamics.reaction.age < INF:
+		return 0.
+	return super()
 
 
 # Reserve the full reaction wheel for recoverable motion. A step can
@@ -63,9 +126,11 @@ func balance_limit() -> float:
 	if not limited_balance or not live or not kit:
 		return super()
 	var lean := Vector2(pelvis.basis.y.x, pelvis.basis.y.z)
+	var limit := super()
+	var load: float = dynamics.reaction.reserve
 	var tipping := smoothstep(.18, .38, lean.length())
 	if tipping <= 0.:
-		return super()
+		return limit * load
 	var reserve := 0.
 	if support.size():
 		var direction := lean.normalized()
@@ -73,7 +138,7 @@ func balance_limit() -> float:
 		for point in support:
 			margin = maxf(margin, (point - capture).dot(direction))
 		reserve = smoothstep(-.30, .0, margin)
-	return super() * lerpf(1., reserve, tipping)
+	return limit * minf(load, lerpf(1., reserve, tipping))
 
 
 func brace_contact(part: RigidBody3D) -> void:
@@ -92,6 +157,10 @@ func foot_down(foot: RigidBody3D) -> bool:
 	return super(foot) and floor_contact(foot)
 
 
+func hand_planted(side: String) -> bool:
+	return working("Arm" + side) and floor_contact(get_node("Fore" + side))
+
+
 func step_contact(foot: RigidBody3D) -> bool:
 	return foot_down(foot)
 
@@ -105,6 +174,7 @@ func can_kick() -> bool:
 func reset_drive() -> void:
 	super()
 	pressing = false
+	intercepted = false
 	entry_weight = 0.
 	entry_pose.clear()
 	entry_line.clear()
@@ -114,15 +184,18 @@ func change_phase(next: Phase) -> void:
 	if next == Phase.FALLING:
 		was_running = false
 		defense.reset()
+		if dynamics.reaction:
+			dynamics.reaction.reset()
 		entry_flare.clear()
 	super(next)
 
 
-# The rear glove starts at the actual guard. Lift it during the shoulder
-# draw, then drive it down the committed line as the hip turns.
-func rear_cross() -> bool:
+# Align the glove during the draw, then drive it along the committed
+# line as the hip turns. The high lead jab keeps its own motion.
+func guided_straight() -> bool:
 	return kit != null and attacking and technique == Punch.STRAIGHT and not low_target \
-			and hand != lead_hand and not feint and upright() and not yielding and working("Arm" + hand)
+			and (hand != lead_hand or not high_target) and not feint and upright() \
+			and not yielding and working("Arm" + hand)
 
 
 func head_hook() -> bool:
@@ -168,17 +241,41 @@ func arm_recovery() -> float:
 		# Keep braking torque on a heavy glove while it is in contact.
 		var resistance := .60 if outcome == Outcome.BLOCKED else .95
 		var brake := lerpf(lerpf(.08, resistance, hook_release), 1., hook_mass)
+		brake = lerpf(brake, minf(brake, .16), hook_unload)
 		return lerpf(brake, 1., smoothstep(.10, .24, strike_time - release_time))
 	return super()
 
 
 func folding_hook() -> bool:
-	return release_time >= 0. and head_hook() and strike_time - release_time >= .13 * hook_mass
+	return release_time >= 0. and head_hook() and strike_time - release_time >= hook_hold()
+
+
+func hook_hold() -> float:
+	return .13 * hook_mass * (1. - hook_unload)
+
+
+# A heavy rear hook can leave the lead boot hanging while the pelvis
+# rises over the back toe. Open the free knee as the weight comes back.
+# Keep both link lengths and leave the loaded leg and the gait alone.
+func catch_hook() -> void:
+	if hand == lead_hand or feet.swing != 0 or hook_mass <= 0. or not mobile():
+		return
+	var pull := strike_time - release_time
+	var rise := clampf(pelvis.position.y - hip_height - B.ANKLE_Y, 0., .045)
+	var reach := rise * hook_mass * smoothstep(.01, .12, pull) * (1. - smoothstep(.21, .33, pull))
+	if reach <= 0.:
+		return
+	var thigh := "Thigh" + lead_hand
+	var shin := "Shin" + lead_hand
+	var bend: float = (targets[thigh] - targets[shin]) * .5
+	var open := bend - acos(clampf(cos(bend) + reach / (2. * leg_segment), 0., cos(.17)))
+	targets[thigh] -= maxf(0., open)
+	targets[shin] += maxf(0., open)
 
 
 func hook_return() -> void:
 	var pull := strike_time - release_time
-	var fold := pull - .13 * hook_mass
+	var fold := pull - hook_hold()
 	var hold := 1. - smoothstep(.24, .39, pull)
 	var start := .055 * (1. - hook_mass) * (1. - hook_release)
 	var finish := .095 if outcome == Outcome.BLOCKED else .065
@@ -205,14 +302,17 @@ func strike_target(draw: float, duration: float, tempo: float) -> Vector3:
 		if foe.has_method("chassis_velocity"):
 			var axis := pelvis.global_basis.x.slide(Vector3.UP).normalized()
 			var speed: float = (foe.chassis_velocity() - chassis_velocity()).dot(axis)
-			hook_retreat = smoothstep(.08, .23, speed) * smoothstep(0., .14, hook_entry_speed)
+			var gap: float = (foe.pelvis.global_position - pelvis.global_position).dot(axis)
+			var closing := smoothstep(0., .14, hook_entry_speed)
+			var far := smoothstep(1., B.ATTACK_DISTANCE, gap) * smoothstep(.0, .09, speed)
+			hook_retreat = maxf(smoothstep(.08, .23, speed) * closing, .45 * far)
 	return super(draw, duration, tempo)
 
 
 func lead_horizon(lateral_speed: float) -> float:
 	# A target crossing away from the rear shoulder needs more lead.
 	# On the glove side the target already steps into the punching lane.
-	if high_target and rear_cross():
+	if high_target and guided_straight():
 		var away := lateral_speed if hand == "L" else -lateral_speed
 		return lerpf(super(lateral_speed), .21, smoothstep(0., .18, away))
 	return super(lateral_speed)
@@ -232,12 +332,13 @@ func attack_motion(dt: float) -> float:
 	if strike_time == 0. and head_hook():
 		hook_retreat = 0.
 		hook_release = 0.
+		hook_unload = 0.
 		hook_mass = smoothstep(4.5, 8., kit.kg(Kit.FIST_R if hand == "R" else Kit.FIST_L))
 		hook_level = 0.
 		if is_instance_valid(punch_node):
 			hook_level = punch_node.global_position.y - get_node("Head").global_position.y
 		hook_entry_speed = chassis_velocity().dot(pelvis.global_basis.x.slide(Vector3.UP).normalized())
-	if strike_time == 0. and rear_cross():
+	if strike_time == 0. and guided_straight():
 		cross_guard = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
 		cross_axis = Basis(Vector3.UP, pelvis.rotation.y).z
 		# A moving chassis can carry the fist past the contact. Start
@@ -266,7 +367,7 @@ func cross_pose() -> void:
 	var rise := smoothstep(.08, .35, head_gap)
 	var pitch := .20 + .48 * lag + .12 * rise if high_target else -.12 + .19 * cross_rise
 	var finish := aim_line.rotated(cross_axis, pitch) * length
-	var draw := smoothstep(0., B.CROSS_DRAW, strike_time)
+	var draw := smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
 	var ready := cross_guard
 	if high_target:
 		ready.y = lerpf(ready.y, finish.y, .80 * draw) + .09 * rise * draw
@@ -299,8 +400,8 @@ func cross_pose() -> void:
 			var retract := (.10 + .08 * cross_brake) * unload
 			if not high_target:
 				# Keep the elbow folded as the torso follows through.
-				var fold := smoothstep(.075, .14, pull) * (1. - smoothstep(.16, .27, pull))
-				retract += .12 * cross_brake * fold
+				var fold := smoothstep(.043, .115, pull) * (1. - smoothstep(.18, .27, pull))
+				retract += .17 * cross_brake * fold
 			goal -= cross_end.normalized() * retract
 	else:
 		cross_end = goal
@@ -353,7 +454,9 @@ func aim(reach: float) -> void:
 		if entry_weight <= 0.:
 			entry_pose.clear()
 	super(reach)
-	if rear_cross():
+	if phase == Phase.RISING:
+		landing_motion.gather(self)
+	if guided_straight():
 		cross_pose()
 	elif attacking and technique == Punch.UPPERCUT and not high_target and not low_target and kit != null \
 			and not feint and upright() and not yielding and working("Arm" + hand) and release_time < 0.:
@@ -388,8 +491,11 @@ func aim(reach: float) -> void:
 	elif head_hook():
 		if release_time < 0.:
 			hook_pose(reach)
-		elif folding_hook():
-			hook_return()
+		else:
+			if connected:
+				catch_hook()
+			if folding_hook():
+				hook_return()
 	if push_kick and kicking and technique == Punch.KICK and upright() and not yielding:
 		push_pose()
 	else:
@@ -401,11 +507,15 @@ func spread_drive() -> bool:
 
 
 func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0., visor_side := 0.) -> void:
+	if head_hook() and not blocked:
+		# A rising chassis must not hang from a heavy glove caught under
+		# the visor. Release the shoulder while the elbow folds to guard.
+		hook_unload = hook_mass * smoothstep(.05, .34, pelvis.linear_velocity.y)
 	if head_hook() and hand != lead_hand:
 		# Brake the forward step against a guard. On a clean hit release the elbow
 		# sooner only when the hook was extended to meet a retreating visor.
-		hook_release = smoothstep(.02, .12, hook_entry_speed) if blocked else smoothstep(.05, .35, hook_retreat)
-	if rear_cross():
+		hook_release = smoothstep(.02, .12, hook_entry_speed) if blocked else smoothstep(.05, .32, hook_retreat)
+	if guided_straight():
 		# A fast glancing contact can drag the glove back across the target
 		# as the elbow folds. Unload along the actual arm line first.
 		if not blocked:
@@ -416,14 +526,26 @@ func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0., viso
 		# when the glove meets the flat front of the visor.
 		uppercut_edge = uppercut_rise * smoothstep(.20, .65, visor_side)
 	super(blocked, part, contact_slip, visor_side)
-	pressing = push_kick and kicking and technique == Punch.KICK and not blocked \
-			and part == get_node("Foot" + hand) and boot_supported(part)
+	var is_push := push_kick and kicking and technique == Punch.KICK
+	pressing = is_push and not blocked and can_press(part) and boot_supported(part)
+	intercepted = is_push and not pressing
+	if intercepted:
+		stopped_knee = brace_bend
+
+
+func can_press(boot: RigidBody3D) -> bool:
+	return attacking and upright() and not yielding and stagger <= 0. \
+			and strike_time - release_time <= .19 and is_instance_valid(punch_node) \
+			and working("Leg" + hand) and boot == get_node("Foot" + hand) \
+			and foot_down(rear_foot if hand == "R" else forward_foot)
+
+
+func maintaining_pressure(boot: RigidBody3D) -> bool:
+	return pressing and can_press(boot)
 
 
 # Jolt owns the contact. Once the sole slips off, a later touch cannot restart the push.
 func boot_supported(boot: RigidBody3D) -> bool:
-	if not is_instance_valid(punch_node) or not foot_down(rear_foot if hand == "R" else forward_foot):
-		return false
 	var state := PhysicsServer3D.body_get_direct_state(boot.get_rid())
 	for i in state.get_contact_count():
 		var other := state.get_contact_collider_object(i) as RigidBody3D
@@ -450,10 +572,19 @@ func push_pose() -> void:
 		raise *= 1. - smoothstep(.08, .23, strike_time - release_time)
 	targets[thigh] += raise
 	targets[shin] += raise
+	if intercepted:
+		# The forearm stopped the sole before the intended extension.
+		# Fold from the measured knee angle instead of reaching through
+		# the opening as the arm moves away. Keep the full recovery time.
+		var pull := strike_time - release_time
+		brace_bend = lerpf(stopped_knee, minf(stopped_knee, -1.78), smoothstep(.0, .13, pull))
+		var limit: float = targets[thigh] + brace_bend
+		targets[shin] = lerpf(minf(targets[shin], limit), targets[shin], smoothstep(.18, .34, pull))
 	if not pressing:
 		return
 	var elapsed := strike_time - release_time
-	if elapsed > .19 or stagger > 0. or not working("Leg" + hand) or not boot_supported(get_node("Foot" + hand)):
+	var boot: RigidBody3D = get_node("Foot" + hand)
+	if not can_press(boot) or not boot_supported(boot):
 		pressing = false
 		return
 	# Only change motor targets. No second hit or impulse is applied.
@@ -524,7 +655,7 @@ func brace_weight() -> float:
 		var normal := level * smoothstep(.012, .060, pull) if outcome == Outcome.LANDED else 0.
 		var early := smoothstep(0., .040 if outcome == Outcome.BLOCKED else .025, pull)
 		hold *= 1. - lerpf(normal, early, hook_release)
-	if connected and rear_cross() and outcome == Outcome.LANDED:
+	if connected and guided_straight() and outcome == Outcome.LANDED:
 		hold *= 1. - smoothstep(.015, .080 - .035 * cross_brake, cross_release_clock())
 	if pressing:
 		hold *= 1. - smoothstep(.008, .065, strike_time - release_time)

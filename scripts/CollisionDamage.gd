@@ -125,6 +125,7 @@ func collect(
 			crash.receiver = part
 			groups[other] = crash
 		crash.impulse += strength
+		crash.record_load(bot.pelvis.global_position, point, normal * strength)
 		crash.closing += strength * speed
 		if strength > crash.contact_impulse:
 			crash.contact_impulse = strength
@@ -170,3 +171,5 @@ static func apply(bot: Rig, hit: Crash) -> void:
 	hit.damage = bot.apply_damage(hit.zone, hit.amount)
 	if hit.damage > 0 and shock:
 		bot.head_impact()
+	elif hit.damage > 0 and bot.live and bot.upright() and bot.dynamics.reaction:
+		bot.dynamics.reaction.receive(bot, hit, true)

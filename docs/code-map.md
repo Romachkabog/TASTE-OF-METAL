@@ -5,6 +5,9 @@
 | Задача | Где искать | Проверки |
 |---|---|---|
 | [Живые роботы в обычных режимах](living-robots-2.md) | Underground.SETTINGS_KEYS, Sparring.reset_ring, HeightRig, ActiveRig, MatchTape.begin | LivingModes, Menu, LocalDuel, Practice, Replay |
+| [Удар, давление и потеря опоры](living-robots-2.md#этап-6--последствия-ударов) | GloveHit.record_load, CollisionDamage, FighterDynamics.absorb, motion/ImpactResponse, HeightRig.update_balance и push_pose, ActiveRig.leg_support | ImpactRecoveryCheck, BodyBalanceCheck, WeightExchangeCheck, PushKickCheck, KickDefenseCheck |
+| [Падение и подъём](living-robots-2.md#этап-6--последствия-ударов) | HeightRig.protect_landing и crouch, motion/LandingMotion, ArenaRig.perform, ActiveRig.update_balance, Referee | ImpactRecoveryCheck, SingleSupportCheck --height, RecoveryCheck, RopeBalanceCheck |
+| [Перенос веса после попадания](living-robots-2.md#этап-6--последствия-ударов) | BoxerAI.choose_move и hook_margin, HeightRig.hook_return, catch_hook и cross_pose | HookRangeCheck, HeightLinkCheck, CounterFollowCheck, CrossCheck --lead-body |
 | [Ходьба, остановка и путь в угол](living-robots-2.md) | ArenaRig, motion/WalkMotion, Footwork.load_step, CornerWalk | WalkCheck, WalkCheck --baseline, ArenaViews --walk |
 | [Боковой шаг и поворот](living-robots-2.md) | ArenaRig, Footwork.flank_step, ActiveRig.floor_contact | TurnCheck, TurnCheck --baseline, ArenaViews --turn |
 | [Продолжение серии после контратаки](living-robots-2.md) | ComboRun.recover_counter, BoxerAI.choose_move, FighterDynamics, motion/DefenseFlow | CounterFollowCheck, CounterSeriesCheck, ComboCheck |

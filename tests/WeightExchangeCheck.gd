@@ -18,31 +18,37 @@ func run() -> void:
 	for model in [0, 4]:
 		for mode in ["stand", "run", "step", "kick"]:
 			await exchange(model, mode)
-	# Last pairing has the heavy attacker on the left. No extra physics
-	# tick or impulse is applied during these isolated controller probes.
-	var heavy := pose_probe(ring.rig, 80., Vector3.LEFT)
-	var light := pose_probe(ring.rival, 80., Vector3.LEFT)
+	quit(int(failed))
+
+
+func check_response(a: Actor, b: Actor) -> void:
+	# Test upright fighters before the kick. Either may be down afterwards.
+	check(a.upright() and b.upright(), "Unstable starting stance")
+	var heavy := pose_probe(a, 80., Vector3.LEFT)
+	var light := pose_probe(b, 80., Vector3.LEFT)
 	print("80 Ns heavy %.2f light %.2f deg" % [heavy, light])
 	check(light > heavy and heavy > 0., "Missing mass response")
-	check(pose_probe(ring.rival, 40., Vector3.LEFT) < light, "Missing impulse response")
-	check(is_zero_approx(pose_probe(ring.rival, 80., Vector3.BACK)), "Side hit pitched torso")
-	check(pose_probe(ring.rival, 80., Vector3.RIGHT) < 0., "Reversed hit")
-	quit(int(failed))
+	check(pose_probe(b, 40., Vector3.LEFT) < light, "Missing impulse response")
+	check(is_zero_approx(pose_probe(b, 80., Vector3.BACK)), "Side hit pitched torso")
+	check(pose_probe(b, 80., Vector3.RIGHT) < 0., "Reversed hit")
 
 
 func pose_probe(bot: Actor, impulse: float, axis: Vector3) -> float:
 	var hit := preload("res://scripts/GloveHit.gd").new()
 	hit.zone = &"Torso"
 	hit.impulse = impulse
-	hit.impact = bot.torso.global_position
-	hit.drive = bot.pelvis.global_basis * axis
+	var frame := bot.pelvis.global_basis
+	hit.impact = bot.pelvis.global_position + frame.y * .45
+	hit.drive = frame * axis * impulse
+	hit.record_load(bot.pelvis.global_position, hit.impact, hit.drive)
 	var saved := bot.shock
 	var response := Actor.Dynamics.new()
-	response.mass_recoil = bot.dynamics.mass_recoil
+	response.reaction = Actor.Dynamics.ImpactResponse.new()
 	response.absorb(bot, hit)
-	var angle := rad_to_deg(bot.shock * response.recoil_scale.x)
+	for tick in 5:
+		response.reaction.advance(bot, DT)
 	bot.shock = saved
-	return angle
+	return rad_to_deg(response.reaction.angle.z)
 
 
 func exchange(model: int, mode: String) -> void:
@@ -62,6 +68,8 @@ func exchange(model: int, mode: String) -> void:
 	ring.judge.phase = Actor.RoundPhase.FIGHT
 	a.live = true
 	b.live = true
+	if model == 4 and mode == "kick":
+		check_response(a, b)
 	var launch := 0.
 	var contact := -1
 	var soles := -1
@@ -97,7 +105,8 @@ func exchange(model: int, mode: String) -> void:
 			origin = b.pelvis.global_position.x
 			zone = ring.zone
 			impulse = ring.impulse
-			bend = rad_to_deg(b.shock * b.dynamics.recoil_scale.x)
+		if contact >= 0 and t + 150 - contact <= 12:
+			bend = maxf(bend, absf(rad_to_deg(b.dynamics.reaction.angle.z)))
 		if contact >= 0:
 			if file and model == 4 and mode == "stand" and t + 150 - contact in [0, 8, 24]:
 				var frame := []

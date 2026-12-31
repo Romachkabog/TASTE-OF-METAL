@@ -18,7 +18,7 @@ func run() -> void:
 			quit(2)
 			return
 	for target in [3, 4]:
-		for mode in ["center", "edge", "rise"]:
+		for mode in ["center", "edge", "close", "push", "rise"]:
 			await probe(target, mode)
 	quit(int(failed))
 
@@ -31,8 +31,9 @@ func probe(target: int, mode: String) -> void:
 	var a: Actor = ring.rig
 	var b: Actor = ring.rival
 	var plane := Rails.distance(1)
-	b.position.x = .47 if mode == "center" else plane - .39
-	a.position.x = -1. if mode == "rise" else b.position.x - .94
+	var clearance := .33 if mode == "close" else .39
+	b.position.x = .47 if mode == "center" else plane - clearance
+	a.position.x = -1. if mode == "rise" else b.position.x - (1.08 if mode == "push" else .94)
 	for t in 80:
 		await physics_frame
 	ring.judge.phase = Actor.RoundPhase.FIGHT
@@ -42,9 +43,10 @@ func probe(target: int, mode: String) -> void:
 		b.head_impact()
 		b.torso.apply_central_impulse(Vector3.RIGHT * b.total_mass * .6)
 	else:
-		a.begin_attack(false, false, "R", b.torso)
+		a.begin_attack(false, false, "R", b.torso, Actor.Punch.KICK if mode == "push" else Actor.Punch.STRAIGHT)
 	var start := b.pelvis.global_position.x
 	var peak := 0.
+	var before := 0.
 	var travel := 0.
 	var false_support := 0
 	var off_mat := 0
@@ -86,6 +88,8 @@ func probe(target: int, mode: String) -> void:
 			var line = ring.ring_physics.lines[Rails.B.ROPE_HEIGHTS.size() + row]
 			for link in line.links:
 				peak = maxf(peak, link.position.x - plane)
+		if mode != "rise" and tick < 0:
+			before = peak
 		rising = rising or b.phase == Actor.Phase.RISING
 		fell = fell or not b.upright()
 		if rising and b.upright():
@@ -99,7 +103,14 @@ func probe(target: int, mode: String) -> void:
 	print("%s travel %.3f rail %.4f off-mat %d false %d feet %d" % [
 		label, travel, peak, off_mat, false_support, soles])
 	check(false_support == 0 and soles == 2, "Support " + label)
-	check(peak < .001 if mode == "center" else peak > .01, "Rope deflection " + label)
+	# A brief straight need not reach the ropes from 39 cm away. Repeat
+	# at 33 cm and with a sustained push at the original 39 cm.
+	if mode == "center":
+		check(peak < .001, "Ropes moved without contact " + label)
+	elif mode == "edge":
+		check(peak < .01, "Clean return dragged the defender into the ropes " + label)
+	else:
+		check(peak > before + .01, "Missing deflection after impact " + label)
 	if mode == "rise":
 		print("Recovery tick ", end)
 		check(rising and end >= 0 and not b.head_shock and b.balanced, "Recovery " + label)

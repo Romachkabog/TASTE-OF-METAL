@@ -10,6 +10,9 @@ var contact_impulse := 0.0
 var contact_slip := 0.
 var contact_direction := Vector3.ZERO
 var drive := Vector3.ZERO
+# Actual load on the receiver in world axes, separate from the scoring zone.
+var push_vector := Vector3.ZERO
+var turn_vector := Vector3.ZERO
 var receiver: RigidBody3D
 var receiver_shape := -1
 var source: RigidBody3D
@@ -29,6 +32,11 @@ class LoadPoint:
 	var body: RigidBody3D
 	var point: Vector3
 	var push: Vector3
+
+
+func record_load(origin: Vector3, point: Vector3, push: Vector3) -> void:
+	push_vector += push
+	turn_vector += (point - origin).cross(push)
 
 
 # Select the strongest zone, and the strongest contact within it for the actuator.
@@ -58,6 +66,8 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 		link = "Thigh"
 	var striker: RigidBody3D = attacker.get_node("Head" if head_attack else link + attacker.hand)
 	var state := PhysicsServer3D.body_get_direct_state(striker.get_rid())
+	push_vector = Vector3.ZERO
+	turn_vector = Vector3.ZERO
 	var totals := {}
 	var contacts := {}
 	var strengths := {}
@@ -97,6 +107,7 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 			):
 				continue
 		var strength := absf(state.get_contact_impulse(i).dot(normal))
+		record_load(defender.pelvis.global_position, state.get_contact_local_position(i), -normal * strength)
 		totals[part] = totals.get(part, 0.0) + strength
 		if strength > strengths.get(part, 0.):
 			contacts[part] = i
@@ -226,9 +237,11 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 		):
 			gain = 1.25
 		if loads.is_empty():
+			record_load(defender.pelvis.global_position, impact, frame + (drive - frame) * gain)
 			transfer(receiver, impact, (drive - frame) * gain)
 		else:
 			for load in loads:
+				record_load(defender.pelvis.global_position, load.point, load.push * gain)
 				transfer(load.body, load.point, load.push * gain)
 	attacker.connected = true
 	attacker.remember(Rig.Outcome.BLOCKED if blocked else Rig.Outcome.LANDED)

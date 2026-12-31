@@ -2,6 +2,7 @@ extends RefCounted
 
 # Small joint commands layered on the stance. No body transforms, extra
 # impulses or independent animation clock: the tape records the solved pose.
+const ImpactResponse = preload("res://scripts/motion/ImpactResponse.gd")
 const GuardReturn = preload("res://scripts/motion/GuardReturn.gd")
 const Punch = preload("res://scripts/PunchMotion.gd")
 var cycle := 0.
@@ -24,7 +25,7 @@ var active := false
 var deflection := Vector3.ZERO
 var rate := Vector3.ZERO
 var compression := 0.
-var mass_recoil := false
+var reaction: ImpactResponse
 var recoil_scale := Vector2.ONE
 var step := Vector2.ZERO
 var step_time := 0.
@@ -93,18 +94,9 @@ func absorb(bot, hit) -> void:
 		return
 	# Jolt already delivered the impulse. Here J/m controls only the pose
 	# and the request to the ordinary footwork controller.
-	var frame: Basis = bot.pelvis.global_basis.inverse()
-	var direction: Vector3 = hit.drive.normalized()
-	if direction.is_zero_approx():
-		direction = hit.contact_direction
-	var axis: Vector3 = frame * direction
-	var point: Vector3 = frame * (hit.impact - bot.torso.global_position)
 	var load := clampf(hit.impulse / maxf(bot.total_mass, 1.), 0., .92)
-	var side := clampf(point.z / .33, -1., 1.)
-	var turn := clampf(point.cross(axis).y / .32, -1., 1.)
 	var head: bool = hit.zone == &"Head"
 	var body: bool = hit.zone == &"Torso"
-	var strength := load * (.40 if hit.blocked else 1.)
 	if hit.blocked:
 		if cover:
 			cover.receive(bot, hit, load)
@@ -112,15 +104,25 @@ func absorb(bot, hit) -> void:
 			guard_side = 1. if hit.zone == &"ArmR" else -1.
 			guard_load = minf(.18, guard_load + load * .32)
 		velocity = minf(2.4, velocity + load * 3.2)
-	elif body and mass_recoil:
-		# Approximate lean from the capture offset divided by hip height.
-		# Keep the signed fore-aft projection separate from lateral roll.
-		var height := maxf(bot.pelvis.position.y, .1)
-		bot.shock = minf(atan2(load, sqrt(bot.B.GRAVITY * height)), bot.B.MAX_MATCH_SHOCK)
-		recoil_scale = -axis.x * Vector2(1., .58)
-	elif head or body or hit.impulse >= 24.:
+	if reaction:
+		if body:
+			# Preserve the AI interruption signal independently of the joint targets.
+			var height := maxf(bot.pelvis.position.y, .1)
+			bot.shock = minf(atan2(load, sqrt(bot.B.GRAVITY * height)), bot.B.MAX_MATCH_SHOCK)
+		reaction.receive(bot, hit)
+		return
+	if not hit.blocked and (head or body or hit.impulse >= 24.):
 		var inertia := clampf(112. / maxf(bot.total_mass, 1.), .68, 1.32)
 		recoil_scale = inertia * (Vector2(.65, 1.16) if head else Vector2(.64, .37))
+	var frame: Basis = bot.pelvis.global_basis.inverse()
+	var direction: Vector3 = hit.drive.normalized()
+	if direction.is_zero_approx():
+		direction = hit.contact_direction
+	var axis: Vector3 = frame * direction
+	var point: Vector3 = frame * (hit.impact - bot.torso.global_position)
+	var side := clampf(point.z / .33, -1., 1.)
+	var turn := clampf(point.cross(axis).y / .32, -1., 1.)
+	var strength := load * (.40 if hit.blocked else 1.)
 	var roll := axis.z + side * (.18 if head else -.33)
 	var response := Vector3(roll * 3.2, turn * 6., turn * (10. if head else 1.5))
 	rate = (rate + response * strength).limit_length(7.)
@@ -163,6 +165,12 @@ func settle(bot, dt: float) -> void:
 	if cover:
 		cover.advance(bot, dt)
 	guard_load = move_toward(guard_load, 0., dt * .74)
+	if reaction:
+		# Both fighters read the same completed solver step before either
+		# can release a pushing foot or start a new action.
+		reaction.advance(bot, dt)
+		deflection = Vector3(reaction.angle.x, reaction.angle.y, reaction.neck.x)
+		return
 	compression = move_toward(compression, 0., dt * .19)
 	var spring := lerpf(23., 16., weight)
 	rate -= dt * (spring * spring * deflection + 1.24 * spring * rate)
@@ -180,6 +188,8 @@ func observe(bot, rival, counting: bool, dt: float) -> void:
 			salute = 0.
 	active = bot.upright() and (bot.live or safe)
 	if not active:
+		if reaction:
+			reaction.reset()
 		step_time = 0.
 		stepping = false
 		landing = 0.
@@ -242,7 +252,8 @@ func load_turn(bot) -> float:
 func sink() -> float:
 	var bounce := (.006 + .004 * weight) * (1. - cos(cycle * 2.))
 	var dip := (.055 + .035 * maxf(0., level_gap)) * level_change
-	return dip + landing + compression + blend * (.025 * fatigue + bounce) + shock * .19
+	var yield_height := reaction.sink if reaction else 0.
+	return yield_height + dip + landing + compression + blend * (.025 * fatigue + bounce) + shock * .19
 
 
 func pose(bot) -> void:
@@ -250,6 +261,9 @@ func pose(bot) -> void:
 		return
 	var targets: Dictionary = bot.targets
 	var lean := (.105 + .075 * maxf(0., level_gap)) * level_change
+	if reaction:
+		targets.Torso += reaction.angle.z
+		targets.Head += reaction.angle.z * .56 + reaction.neck.y
 	targets.Torso += pitch - lean - blend * fatigue * .065 - shock * .42
 	targets.Head += pitch * .58 + threat * .044 - nod + shock
 	if bot.guarding and cover:

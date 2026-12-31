@@ -4,6 +4,8 @@ const Roster = preload("res://scripts/FreeFight.gd")
 
 var rear_hook := OS.get_cmdline_user_args().has("--rear-hook")
 var hook := rear_hook or OS.get_cmdline_user_args().has("--hook")
+var front_body := not hook and OS.get_cmdline_user_args().has("--lead-body")
+var leading := front_body or (hook and not rear_hook)
 
 
 func run() -> void:
@@ -14,7 +16,7 @@ func run() -> void:
 	ring.set_process(false)
 	ring.set_physics_process(false)
 	paused = false
-	var high := hook or not OS.get_cmdline_user_args().has("--body")
+	var high := hook or not (front_body or OS.get_cmdline_user_args().has("--body"))
 	for pair in [[2, 2], [0, 0], [5, 5], [0, 5], [5, 0]]:
 		for side in ["L", "R"]:
 			await strike(pair, side, high)
@@ -36,7 +38,7 @@ func strike(pair: Array, side: String, high: bool, mode := "open", drift := 0.) 
 		var profile = ring.loadouts[i]
 		profile.kit = Roster.preset(pair[i]).kit
 		if i == 0:
-			profile.preset_stances[profile.choice].left = side == ("L" if hook and not rear_hook else "R")
+			profile.preset_stances[profile.choice].left = side == ("L" if leading else "R")
 	ring.prepare()
 	var a: Rig = ring.rig
 	var b: Rig = ring.rival
@@ -48,9 +50,12 @@ func strike(pair: Array, side: String, high: bool, mode := "open", drift := 0.) 
 	ring.judge.phase = ring.Phase.FIGHT
 	a.live = true
 	b.live = true
-	check((a.lead_hand == side) == (hook and not rear_hook), "Wrong stance")
+	check((a.lead_hand == side) == leading, "Wrong stance")
 	var mark: RigidBody3D = b.get_node("Head") if high else b.torso
 	var limb: RigidBody3D = a.get_node("Fore" + side)
+	var upper: RigidBody3D = a.get_node("Arm" + side)
+	var shoulder := Vector3.UP * Rig.B.UPPER_ARM * .5
+	var origin := 0.
 	var hit := Hit.new()
 	var last := {}
 	var earlier := {}
@@ -68,6 +73,7 @@ func strike(pair: Array, side: String, high: bool, mode := "open", drift := 0.) 
 		b.high_guard = high
 		if t == 0:
 			start = a.pelvis.position
+			origin = upper.to_global(shoulder).x
 			a.begin_attack(high, false, side, mark, Rig.Punch.HOOK if hook else Rig.Punch.STRAIGHT)
 		for body in b.bodies:
 			earlier[body] = last.get(body, Transform3D.IDENTITY)
@@ -77,7 +83,7 @@ func strike(pair: Array, side: String, high: bool, mode := "open", drift := 0.) 
 		await physics_frame
 		if t < 0:
 			continue
-		if drift != 0. and a.strike_time > .10:
+		if (drift != 0. and a.strike_time > .10) or (front_body and a.extension >= .48):
 			if locked:
 				check(aim == a.punch_point, "Cross tracked a late sidestep")
 			else:
@@ -93,6 +99,8 @@ func strike(pair: Array, side: String, high: bool, mode := "open", drift := 0.) 
 		var velocity: Vector3 = (last[hit.receiver] * point - earlier[hit.receiver] * point) / DT
 		var axis := hit.receiver.global_basis.inverse() * hit.contact_direction
 		var advance := a.pelvis.position.x - start.x
+		var shoulder_drive := upper.to_global(shoulder).x - origin
+		var planted := a.foot_down(a.forward_foot) or a.foot_down(a.rear_foot)
 		if drift != 0.:
 			var offset := absf((mark.global_position - a.to_global(aim)).dot(a.global_basis.z))
 			print("Step %d, lateral aim error %.2f cm" % [drift, offset * 100.])
@@ -130,10 +138,18 @@ func strike(pair: Array, side: String, high: bool, mode := "open", drift := 0.) 
 			var limit := .07 if drift != 0. else .20
 			if high and pair == [5, 5]:
 				limit = .085
+			elif front_body and mode == "open":
+				limit = .10
 			elif not high and mode == "step":
 				limit = .065
 			check(path < limit, "Excessive sliding %s %s %s" % [pair, side, mode])
-			check(supported and advance > .03 and turn > .20, "Missing weight transfer")
+			if front_body:
+				# A short lead punch can turn in place. Measure the shoulder
+				# at the actual contact, before the rear hip follows it.
+				check(locked and planted and shoulder_drive > .06 and turn > .20,
+						"Missing lead shoulder drive or support")
+			else:
+				check(supported and advance > .03 and turn > .20, "Missing weight transfer")
 			check(elbow < a.kit.shoulder_span() + .12, "Wide elbow")
 		# measure() already followed the first 12 ticks of contact.
 		for i in 115:

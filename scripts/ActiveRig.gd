@@ -1017,11 +1017,12 @@ func passive_tick(dt: float) -> void:
 		repair_time[zone] = maxf(0., elapsed - healed * Rack.REPAIR_SECONDS)
 
 
-func powered_legs(id: int) -> int:
+func powered_legs(id: int, planted_only := false) -> int:
 	var count := 0
 	for zone in [&"LegL", &"LegR"]:
 		if modules.has(zone, id) and working(zone):
-			count += 1
+			if not planted_only or foot_down(forward_foot if zone == &"LegR" else rear_foot):
+				count += 1
 	return count
 
 
@@ -1063,15 +1064,20 @@ func failure_risk(zone: StringName) -> float:
 	return (B.LEG_FAILURE + B.LEG_WEAR_RISK * worn * worn) * factor
 
 
+func leg_support(zone: StringName, planted_only := false) -> float:
+	var support := 1. + .08 * powered_legs(Rack.STANCE, planted_only)
+	if zone == &"Torso":
+		support += .10 * powered_legs(Rack.ANCHOR, planted_only)
+	return support
+
+
 func shock_resistance(zone: StringName) -> float:
 	var legs := maxf(wear(&"LegL"), wear(&"LegR"))
 	if not mobile():
 		legs = 1.
-	var support := 1. + .08 * powered_legs(Rack.STANCE)
+	var support := leg_support(zone)
 	if zone == &"Head" and modules.slots[0] == Rack.LINER:
 		support += .18
-	elif zone == &"Torso":
-		support += .10 * powered_legs(Rack.ANCHOR)
 	return (
 		support
 		* sqrt(total_mass / 114.)
