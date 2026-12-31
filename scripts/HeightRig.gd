@@ -224,9 +224,11 @@ func change_phase(next: Phase) -> void:
 # Align the glove during the draw, then drive it along the committed
 # line as the hip turns. The high lead jab keeps its own motion.
 func guided_straight() -> bool:
-	return kit != null and attacking and technique in [Punch.STRAIGHT, Punch.STEP_JAB] \
-			and not low_target and (hand != lead_hand or not high_target) and not feint \
-			and upright() and not yielding and working("Arm" + hand)
+	if not kit or not attacking or low_target or feint or not upright() or yielding or not working("Arm" + hand):
+		return false
+	if technique == Punch.RETREAT:
+		return true
+	return technique in [Punch.STRAIGHT, Punch.STEP_JAB] and (hand != lead_hand or not high_target)
 
 
 func head_hook() -> bool:
@@ -400,6 +402,9 @@ func cross_pose() -> void:
 	var head_gap: float = punch_point.y - get_node("Head").position.y if high_target else 0.
 	var rise := smoothstep(.08, .35, head_gap)
 	var pitch := .20 + .48 * lag + .12 * rise if high_target else -.12 + .19 * cross_rise
+	if technique == Punch.RETREAT and high_target:
+		# Keep the wrist below the top of the visor as the hips move away.
+		pitch -= .15 * rise
 	var finish := aim_line.rotated(cross_axis, pitch) * length
 	var draw := smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
 	var ready := cross_guard
@@ -441,6 +446,22 @@ func cross_pose() -> void:
 		cross_end = goal
 	var weight := smoothstep(0., .06, strike_time) * (1. - smoothstep(.18, .32, pull))
 	solve_glove(goal, weight)
+
+
+# Cover the jaw before the arm extends. Let the chest follow the
+# backwards step only after the punch, including a miss or a block.
+func retreat_pose() -> void:
+	var pull := strike_time - release_time if release_time >= 0. else 0.
+	var cover := smoothstep(0., .095, strike_time) * (1. - smoothstep(.16, .32, pull))
+	var lean := smoothstep(.0, .11, pull) * (1. - smoothstep(.13, .31, pull))
+	targets.Torso += .115 * lean
+	targets.Head -= .055 * cover
+	var other := Stance.other(hand)
+	if working("Arm" + other):
+		var side := 1. if other == "R" else -1.
+		targets["Arm" + other] = lerpf(targets["Arm" + other], 1.04, cover)
+		targets["Fore" + other] = lerpf(targets["Fore" + other], 3.06, cover)
+		line[other] = lerpf(line[other], side * .34, cover)
 
 
 # A taller chest gives the fist more room to rise without a deep dip.
@@ -493,6 +514,8 @@ func aim(reach: float) -> void:
 		landing_motion.gather(self)
 	if guided_straight():
 		cross_pose()
+		if technique == Punch.RETREAT:
+			retreat_pose()
 	elif attacking and technique == Punch.UPPERCUT and not high_target and not low_target and kit != null \
 			and not feint and upright() and not yielding and working("Arm" + hand) and release_time < 0.:
 		var draw := smoothstep(0., Punch.draw(technique, hand == lead_hand), strike_time)
@@ -555,7 +578,7 @@ func spread_drive() -> bool:
 
 
 func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0., visor_side := 0., direction := Vector3.ZERO) -> void:
-	if technique == Punch.STEP_JAB:
+	if technique in [Punch.STEP_JAB, Punch.RETREAT]:
 		return_path.capture(self, direction)
 	if technique == Punch.UPPERCUT and not high_target and not low_target:
 		rib_contact = to_local(get_node("Fore" + hand + "/Glove").global_position)
