@@ -1323,11 +1323,21 @@ func knock_down() -> void:
 	if protected_fall():
 		recovery_delay = 0.
 	change_phase(Phase.FALLING)
-	set_drives(protected_fall())
+	set_drives(bracing_fall())
 
 
 func protected_fall() -> bool:
 	return kit != null and not head_shock and not disabled
+
+
+# A conscious machine can release the joints on the way down and
+# still start getting up at the first contact with the mat.
+func bracing_fall() -> bool:
+	return protected_fall()
+
+
+func ready_to_rise() -> bool:
+	return not disabled and phase_time >= recovery_delay
 
 
 # Ignore the feet already on the canvas when balance was lost.
@@ -1429,7 +1439,7 @@ func change_phase(next: Phase) -> void:
 # A working shoulder can lead the landing. The gyro can rotate the trunk
 # in the fall but supplies no lift and stops as soon as the chest lands.
 func favor_brace() -> void:
-	if not protected_fall() or working(&"ArmL") == working(&"ArmR"):
+	if not bracing_fall() or working(&"ArmL") == working(&"ArmR"):
 		return
 	var right := working(&"ArmR")
 	brace_side = "R" if right else "L"
@@ -1471,7 +1481,7 @@ func update_balance(dt: float) -> void:
 			):
 				change_phase(Phase.DOWN)
 		Phase.DOWN:
-			if not disabled and phase_time >= recovery_delay:
+			if ready_to_rise():
 				start_rise()
 		Phase.RISING:
 			if rolling:
@@ -2734,7 +2744,7 @@ func _physics_process(dt: float) -> void:
 				recoil()
 	update_balance(dt)
 	dynamics.fade_link(self, dt)
-	if phase == Phase.DOWN or (phase == Phase.FALLING and not protected_fall()):
+	if phase == Phase.DOWN or (phase == Phase.FALLING and not bracing_fall()):
 		return
 	var reach := 0.0
 	if push != 0 and not pushed:

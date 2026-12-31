@@ -27,6 +27,8 @@ func run() -> void:
 	await exchange("brush", 0, 4, Punch.HOOK, .86)
 	await exchange("glance", 0, 4, Punch.KICK, 1.32)
 	await exchange("shock", 4, 0, Punch.STRAIGHT, 1.02)
+	await exchange("catch", 4, 0, Punch.UPPERCUT, .92)
+	await exchange("ko", 4, 0, Punch.STRAIGHT, 1.02)
 	ring.free()
 	quit(int(failed))
 
@@ -54,7 +56,10 @@ func exchange(label: String, p: int, q: int, kind: int, gap: float, pace := 0.) 
 	a.live = true
 	b.live = true
 	var shock := label == "shock"
-	var hand := "L" if shock or kind == Punch.UPPERCUT else "R"
+	var knockout := label == "ko"
+	if knockout:
+		b.hp.Head = 1  # Same punch against a previously damaged helmet.
+	var hand := "L" if shock or knockout or kind == Punch.UPPERCUT else "R"
 	var hit := Hit.new()
 	var contact := -1
 	var fall := -1
@@ -76,7 +81,12 @@ func exchange(label: String, p: int, q: int, kind: int, gap: float, pace := 0.) 
 	var origin := 0.
 	var travel := 0.
 	var damage := 0
-	var joint := b.motors[0] as HingeJoint3D
+	var sweep := 0.
+	var passive := 0
+	var airborne := 0
+	var rotation_path := 0.
+	var catching := false
+	var lean := 0.
 	for t in range(-12 if pace else 0, 960):
 		if fall < 0:
 			b.stride = pace if contact < 0 else 0.
@@ -84,7 +94,8 @@ func exchange(label: String, p: int, q: int, kind: int, gap: float, pace := 0.) 
 			if label == "push":
 				check(is_equal_approx(a.leg_support(&"Torso", true), 1.10), "Unloaded anchor before kick")
 				check(a.leg_support(&"Head", true) == 1., "Anchor protects the head")
-			a.begin_attack(shock, false, hand, b.get_node("Head") if shock else b.torso, kind)
+			var high := shock or knockout
+			a.begin_attack(high, false, hand, b.get_node("Head") if high else b.torso, kind)
 			check(a.attacking, label + " refused")
 		if contact < 0 and a.can_hit() and hit.sample(a, b):
 			contact = t
@@ -117,7 +128,7 @@ func exchange(label: String, p: int, q: int, kind: int, gap: float, pace := 0.) 
 			b.dynamics.observe(b, a, false, DT)
 			if contact == t and contact >= 0:
 				damage = ring.judge.damage[0]
-				if not shock:
+				if not shock and not knockout:
 					check(b.upright(), label + " scripted fall")
 					check(not b.dynamics.reaction.speed.is_zero_approx(), label + " late response")
 			if is_instance_valid(b.dynamics.reaction.boot):
@@ -135,26 +146,49 @@ func exchange(label: String, p: int, q: int, kind: int, gap: float, pace := 0.) 
 			peak = maxf(peak, b.torso.linear_velocity.length())
 		if landed < 0:
 			travel = maxf(travel, b.pelvis.global_position.x - origin)
+		if b.upright():
+			lean = maxf(lean, acos(clampf(b.pelvis.basis.y.y, -1., 1.)))
+			sweep = maxf(sweep, b.dynamics.reaction.stagger.length())
+			catching = catching or b.feet.swing != 0
+			airborne += int(not b.foot_down(b.forward_foot) and not b.foot_down(b.rear_foot))
 		if fall < 0 and not b.upright():
 			fall = t
 			check(b.head_shock == shock, label + " wrong cause")
-			check(shock or b.pelvis.basis.y.y < Rig.B.FALL_COS, label + " premature fall")
-			check(joint.get_flag(HingeJoint3D.FLAG_ENABLE_MOTOR) != shock, label + " wrong drive state")
+			check(shock or knockout or b.pelvis.basis.y.y < Rig.B.FALL_COS, label + " premature fall")
 		if fall >= 0:
+			if b.phase in [Rig.Phase.FALLING, Rig.Phase.DOWN]:
+				var powered := not (shock or knockout or label == "push")
+				check(drives(b, powered), label + " wrong drive state")
+				if not powered:
+					if passive < 120:
+						rotation_path += limb_rate(b) * DT
+					passive += 1
 			if landed < 0 and b.landed_on_mat():
 				landed = t
 			down = down or b.phase == Rig.Phase.DOWN
 			if rise < 0 and b.phase == Rig.Phase.RISING:
 				rise = t
+				check(drives(b, true), label + " rise without drives")
 			if b.upright() and ring.judge.phase == ring.Phase.FIGHT:
 				up = t
 				break
-		elif t - contact >= 132:
+			if knockout and t - contact >= 360:
+				break
+		elif t - contact >= (250 if kind == Punch.UPPERCUT else 132):
 			break
 	check(contact >= 0 and ring.landed == [1, 0] and ring.judge.hits == [1, 0], label + " hit count")
 	check(touching > 0, label + " missing solver contact")
 	check(damage > 0 and ring.judge.damage[0] == damage, label + " pressure scored twice")
-	check(ring.judge.knockdowns == [0, int(shock)] and down == shock, label + " wrong count")
+	check(ring.judge.knockdowns == [0, int(shock)] and down == (shock or knockout), label + " wrong count")
+	if shock or knockout:
+		check(rotation_path > .1 and rotation_path < 1.7, label + " locked or flailing limbs")
+		print(label, " passive ", passive, " mean joint travel in 1 s %.2f rad" % rotation_path)
+	if knockout:
+		check(b.disabled and b.hp.Head == 0 and landed > fall and rise < 0 and passive >= 360, "KO woke up")
+		check(ring.judge.phase == ring.Phase.FINISHED and ring.judge.winner == 0, "No KO verdict")
+		return travel
+	if shock:
+		check(rise - contact >= 240 and passive >= 240, "Head shock woke up before two seconds")
 	check(a.upright() and b.upright() and not b.head_shock, label + " no recovery")
 	check(not a.pressing and not b.dynamics.reaction.boot and b.released == 0., label + " remained loaded")
 	if label in ["push", "even", "hold"]:
@@ -168,6 +202,18 @@ func exchange(label: String, p: int, q: int, kind: int, gap: float, pace := 0.) 
 	if kind in [Punch.STRAIGHT, Punch.UPPERCUT] and not shock:
 		check(hit.zone == &"Torso" and normal > tangent, label + " glancing body shot")
 		check(slip < .10, label + " dragged the glove along the chest")
+	if label in ["catch", "upper"]:
+		# A brief counterweight and a catch step can arrest a small
+		# displacement. Require a larger correction before a true fall.
+		var resisted := sweep > .055 and lean > .125 if label == "catch" else sweep > .25 and lean > .16
+		check(catching and resisted, label + " missing stumble")
+		check(airborne == 0, label + " launched off the catch step")
+		print(label, " catch peak %.1f deg, airborne %d" % [rad_to_deg(lean), airborne])
+	if label == "catch":
+		check(slip < .12 and touching > 0, "Rear glove dragged up the ribs")
+		check(b.pelvis.basis.y.y > .97 and b.stance_loaded(), "Unfinished catch")
+	if label == "push":
+		check(passive > 0 and passive == rise - fall, "Hard landing forced a pose")
 	if label in ["push", "upper", "shock"]:
 		check(fall >= contact and landed > fall and up > rise and rise >= landed, label + " recovery order")
 		if not shock:
@@ -179,6 +225,35 @@ func exchange(label: String, p: int, q: int, kind: int, gap: float, pace := 0.) 
 		label, p, q, hit.zone, contact, hit.impulse, hit.contact_impulse, normal, tangent,
 		boots, touching, slip * 100., ticks, pressure, peak, travel, fall, landed, rise, up])
 	return travel
+
+
+func drives(bot: Rig, enabled: bool) -> bool:
+	for hinge in bot.motors:
+		if hinge.get_flag(HingeJoint3D.FLAG_ENABLE_MOTOR) != enabled:
+			return false
+	var joints := [bot.waist] + bot.shoulders.values()
+	if is_instance_valid(bot.neck):
+		joints.append(bot.neck)
+	for pair in bot.leg_drives.values():
+		joints.append_array(pair)
+	for joint in joints:
+		for axis in ["x", "y", "z"]:
+			if joint.get("angular_motor_%s/enabled" % axis) != enabled:
+				return false
+	return true
+
+
+# Relative angular speed excludes the whole chassis tumbling as one.
+func limb_rate(bot: Rig) -> float:
+	var total := 0.
+	for side: String in ["L", "R"]:
+		var arm: RigidBody3D = bot.get_node("Arm" + side)
+		var leg: RigidBody3D = bot.get_node("Thigh" + side)
+		total += (arm.angular_velocity - bot.torso.angular_velocity).length()
+		total += (leg.angular_velocity - bot.pelvis.angular_velocity).length()
+		total += (arm.angular_velocity - bot.get_node("Fore" + side).angular_velocity).length()
+		total += (leg.angular_velocity - bot.get_node("Shin" + side).angular_velocity).length()
+	return total / 8.
 
 
 func boot_load(boot: RigidBody3D, b: Rig) -> float:

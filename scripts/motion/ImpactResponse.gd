@@ -12,6 +12,7 @@ var age := INF
 var sink := 0.
 var sink_speed := 0.
 var reserve := 1.
+var stagger := Vector2.ZERO
 var stepped := false
 var boot: RigidBody3D
 var contact_tick := -1
@@ -28,6 +29,7 @@ func reset() -> void:
 	sink = 0.
 	sink_speed = 0.
 	reserve = 1.
+	stagger = Vector2.ZERO
 	stepped = false
 	boot = null
 
@@ -133,13 +135,14 @@ func advance(bot, dt: float) -> void:
 	var release := exp(-knee * dt)
 	sink = minf(.05, (sink + flex * dt) * release)
 	sink_speed = (sink_speed - flex * knee * dt) * release
-	if age > .72:
+	if age > .72 and stagger.length_squared() < .0004:
 		reset()
 
 
-func support(bot) -> void:
+func support(bot, dt: float) -> void:
 	reserve = 1.
 	if age == INF or travel.is_zero_approx():
+		stagger = Vector2.ZERO
 		return
 	# The footprint and capture point are both in ring-local coordinates.
 	# An unloaded boot (including one resting on a rope) contributes nothing.
@@ -154,6 +157,16 @@ func support(bot) -> void:
 	# Don't attribute a whole retreat to a brush. Compare the incoming
 	# change in speed to the pendulum speed of this particular chassis.
 	var load := smoothstep(0., .055, travel.length() / sqrt(bot.B.GRAVITY * bot.hip_height))
+	load *= 1. - smoothstep(.72, 1.04, age)
+	# Swing the free arms against the *current* movement of the chassis.
+	# As a new sole takes the load, let the shoulders trail the change
+	# of direction. A passing glove alone cannot trigger the gesture.
+	var line: Vector3 = bot.pelvis.basis.inverse() * Vector3(bot.speed_xz.x, 0., bot.speed_xz.y)
+	var spill := load * overrun * smoothstep(.38, 1.35, outward)
+	spill *= lerpf(.26, 1., smoothstep(.07, .24, tilt))
+	var goal := Vector2(line.x, line.z).normalized() * spill
+	var response := 10. if goal.length_squared() > stagger.length_squared() else 7.
+	stagger = stagger.lerp(goal, 1. - exp(-dt * response))
 	# A leg module can retain some of the existing brake while its sole
 	# is loaded. It cannot provide extra torque or support in the air.
 	var risk := load * overrun * speed_ratio * smoothstep(.015, .18, tilt)
@@ -174,3 +187,22 @@ func support(bot) -> void:
 	bot.dynamics.step = Vector2(local.x, local.z).normalized() * lerpf(.68, .95, speed_ratio) * load
 	bot.dynamics.step_time = .23
 	stepped = true
+
+
+func counterweight(bot) -> void:
+	if stagger.is_zero_approx() or bot.evading or bot.yielding or bot.motion.active:
+		return
+	var target: Dictionary = bot.targets
+	target.Torso += .075 * stagger.x
+	target.Head += .045 * stagger.x
+	for side in ["L", "R"]:
+		if not bot.working("Arm" + side):
+			continue
+		var sign_z := 1. if side == "R" else -1.
+		var outside := maxf(0., -sign_z * stagger.y)
+		var transfer: float = bot.feet.swing * sin(PI * bot.feet.phase)
+		var swing := (.74 - .22 * transfer * sign_z) * absf(stagger.x)
+		var reach := swing + .68 * outside
+		target["Arm" + side] += .49 * reach
+		target["Fore" + side] -= .37 * reach
+		bot.line[side] -= sign_z * (.30 * swing + .53 * outside)

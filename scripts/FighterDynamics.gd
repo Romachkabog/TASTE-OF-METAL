@@ -274,6 +274,8 @@ func pose(bot) -> void:
 		targets["Fore" + side] += guard_load * .4
 	if bot.attacking or bot.guarding:
 		return
+	if reaction:
+		reaction.counterweight(bot)
 	for side in ["L", "R"]:
 		if not bot.working("Arm" + side):
 			continue

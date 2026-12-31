@@ -3,6 +3,7 @@ extends SceneTree
 const Rig = preload("res://scripts/ActiveRig.gd")
 var stage
 var failed := false
+var living := false
 
 
 func _initialize() -> void:
@@ -45,6 +46,8 @@ func exercise(profile: int, shock: bool) -> void:
 			down = true
 		if bot.phase == Rig.Phase.RISING and not rising:
 			rising = true
+			if living and shock:
+				check(bot.recovery_time >= 2., label + " restarted before two seconds")
 			if not shock and contact >= 0:
 				check(tick - contact <= 1, label + " waited after landing")
 		if bot.upright():
@@ -55,7 +58,8 @@ func exercise(profile: int, shock: bool) -> void:
 
 
 func run() -> void:
-	stage = load("res://scenes/Sparring.tscn").instantiate()
+	living = OS.get_cmdline_user_args().has("--height")
+	stage = load("res://scenes/HeightStand.tscn" if living else "res://scenes/Sparring.tscn").instantiate()
 	stage.save_path = "user://recovery_%d.json" % OS.get_process_id()
 	root.add_child(stage)
 	for profile in 6:
