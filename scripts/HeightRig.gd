@@ -11,6 +11,7 @@ const RISE := [
 
 const IMPACT_FRICTION := 1.6
 var landing_motion := preload("res://scripts/motion/LandingMotion.gd").new()
+var return_path := preload("res://scripts/motion/GloveRecovery.gd").new()
 var strike_support := preload("res://scripts/motion/StrikeSupport.gd").new()
 var released := 0.
 var defense := preload("res://scripts/motion/DefenseFlow.gd").new()
@@ -199,6 +200,7 @@ func can_kick() -> bool:
 func reset_drive() -> void:
 	super()
 	strike_support.unload = 0.
+	return_path.clear()
 	rib_fold = false
 	chamber_tuck = 0.
 	pressing = false
@@ -222,9 +224,9 @@ func change_phase(next: Phase) -> void:
 # Align the glove during the draw, then drive it along the committed
 # line as the hip turns. The high lead jab keeps its own motion.
 func guided_straight() -> bool:
-	return kit != null and attacking and technique == Punch.STRAIGHT and not low_target \
-			and (hand != lead_hand or not high_target) and not feint and upright() \
-			and not yielding and working("Arm" + hand)
+	return kit != null and attacking and technique in [Punch.STRAIGHT, Punch.STEP_JAB] \
+			and not low_target and (hand != lead_hand or not high_target) and not feint \
+			and upright() and not yielding and working("Arm" + hand)
 
 
 func head_hook() -> bool:
@@ -355,11 +357,6 @@ func lead_horizon(lateral_speed: float) -> float:
 	return super(lateral_speed)
 
 
-func cross_origin() -> Vector3:
-	var span := kit.shoulder_span() * (1. if hand == "R" else -1.)
-	return torso.position + torso.basis * Vector3(0., .18 * kit.core_scale().y, span)
-
-
 func attack_motion(dt: float) -> float:
 	if strike_time == 0. and technique == Punch.UPPERCUT:
 		uppercut_edge = 0.
@@ -376,7 +373,7 @@ func attack_motion(dt: float) -> float:
 			hook_level = punch_node.global_position.y - get_node("Head").global_position.y
 		hook_entry_speed = chassis_velocity().dot(pelvis.global_basis.x.slide(Vector3.UP).normalized())
 	if strike_time == 0. and guided_straight():
-		cross_guard = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
+		cross_guard = to_local(get_node("Fore" + hand + "/Glove").global_position) - shoulder_origin()
 		cross_axis = Basis(Vector3.UP, pelvis.rotation.y).z
 		# A moving chassis can carry the fist past the contact. Start
 		# unloading earlier without stacking the two corrections.
@@ -398,7 +395,7 @@ func cross_release_clock() -> float:
 
 func cross_pose() -> void:
 	var length := B.UPPER_ARM + B.LOWER_ARM - .005
-	var aim_line := (punch_point - cross_origin()).normalized()
+	var aim_line := (punch_point - shoulder_origin()).normalized()
 	var lag := maxf(0., 1. - shoulder_rates[hand])
 	var head_gap: float = punch_point.y - get_node("Head").position.y if high_target else 0.
 	var rise := smoothstep(.08, .35, head_gap)
@@ -426,7 +423,7 @@ func cross_pose() -> void:
 			# Fold the elbow before lowering the glove. Keep the return
 			# relative to the moving shoulder, even if the opponent slips.
 			var cover := cross_guard
-			cover.y = maxf(cover.y, get_node("Head").position.y - cross_origin().y - .045)
+			cover.y = maxf(cover.y, get_node("Head").position.y - shoulder_origin().y - .045)
 			cover += cross_axis * (cross_end - cover).dot(cross_axis) * .32
 			goal = cross_end.lerp(cover, smoothstep(.018, .18, pull))
 			goal = goal.lerp(cross_guard, smoothstep(.19, .32, pull))
@@ -514,7 +511,7 @@ func aim(reach: float) -> void:
 			rib_fold = strike_support.touches(get_node("Fore" + hand), punch_node)
 		if rib_fold:
 			var fold := smoothstep(.03, .065, pull) * (1. - smoothstep(.125, .24, pull))
-			var arm := rib_contact - cross_origin()
+			var arm := rib_contact - shoulder_origin()
 			solve_glove(arm.limit_length(.39), fold)
 	elif attacking and technique == Punch.UPPERCUT and high_target and not feint and upright() \
 			and not yielding and working("Arm" + hand):
@@ -546,6 +543,7 @@ func aim(reach: float) -> void:
 				catch_hook()
 			if folding_hook():
 				hook_return()
+	return_path.apply(self)
 	if push_kick and kicking and technique == Punch.KICK and upright() and not yielding:
 		push_pose()
 	else:
@@ -556,7 +554,9 @@ func spread_drive() -> bool:
 	return firm_contact
 
 
-func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0., visor_side := 0.) -> void:
+func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0., visor_side := 0., direction := Vector3.ZERO) -> void:
+	if technique == Punch.STEP_JAB:
+		return_path.capture(self, direction)
 	if technique == Punch.UPPERCUT and not high_target and not low_target:
 		rib_contact = to_local(get_node("Fore" + hand + "/Glove").global_position)
 	if head_hook() and not blocked:
@@ -572,12 +572,12 @@ func contact_response(blocked: bool, part: RigidBody3D, contact_slip := 0., viso
 		# as the elbow folds. Unload along the actual arm line first.
 		if not blocked:
 			cross_brake = maxf(cross_brake, smoothstep(.6, 1.6, contact_slip))
-		cross_end = to_local(get_node("Fore" + hand + "/Glove").global_position) - cross_origin()
+		cross_end = to_local(get_node("Fore" + hand + "/Glove").global_position) - shoulder_origin()
 	elif technique == Punch.UPPERCUT and high_target and not blocked:
 		# Fold sooner on a sloped side plate, but keep the normal return
 		# when the glove meets the flat front of the visor.
 		uppercut_edge = uppercut_rise * smoothstep(.20, .65, visor_side)
-	super(blocked, part, contact_slip, visor_side)
+	super(blocked, part, contact_slip, visor_side, direction)
 	var is_push := push_kick and kicking and technique == Punch.KICK
 	pressing = is_push and not blocked and can_press(part) and boot_supported(part)
 	intercepted = is_push and not pressing
@@ -699,7 +699,7 @@ func jab_offset(direction: Vector3, length: float, progress: float) -> Vector3:
 	lift *= smoothstep(.025, .14, absf(jab_level))
 	offset.y += jab_level * (.35 if jab_level > 0. else .22) * lift * (1. - .45 * progress)
 	# Bring the elbow in early, then open the line as the chest turns.
-	offset += jab_lateral * lerpf(-.06 if jab_level > 0. else -.08, .055, progress) * lift
+	offset += jab_lateral * (1. if hand == "R" else -1.) * lerpf(-.06 if jab_level > 0. else -.08, .055, progress) * lift
 	return offset.limit_length(length)
 
 
@@ -712,7 +712,7 @@ func jab_release_weight() -> float:
 
 
 func brace_weight() -> float:
-	var hold := super()
+	var hold := super() * return_path.brace(self)
 	if rib_fold:
 		hold *= 1. - smoothstep(.030, .054, strike_time - release_time)
 	if connected and technique == Punch.UPPERCUT and high_target and hand != lead_hand and outcome == Outcome.LANDED:
@@ -727,7 +727,7 @@ func brace_weight() -> float:
 		hold *= 1. - smoothstep(.015, .080 - .035 * cross_brake, cross_release_clock())
 	if pressing:
 		hold *= 1. - smoothstep(.008, .065, strike_time - release_time)
-	if connected and technique == Punch.STEP_JAB and ik_weight > 0.:
+	if connected and technique == Punch.STEP_JAB and hand == lead_hand and high_target and ik_weight > 0.:
 		var pull := strike_time - release_time
 		var ease := smoothstep(.018, .075, pull) if jab_level > 0. else smoothstep(.008, .053, pull)
 		hold *= 1. - ease * jab_release_weight()

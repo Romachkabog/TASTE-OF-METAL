@@ -121,7 +121,7 @@ func sample(attacker: Rig, defender: Rig) -> bool:
 	receiver_shape = state.get_contact_collider_shape(index)
 	# Sample the same contact that won the hit, before either rig applies
 	# follow-through. Point velocities include rotation of both parts.
-	if attacker.technique == Rig.Punch.STRAIGHT and (receiver == defender.torso or zone == &"Head"):
+	if attacker.technique in [Rig.Punch.STRAIGHT, Rig.Punch.STEP_JAB] and (receiver == defender.torso or zone == &"Head"):
 		var relative := state.get_contact_local_velocity_at_position(index)
 		relative -= state.get_contact_collider_velocity_at_position(index)
 		contact_slip = relative.slide(state.get_contact_local_normal(index)).length()
@@ -248,7 +248,7 @@ func resolve(attacker: Rig, defender: Rig) -> void:
 	var visor_side := 0.
 	if zone == &"Head" and attacker.technique == Rig.Punch.UPPERCUT:
 		visor_side = absf(receiver.global_basis.z.dot(contact_direction))
-	attacker.contact_response(blocked, source, contact_slip, visor_side)
+	attacker.contact_response(blocked, source, contact_slip, visor_side, contact_direction)
 	var wear_impulse := impulse
 	if attacker.dueling and attacker.power_stroke():
 		wear_impulse -= maxf(0., impulse - B.ARMOR_YIELD) * (1. - B.ARMOR_WEAR)

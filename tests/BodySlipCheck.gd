@@ -62,6 +62,9 @@ func exchange(corner: int, side: String, kind: int, gap := 1.08, model := 2) -> 
 		if b.attacking and reply < 0:
 			reply = t
 			check(brain.counters == 1 and not b.evading and b.planted(), "Counter before recovery")
+			var distance := (b.pelvis.global_position - a.pelvis.global_position).slide(Vector3.UP).length()
+			check(distance <= Rig.B.ATTACK_DISTANCE and b.counter_obstacle(a, distance).is_empty(),
+					"Counter outside the legal window or lane")
 		a.dynamics.observe(a, b, false, DT)
 		b.dynamics.observe(b, a, false, DT)
 		await physics_frame
@@ -80,7 +83,12 @@ func exchange(corner: int, side: String, kind: int, gap := 1.08, model := 2) -> 
 		corner, model, gap, side, kind, shift, receiver, reply, counter.zone, counter.contact_impulse
 	])
 	if model != 2:
-		check(reply < 0 and not counter.resolved, "Forced counter")
+		# The lighter kit gets clear. With the new step jab, the heavy
+		# kit stays in range and can answer after replanting the foot.
+		if model == 0:
+			check(reply < 0 and not counter.resolved, "Forced counter")
+		else:
+			check(reply >= 0 and counter.resolved, "Missing close-range counter")
 		check(receiver == (&"Miss" if model == 0 else &"Torso"), "Chassis response")
 		return
 	check(shift * (1. if side == "R" else -1.) > .2, "Wrong lane")
